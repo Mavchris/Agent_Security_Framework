@@ -17,6 +17,8 @@ python api/app.py   # or: uvicorn api.app:app --host 0.0.0.0 --port 8000
 python orchestrator.py
 ```
 
+Installing `requirements.txt` can pull a different `pyarrow` build depending on your OS (Windows vs. macOS/Linux resolve to different pinned versions, for unrelated reasons) - see [CONTRIBUTING.md](CONTRIBUTING.md#platform-note-pyarrow-install-differs-on-macoslinux-vs-windows) if `pip install` tries to compile `pyarrow` from source instead of using a wheel.
+
 If you expose any of these beyond your own machine, still put them behind a reverse proxy or VPN. The named API keys (see [SECURITY.md](SECURITY.md#authentication-named-api-keys)) protect agent registration/scanning and production monitoring, and are now also rate-limited per key and can be given an expiration (see [SECURITY.md](SECURITY.md#rate-limiting)) - but the Streamlit gate still doesn't re-check a key on every click within an already-unlocked session, and rate limiting is per-key only (no per-IP defense against guessing an unknown key, though 256-bit key entropy already makes that infeasible - see SECURITY.md). Treat network isolation as the primary defense and API keys as a second layer, not a replacement for one.
 
 ## Async scans have no job persistence across a restart

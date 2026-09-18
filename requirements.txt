@@ -19,7 +19,20 @@ streamlit==1.39.0
 # purely picked to be an unflagged, compatible build; if this specific
 # pin ever gets flagged too, any other pyarrow release that still imports
 # cleanly on the target machine works equally well.
-pyarrow==15.0.0
+#
+# That "any release that imports cleanly" is Windows-specific, though: the
+# block above is this dev machine's Application Control policy flagging one
+# specific compiled DLL, not a defect in pyarrow 15.0.0-or-later as a range.
+# On macOS/Linux there's no such policy, and 15.0.0 predates cp313 wheels
+# entirely (confirmed via PyPI: no cp38-cp312-only release ever got cp313
+# wheels added later) - Python 3.13 on those platforms falls back to a
+# source build, which fails on missing `pkg_resources` (setuptools isn't
+# installed by default in venvs since Python 3.12). pyarrow first shipped
+# cp313 wheels for macOS/Linux in 18.0.0 (2024-10-28); floor macOS/Linux
+# there instead of matching the Windows pin exactly. Do NOT collapse this
+# back into one line - the two platforms are pinned for unrelated reasons.
+pyarrow==15.0.0; sys_platform == "win32"
+pyarrow>=18.0.0; sys_platform != "win32"
 plotly==5.20.0
 # 0.109.0 (the previous pin) bundles starlette<0.36, whose TestClient
 # passes app= to httpx.Client - removed in the httpx==0.28.1 pinned below
