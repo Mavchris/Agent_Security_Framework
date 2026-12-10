@@ -113,10 +113,47 @@ class TestIntelligencePageCacheTTL(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.info = _run_subprocess_json(_LOAD_BARE_PREAMBLE + """
+import os, sqlite3, tempfile
+from datetime import datetime, timedelta, timezone
+
 mod = load_bare("pages/intelligence.py")
 
-seven_day = mod.get_threat_trends(days=7)
-ninety_day = mod.get_threat_trends(days=90)
+# Controlled temporary DB, never the real data/threats.db: one threat at
+# each of 1, 3, 30 and 60 days ago, so the 7-day window must see exactly
+# 2 dates and the 90-day window exactly 4, whatever the real DB holds.
+fd, db_path = tempfile.mkstemp(suffix=".db")
+os.close(fd)
+conn = sqlite3.connect(db_path)
+conn.execute("CREATE TABLE threats (id INTEGER PRIMARY KEY, created_at TIMESTAMP)")
+now = datetime.now(timezone.utc)
+for days_ago in (1, 3, 30, 60):
+    ts = (now - timedelta(days=days_ago)).strftime("%Y-%m-%d %H:%M:%S")
+    conn.execute("INSERT INTO threats (created_at) VALUES (?)", (ts,))
+conn.commit()
+conn.close()
+
+_opened = []
+
+def _temp_connection():
+    c = sqlite3.connect(db_path, check_same_thread=False)
+    c.row_factory = sqlite3.Row
+    _opened.append(c)
+    return c
+
+mod.get_db_connection = _temp_connection
+# The bare page load may already have cached a trends call against the
+# real DB (the page renders its default slider value) - start clean.
+mod.get_threat_trends.clear()
+
+try:
+    seven_day = mod.get_threat_trends(days=7)
+    ninety_day = mod.get_threat_trends(days=90)
+finally:
+    # get_threat_trends() never closes its connection; close them here
+    # or Windows keeps the temp file locked.
+    for c in _opened:
+        c.close()
+    os.remove(db_path)
 
 print(json.dumps({
     "get_threat_stats_ttl": mod.get_threat_stats._info.ttl,
@@ -142,10 +179,10 @@ print(json.dumps({
         on this page - confirmed here rather than assumed, since a cache
         key that ignored `days` would silently show one window's data
         under every slider position."""
-        # A 90-day window can only cover the same or more days than a
-        # 7-day window over the same real data - if the cache key ignored
-        # `days`, both calls would return the exact same frame.
-        self.assertGreaterEqual(self.info["trends_90_len"], self.info["trends_7_len"])
+        # Run against a controlled temporary DB (see setUpClass): if the
+        # cache key ignored `days`, both calls would return the same frame.
+        self.assertEqual(self.info["trends_7_len"], 2)
+        self.assertEqual(self.info["trends_90_len"], 4)
         self.assertFalse(self.info["trends_frames_equal"])
 
 
