@@ -201,7 +201,7 @@ finally:
     conn.close()
 
 print(json.dumps({
-    "get_all_threats_ttl": mod.get_all_threats._info.ttl,
+    "get_threat_count_ttl": mod.get_threat_count._info.ttl,
     "list_agents_ttl": mod._cached_list_agents._info.ttl,
     "get_statistics_ttl": mod._cached_get_statistics._info.ttl,
     "get_alerts_ttl": mod._cached_get_alerts._info.ttl,
@@ -210,8 +210,8 @@ print(json.dumps({
 }))
 """)
 
-    def test_get_all_threats_ttl_is_5_minutes(self):
-        self.assertEqual(self.info["get_all_threats_ttl"], 300)
+    def test_get_threat_count_ttl_is_5_minutes(self):
+        self.assertEqual(self.info["get_threat_count_ttl"], 300)
 
     def test_cached_list_agents_ttl_is_60_seconds(self):
         """A fallback safety net only - register/deactivate explicitly

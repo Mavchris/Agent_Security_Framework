@@ -20,6 +20,10 @@ import logging
 sys.stdout.reconfigure(encoding='utf-8', errors='replace')
 sys.stderr.reconfigure(encoding='utf-8', errors='replace')
 
+# Create logs/ before the FileHandler below opens a file in it: logs/ is
+# gitignored, so on a fresh clone (or CI) it doesn't exist yet.
+Path('logs').mkdir(exist_ok=True)
+
 # Setup logging
 logging.basicConfig(
     level=logging.INFO,
@@ -30,9 +34,6 @@ logging.basicConfig(
     ]
 )
 logger = logging.getLogger(__name__)
-
-# Créer répertoire logs s'il n'existe pas
-Path('logs').mkdir(exist_ok=True)
 
 
 class PipelineOrchestrator:

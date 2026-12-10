@@ -111,7 +111,7 @@ async def get_threats(
     Get all threats with optional filtering
     
     Query Parameters:
-    - threat_type: Filter by threat type (prompt_injection, tool_abuse, data_leakage, model_extraction, behavioral_anomaly, other)
+    - threat_type: Filter by threat type (see GET /threat-types for the current taxonomy)
     - source: Filter by source (CVE, GitHub, ArXiv)
     - limit: Number of results (default: 100, max: 1000)
     - offset: Pagination offset (default: 0)

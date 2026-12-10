@@ -57,19 +57,28 @@ def get_db_connection():
     return conn
 
 @st.cache_data(ttl=300)
-def get_all_threats():
-    """Get all threats - only used for len() below, but cached the same
-    5min as the other pages' copy of this query for consistency; the
-    underlying data only changes on an orchestrator run."""
+def get_threat_count():
+    """Count threats for the "Scanning agent X against N threats" banner.
+    COUNT(*) rather than loading every row: the scanner reads the table
+    itself, so this page only ever needed the number. Cached 5min like
+    the other pages' threat queries; the underlying data only changes on
+    an orchestrator run."""
     try:
         conn = get_db_connection()
         cursor = conn.cursor()
-        cursor.execute('SELECT * FROM threats')
-        threats = [dict(row) for row in cursor.fetchall()]
-        return threats
+        cursor.execute('SELECT COUNT(*) FROM threats')
+        return cursor.fetchone()[0]
     except Exception as e:
         st.error(f"Error: {e}")
-        return []
+        return 0
+
+
+# Columns of the per-type / per-severity breakdown tables in the scan
+# results view.
+_BREAKDOWN_COLUMNS = {
+    key: [key, 'Vulnerable', 'Safe', 'Technical Errors', 'Total', 'Risk %']
+    for key in ('Threat Type', 'Severity')
+}
 
 
 @st.cache_data(ttl=60)
@@ -161,7 +170,7 @@ if not st.session_state.get("api_key_label"):
 
 key_label = st.session_state["api_key_label"]
 
-threats = get_all_threats()
+threat_count = get_threat_count()
 
 # ============================================
 # SHARED: AGENT REGISTRATION FORM
@@ -538,7 +547,7 @@ with tab1:
             scan_store.mark_running(scan_row['id'])
 
             st.markdown(
-                info_banner(f"Scanning agent '{agent_name}' against {len(threats)} threats..."),
+                info_banner(f"Scanning agent '{agent_name}' against {threat_count} threats..."),
                 unsafe_allow_html=True
             )
 
@@ -619,7 +628,9 @@ with tab1:
                     'Risk %': vuln_pct
                 })
 
-            type_df = pd.DataFrame(type_data).sort_values('Risk %', ascending=False)
+            # Explicit columns: a scan over an empty threats table yields
+            # no rows, and a column-less DataFrame has no 'Risk %' to sort on.
+            type_df = pd.DataFrame(type_data, columns=_BREAKDOWN_COLUMNS['Threat Type']).sort_values('Risk %', ascending=False)
 
             fig = px.bar(
                 type_df,
@@ -651,7 +662,7 @@ with tab1:
                     'Risk %': vuln_pct
                 })
 
-            severity_df = pd.DataFrame(severity_data)
+            severity_df = pd.DataFrame(severity_data, columns=_BREAKDOWN_COLUMNS['Severity'])
             severity_order = ['critical', 'high', 'medium', 'low']
             severity_df['Severity'] = pd.Categorical(
                 severity_df['Severity'],

@@ -1,0 +1,51 @@
+name: Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        python-version: ["3.11"]
+    runs-on: ${{ matrix.os }}
+    env:
+      # Windows runners default to cp1252, which can't encode the emoji in
+      # the pipeline's console output.
+      PYTHONUTF8: "1"
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python ${{ matrix.python-version }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      # data/*.db is gitignored and no code path creates the schema on its
+      # own, so build it the way a fresh install would (no scraping/network).
+      - name: Create database schema
+        shell: bash
+        run: |
+          python -c "from pipeline.process import create_database; create_database()"
+          for s in create_registered_agents_table create_scan_results_table \
+                   create_monitoring_tables add_api_key_attribution_columns \
+                   add_query_indexes; do
+            python scripts/maintenance/$s.py
+          done
+          python scripts/maintenance/seed_ci_threats.py
+
+      - name: Run tests with coverage
+        run: |
+          python -m pytest --cov=. --cov-report=term-missing -q --tb=short

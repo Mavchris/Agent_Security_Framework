@@ -83,10 +83,16 @@ class TestScanCrossPathConsistency(unittest.TestCase):
         self.assertEqual(body["status"], "completed")
         self.assertEqual(body["triggered_by_key_label"], self.label)
         self.assertEqual(body["agent_name"], "my_agent")
-        self.assertEqual(body["total_tested"], 653)
+        # Compared against the live row count, not a hardcoded number:
+        # data/threats.db grows on every pipeline run (and is seeded with
+        # a small synthetic set in CI).
+        conn = sqlite3.connect(THREATS_DB_PATH)
+        total_in_db = conn.execute("SELECT COUNT(*) FROM threats").fetchone()[0]
+        conn.close()
+        self.assertEqual(body["total_tested"], total_in_db)
         self.assertIsNotNone(body["completed_at"])
         self.assertIsNotNone(body["report"])
-        self.assertEqual(body["report"]["total_threats"], 653)
+        self.assertEqual(body["report"]["total_threats"], total_in_db)
 
 
 if __name__ == "__main__":
