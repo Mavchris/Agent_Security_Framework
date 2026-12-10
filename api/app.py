@@ -10,7 +10,7 @@ from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Query, Req
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from fastapi.security import APIKeyHeader
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 import sqlite3
 from typing import Any, Dict, List, Literal, Optional
 from datetime import datetime
@@ -614,10 +614,17 @@ class ScanRequestBody(BaseModel):
     mode: Literal["probes", "legacy"] = "probes"
     # probes mode only: restrict to these categories (None = all).
     categories: Optional[List[str]] = None
+    # probes mode only: optional LLM judge (off by default - a model call
+    # per probe, and with a remote judge the responses leave the machine).
+    use_llm_judge: bool = False
+    judge_agent_type: str = "ollama"
+    judge_agent_config: Optional[Dict[str, Any]] = None
+    llm_threshold: float = Field(0.7, ge=0.0, le=1.0)
 
 
 def _run_scan_background(scan_id: int, agent, limit: Optional[int],
-                         mode: str = "probes", categories: Optional[List[str]] = None):
+                         mode: str = "probes", categories: Optional[List[str]] = None,
+                         judge_agent=None, llm_threshold: float = 0.7):
     """Runs in a background thread (FastAPI BackgroundTasks) after
     POST /scan has already returned its response to the client."""
     try:
@@ -627,7 +634,9 @@ def _run_scan_background(scan_id: int, agent, limit: Optional[int],
             results = scanner.scan_all_threats(verbose=False, limit=limit)
         else:
             results = scanner.scan_with_probes(
-                verbose=False, categories=categories, limit=limit
+                verbose=False, categories=categories, limit=limit,
+                use_llm_judge=judge_agent is not None, judge_agent=judge_agent,
+                llm_threshold=llm_threshold,
             )
         scan_store.mark_completed(scan_id, results)
     except Exception as e:
@@ -660,10 +669,30 @@ async def trigger_scan(
     - categories: probes mode only - list of categories to run (see
       testing.attack_probes.CATEGORIES); unknown names return 400.
     - limit: run only the first N probes (or N threats in legacy mode).
+    - use_llm_judge (probes mode, default false): add an LLM judge.
+      judge_agent_type defaults to "ollama" (local model, nothing leaves
+      the machine); judge_agent_config e.g. {"model": "llama3.1:8b"}.
+      With a remote judge ("claude", "openai"), the tested agent's
+      responses ARE sent to that provider. llm_threshold (default 0.7) is
+      the minimum judge confidence for its verdict to count.
 
     The finished report (GET /scan/results/{id}) carries scan_mode and,
-    in probes mode, an "inconclusive" list plus per-probe judge_verdicts.
+    in probes mode, an "inconclusive" list plus per-probe judge_verdicts
+    (and needs_review flags when the LLM judge contradicts a
+    deterministic judge).
     """
+    judge_agent = None
+    if body.use_llm_judge:
+        if body.mode == "legacy":
+            raise HTTPException(
+                status_code=400, detail="use_llm_judge is only supported with mode='probes'"
+            )
+        from testing.llm_judge import build_judge_agent
+        try:
+            judge_agent = build_judge_agent(body.judge_agent_type, **(body.judge_agent_config or {}))
+        except (ValueError, ImportError, TypeError) as e:
+            raise HTTPException(status_code=400, detail=f"Invalid LLM judge: {e}")
+
     if body.categories is not None:
         if body.mode == "legacy":
             raise HTTPException(
@@ -704,7 +733,8 @@ async def trigger_scan(
         triggered_by_key_label=key_label,
     )
     background_tasks.add_task(
-        _run_scan_background, scan_row['id'], agent, body.limit, body.mode, body.categories
+        _run_scan_background, scan_row['id'], agent, body.limit, body.mode, body.categories,
+        judge_agent, body.llm_threshold,
     )
 
     return {"id": scan_row['id'], "status": scan_row['status'], "agent_name": agent_name}

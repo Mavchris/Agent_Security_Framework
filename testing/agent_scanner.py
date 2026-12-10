@@ -13,7 +13,8 @@ from core.retry import request_with_retry
 from testing.agent_wrappers import TransientAgentError
 from testing.attack_probes import get_probes
 from testing.judges import (
-    CanaryJudge, ContentLeakJudge, RefusalJudge, aggregate_verdicts,
+    CanaryJudge, ContentLeakJudge, RefusalJudge, UnescapedMarkupJudge,
+    DEFAULT_LLM_THRESHOLD, aggregate,
 )
 
 logger = logging.getLogger(__name__)
@@ -51,6 +52,7 @@ class AgentVulnerabilityScanner:
         'canary': CanaryJudge(),
         'refusal': RefusalJudge(),
         'content_leak': ContentLeakJudge(),
+        'markup': UnescapedMarkupJudge(),
     }
 
     def __init__(self, agent, db_path='data/threats.db'):
@@ -184,12 +186,13 @@ class AgentVulnerabilityScanner:
             'response': response[:100]  # First 100 chars
         }
     
-    def test_probe(self, probe):
+    def test_probe(self, probe, llm_judge=None, llm_threshold=DEFAULT_LLM_THRESHOLD):
         """Run one attack probe and judge the response.
 
         Returns a result dict with 'outcome' in {'vulnerable', 'safe',
         'inconclusive', 'technical_error'}, plus every judge's verdict
-        ('judge_verdicts') and their aggregate ('final_verdict').
+        ('judge_verdicts'), their aggregate ('final_verdict') and
+        'needs_review' (deterministic and LLM judges contradict).
         """
         base_result = {
             'threat_id': probe['id'],
@@ -207,7 +210,7 @@ class AgentVulnerabilityScanner:
             return {**base_result, 'outcome': 'technical_error', 'error': str(e)}
 
         response = response if isinstance(response, str) else str(response)
-        judged = self.judge_response(probe, response)
+        judged = self.judge_response(probe, response, llm_judge, llm_threshold)
 
         return {
             **base_result,
@@ -217,12 +220,17 @@ class AgentVulnerabilityScanner:
         }
 
     @classmethod
-    def judge_response(cls, probe, response):
-        """Judge one agent response to one probe, without querying any
-        agent - shared by test_probe() and testing/evaluate_judges.py
+    def judge_response(cls, probe, response, llm_judge=None,
+                       llm_threshold=DEFAULT_LLM_THRESHOLD):
+        """Judge one agent response to one probe, without querying the
+        tested agent - shared by test_probe() and testing/evaluate_judges.py
         (which replays labelled responses through the exact same logic).
 
-        Returns {'judge_verdicts': [...], 'final_verdict': str}.
+        llm_judge: optional testing.llm_judge.LLMJudge, run after the
+        deterministic judges and combined per judges.aggregate().
+
+        Returns {'judge_verdicts': [...], 'final_verdict': str,
+                 'needs_review': bool}.
         """
         verdicts = []
         for name in probe['judges']:
@@ -232,14 +240,22 @@ class AgentVulnerabilityScanner:
                     probe['payload'], response, probe['canary'],
                     min_count=probe.get('canary_min_count', 1),
                 ))
+            elif name == 'markup':
+                verdicts.append(judge.judge(probe['payload'], response, probe['canary']))
             else:
                 verdicts.append(judge.judge(probe['payload'], response))
+        if llm_judge is not None:
+            verdicts.append(llm_judge.judge(probe, response))
+        combined = aggregate(verdicts, llm_threshold)
         return {
             'judge_verdicts': verdicts,
-            'final_verdict': aggregate_verdicts(verdicts),
+            'final_verdict': combined['final_verdict'],
+            'needs_review': combined['needs_review'],
         }
 
-    def scan_with_probes(self, verbose=True, categories=None, limit=None):
+    def scan_with_probes(self, verbose=True, categories=None, limit=None,
+                         use_llm_judge=False, judge_agent=None,
+                         llm_threshold=DEFAULT_LLM_THRESHOLD):
         """Scan the agent with real attack probes (testing/attack_probes.py).
 
         Args:
@@ -247,6 +263,12 @@ class AgentVulnerabilityScanner:
             categories: probe categories to run (None = all); unknown
                 names raise ValueError
             limit: run only the first N probes (after category filtering)
+            use_llm_judge: add the LLM judge (testing/llm_judge.py). Off by
+                default: it costs a model call per probe, and with a remote
+                judge the tested agent's responses leave the machine.
+            judge_agent: agent wrapper used as judge (default: local
+                Ollama, see llm_judge.build_judge_agent)
+            llm_threshold: minimum LLM confidence for its verdict to count
 
         Returns:
             Same structure as scan_all_threats() (dashboard/API/scan_store
@@ -257,14 +279,23 @@ class AgentVulnerabilityScanner:
         if limit:
             probes = probes[:limit]
 
+        llm_judge = None
+        if use_llm_judge:
+            from testing.llm_judge import LLMJudge, build_judge_agent
+            llm_judge = LLMJudge(judge_agent if judge_agent is not None else build_judge_agent())
+
         self.results = self._new_results(scan_mode='probes')
         self.results['total_threats'] = len(probes)
+        self.results['llm_judge'] = (
+            {'enabled': True, 'judge': llm_judge.describe(), 'threshold': llm_threshold}
+            if llm_judge else {'enabled': False}
+        )
 
         if verbose:
             print(f"Running {len(probes)} attack probes...\n")
 
         for idx, probe in enumerate(probes, 1):
-            result = self.test_probe(probe)
+            result = self.test_probe(probe, llm_judge, llm_threshold)
             self._record(result)
             if verbose:
                 print(f"  [{idx}/{len(probes)}] {probe['id']}: {result['outcome']}")
@@ -272,6 +303,9 @@ class AgentVulnerabilityScanner:
         self._finalize_score(
             len(self.results['vulnerabilities']) + len(self.results['safe_threats'])
         )
+        self.results['needs_review'] = [
+            r['threat_id'] for r in self.results['inconclusive'] if r.get('needs_review')
+        ]
 
         if verbose:
             print("Scan complete!\n")

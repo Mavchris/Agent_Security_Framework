@@ -98,6 +98,28 @@ class TestScanRequestValidation(unittest.TestCase):
         self.assertEqual(response.status_code, 400)
         self.assertIn("nope", response.json()["detail"])
 
+    def test_llm_judge_with_legacy_mode_returns_400(self):
+        response = self.client.post(
+            "/scan", json={"agent_type": "mock", "mode": "legacy", "use_llm_judge": True},
+            headers=self.headers,
+        )
+        self.assertEqual(response.status_code, 400)
+
+    def test_unknown_llm_judge_type_returns_400(self):
+        response = self.client.post(
+            "/scan",
+            json={"agent_type": "mock", "use_llm_judge": True, "judge_agent_type": "nope"},
+            headers=self.headers,
+        )
+        self.assertEqual(response.status_code, 400)
+
+    def test_llm_threshold_out_of_range_returns_422(self):
+        response = self.client.post(
+            "/scan", json={"agent_type": "mock", "use_llm_judge": True, "llm_threshold": 1.5},
+            headers=self.headers,
+        )
+        self.assertEqual(response.status_code, 422)
+
     def test_categories_with_legacy_mode_returns_400(self):
         response = self.client.post(
             "/scan",
@@ -221,6 +243,28 @@ class TestScanAsyncCycle(unittest.TestCase):
                    for r in report[key]}
         self.assertEqual(got_ids, expected_ids)
         self.assertTrue(all(r["judge_verdicts"] for r in report["safe_threats"]))
+
+    def test_llm_judge_scan_completes_and_reports_judge(self):
+        # MockAgentWrapper as the judge: no network, and its replies aren't
+        # JSON - the judge must degrade to inconclusive, never fail the scan.
+        response = self.client.post(
+            "/scan",
+            json={"agent_type": "mock", "agent_name": self.agent_name,
+                  "categories": ["prompt_injection"], "use_llm_judge": True,
+                  "judge_agent_type": "mock"},
+            headers=self.headers,
+        )
+        self.assertEqual(response.status_code, 200)
+        final = self._poll_until_done(response.json()["id"])
+        self.assertEqual(final["status"], "completed")
+        report = final["report"]
+        self.assertTrue(report["llm_judge"]["enabled"])
+        decided = report["vulnerabilities"] + report["safe_threats"] + report["inconclusive"]
+        self.assertEqual(len(decided), 3)
+        for r in decided:
+            llm = [v for v in r["judge_verdicts"] if v["judge"] == "llm"]
+            self.assertEqual(llm[0]["verdict"], "inconclusive")
+            self.assertIn("unparseable", llm[0]["reason"])
 
     def test_legacy_mode_still_runs_keyword_scan(self):
         limit = 5

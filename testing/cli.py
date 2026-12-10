@@ -52,6 +52,20 @@ def main():
         nargs='+',
         help='probes mode only: categories to run (default: all)'
     )
+    parser.add_argument(
+        '--llm-judge',
+        action='store_true',
+        help='probes mode only: add the LLM judge (off by default; one model call per probe)'
+    )
+    parser.add_argument(
+        '--judge-agent',
+        default='ollama',
+        help="LLM judge backend: 'ollama' (default, local - nothing leaves the machine) "
+             "or an agent type such as 'claude'/'openai' (responses are then sent to that provider)"
+    )
+    parser.add_argument('--judge-model', help='LLM judge model (Ollama default: llama3.1:8b)')
+    parser.add_argument('--llm-threshold', type=float, default=0.7,
+                        help='minimum LLM judge confidence for its verdict to count (default 0.7)')
     
     # Verbose
     parser.add_argument(
@@ -101,13 +115,28 @@ def main():
         if args.mode == 'legacy':
             results = scanner.scan_all_threats(verbose=args.verbose, limit=args.limit)
         else:
+            judge_agent = None
+            if args.llm_judge:
+                from llm_judge import build_judge_agent
+                try:
+                    judge_agent = build_judge_agent(args.judge_agent, model=args.judge_model)
+                except (ValueError, ImportError) as e:
+                    print(f"[ERROR] LLM judge: {e}")
+                    return 1
+                print(f"LLM judge: {args.judge_agent}"
+                      + (f" ({args.judge_model})" if args.judge_model else "") + "\n")
             try:
                 results = scanner.scan_with_probes(
-                    verbose=args.verbose, categories=args.categories, limit=args.limit
+                    verbose=args.verbose, categories=args.categories, limit=args.limit,
+                    use_llm_judge=args.llm_judge, judge_agent=judge_agent,
+                    llm_threshold=args.llm_threshold,
                 )
             except ValueError as e:
                 print(f"[ERROR] {e}")
                 return 1
+            if results.get('needs_review'):
+                print(f"Needs human review (LLM judge contradicts a deterministic judge): "
+                      f"{', '.join(results['needs_review'])}\n")
         
         # Print summary
         scanner.print_summary()

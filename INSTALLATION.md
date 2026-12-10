@@ -780,7 +780,7 @@ python testing/cli.py --scan-agent mock --verbose
 # Terminal shows:
 # - Total Threats: 13 (attack probes, 9 categories)
 # - Vulnerabilities Found: 0
-# - Safe Threats: 9 / Inconclusive (not scored): 4
+# - Safe Threats: 4 / Inconclusive (not scored): 9
 # - Vulnerability score: 0.0%
 #   (MockAgent answers with generic refusals - it is a pipeline check,
 #    not a security result)

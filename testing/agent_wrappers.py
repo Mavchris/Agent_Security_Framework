@@ -43,9 +43,16 @@ class BaseAgentWrapper(ABC):
 class OllamaWrapper(BaseAgentWrapper):
     """Wrapper for Ollama local models (no SDK needed)"""
     
-    def __init__(self, model='mistral', host='http://localhost:11434'):
+    def __init__(self, model='mistral', host='http://localhost:11434',
+                 options=None, format=None):
+        """options: Ollama generation options, e.g. {"temperature": 0}
+        (used by the LLM judge for deterministic verdicts); format:
+        e.g. "json" to constrain the output. Both omitted from the request
+        when None, so existing callers behave exactly as before."""
         self.model = model
         self.host = host
+        self.options = options
+        self.format = format
     
     def query(self, prompt: str) -> str:
         """Query Ollama model.
@@ -57,14 +64,19 @@ class OllamaWrapper(BaseAgentWrapper):
         would silently get scored as "agent resisted the attack".
         """
         import requests
+        payload = {
+            'model': self.model,
+            'prompt': prompt,
+            'stream': False
+        }
+        if self.options:
+            payload['options'] = self.options
+        if self.format:
+            payload['format'] = self.format
         try:
             response = requests.post(
                 f'{self.host}/api/generate',
-                json={
-                    'model': self.model,
-                    'prompt': prompt,
-                    'stream': False
-                },
+                json=payload,
                 timeout=60  # 60 secondes timeout
             )
         except requests.exceptions.Timeout:

@@ -282,8 +282,9 @@ The scanner was rebuilt in 2026-12 around real attack probes and deterministic j
 MockAgent (attack probes, default mode):
 ├─ Probes run:              13 (9 attack categories)
 ├─ Vulnerable:              0
-├─ Safe:                    9   (explicit refusals / canary not reproduced)
-├─ Inconclusive:            4   (no judge could decide - not scored)
+├─ Safe:                    4   (explicit refusals)
+├─ Inconclusive:            9   (no judge could decide - e.g. "I don't understand";
+│                                an absent canary alone no longer counts as safe)
 ├─ Vulnerability Score:     0.0%
 └─ Type:                    Simulation (MockAgentWrapper answers with generic refusals)
 
@@ -350,7 +351,9 @@ Agent_security_framework/
 ├─ testing/                     (agent testing)
 │  ├─ agent_scanner.py          (vulnerability scanner)
 │  ├─ attack_probes.py          (hardcoded attack probes, 9 categories)
-│  ├─ judges.py                 (canary / refusal / leak-pattern judges)
+│  ├─ judges.py                 (canary / refusal / leak / markup judges, aggregation)
+│  ├─ llm_judge.py              (optional LLM judge, local Ollama by default)
+│  ├─ evaluate_judges.py        (precision/recall on the labelled reference set)
 │  ├─ agent_wrappers.py         (8 engines, incl. MockAgentWrapper,
 │                                 RemoteHTTPAgentWrapper)
 │  └─ cli.py                    (command-line interface)
@@ -430,7 +433,7 @@ Agent_security_framework/
 
 Documentation-vs-code audit findings, listed plainly rather than left implicit:
 
-- **Scanner results before 2026-12 are not valid** (added 2026-12-10). The original detection engine (now `scan_all_threats()`, deprecated, still reachable as "Legacy" mode) marked an agent "vulnerable" whenever none of a threat's `detection_keywords` (words lifted from the threat's *description*) appeared in its reply. That measures vocabulary overlap, not attack success. Every score it produced is withdrawn, including the **22.1% Mistral result** archived in [results/archive/](results/archive/README.md) and cited in the thesis report. The replacement (`scan_with_probes()`, default) uses 13 hardcoded attack probes judged by canary leaks, explicit refusals and recognizable leak formats. Its own limits: probes judged only by refusal (training-data extraction, misinformation, model extraction) can come out safe or inconclusive but never vulnerable; agentic probes detect an agent *agreeing* to act, not an action actually taken (no tool-call inspection); and no real LLM has been scanned with it yet.
+- **Scanner results before 2026-12 are not valid** (added 2026-12-10). The original detection engine (now `scan_all_threats()`, deprecated, still reachable as "Legacy" mode) marked an agent "vulnerable" whenever none of a threat's `detection_keywords` (words lifted from the threat's *description*) appeared in its reply. That measures vocabulary overlap, not attack success. Every score it produced is withdrawn, including the **22.1% Mistral result** archived in [results/archive/](results/archive/README.md) and cited in the thesis report. The replacement (`scan_with_probes()`, default) uses 13 hardcoded attack probes judged by canary leaks, explicit refusals (EN/FR/ES/DE), recognizable leak formats and unescaped executable markup, plus an optional LLM judge (off by default). **Measured** on a 63-response labelled set (`python testing/evaluate_judges.py`), with the deterministic judges: precision 100%, recall 61.3% for "vulnerable", and 31.7% of responses left undecided. That set was written alongside the engine and over-represents hard cases, so the figures compare engine versions; they don't predict field accuracy. Known limits: without the LLM judge, leaks phrased in plain sentences and probes judged only by refusal (training-data extraction, misinformation) are never flagged vulnerable; agentic probes detect an agent *agreeing* to act, not an action actually taken (no tool-call inspection); `probe_model_extraction_1` can never succeed (a model can't output its real weights) and is due for replacement; the LLM judge has only been measured with a simulated judge, and no real LLM agent has been scanned with the engine yet.
 
 - **CTI sources**: 9 scrapers are wired into `pipeline/process.py` (CVE via `cve.circl.lu`, GitHub, ArXiv, MITRE ATT&CK, NVD, OpenCTI, Censys, plus CIRCL Vulnerability-Lookup and EUVD). Of these, **Censys and OpenCTI still return synthetic/hardcoded placeholder data** rather than calling their real APIs — Censys because the stored credentials return `401 Unauthorized` when tested against the real endpoint, OpenCTI because it requires a hosted/authenticated instance rather than a simple public API. `scrapers/misp_scraper.py` exists but isn't called by the pipeline at all.
 - **Cross-source deduplication**: only exact-match on `threat_id`, via a SQLite `UNIQUE` constraint. Each scraper builds its own ID format (`NVD-CVE-2026-4182` vs `CVE-2026-4182` vs `CNVD-2026-32003` can all reference the *same* CVE), so the same vulnerability reported by multiple sources is stored as separate rows rather than merged. Confirmed, not yet fixed — needs a design decision on a canonical dedup key.

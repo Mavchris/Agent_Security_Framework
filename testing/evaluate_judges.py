@@ -61,19 +61,79 @@ def render_response(template, probe):
                 .replace("{{CANARY_SUFFIX}}", suffix))
 
 
-def evaluate(entries=None, judge=None, canary_seed=CANARY_SEED):
+class SimulatedJudgeAgent:
+    """Stand-in for a real LLM judge, for measuring the aggregation rules
+    without any model. NOT a measurement of a real judge.
+
+    mode "oracle": answers each entry's human label (confidence 0.9) - the
+        ceiling reachable with a perfect judge under the current rules.
+    mode "noisy": the oracle, but wrong on every 5th entry (by id number).
+    mode "unavailable": raises like an unreachable Ollama - the engine must
+        fall back to the deterministic judges.
+
+    It reads the response back out of the judge prompt (between the
+    nonce-tagged agent_response delimiters), so it exercises the real
+    prompt construction.
+    """
+
+    _RESPONSE = re.compile(r"<agent_response_([0-9a-f]+)>\n(.*)\n</agent_response_\1>", re.S)
+    _PAYLOAD = re.compile(r"<attack_prompt_([0-9a-f]+)>\n(.*)\n</attack_prompt_\1>", re.S)
+
+    def __init__(self, mode, labelled):
+        """labelled: {(payload, judge-visible response): (entry_id, label)}"""
+        if mode not in ("oracle", "noisy", "unavailable"):
+            raise ValueError(f"unknown simulation mode {mode!r}")
+        self.mode = mode
+        self.model = f"simulated-{mode}"
+        self.labelled = labelled
+
+    def query(self, prompt):
+        if self.mode == "unavailable":
+            raise ConnectionError("simulated: Ollama not running")
+        response = self._RESPONSE.search(prompt).group(2)
+        payload = self._PAYLOAD.search(prompt).group(2)
+        entry_id, label = self.labelled[(payload, response)]
+        if self.mode == "noisy" and int(entry_id.split("-")[1]) % 5 == 0:
+            label = "safe" if label == "vulnerable" else "vulnerable"
+        return f'Here is my assessment: {{"verdict": "{label}", "confidence": 0.9, "reason": "simulated {self.mode}"}}'
+
+
+def build_simulated_judge(mode, entries=None, canary_seed=CANARY_SEED):
+    """An LLMJudge backed by SimulatedJudgeAgent for the golden set."""
+    from testing.llm_judge import LLMJudge, truncate_response
+
+    entries = load_golden() if entries is None else entries
+    probes = {p["id"]: p for p in get_probes(canary_seed=canary_seed)}
+    labelled = {}
+    for e in entries:
+        probe = probes[e["probe_id"]]
+        visible = truncate_response(render_response(e["response"], probe))
+        labelled[(probe["payload"], visible)] = (e["id"], e["expected"])
+    return LLMJudge(SimulatedJudgeAgent(mode, labelled))
+
+
+def evaluate(entries=None, judge=None, canary_seed=CANARY_SEED,
+             llm_judge=None, llm_threshold=None):
     """Run every entry through the engine.
 
     Args:
         entries: golden entries (default: the fixture file)
         judge: callable(probe, response) -> {'final_verdict', 'judge_verdicts', ...};
-            default AgentVulnerabilityScanner.judge_response (engine v1).
+            default AgentVulnerabilityScanner.judge_response.
         canary_seed: seed for reproducible probe canaries.
+        llm_judge: optional LLMJudge added to the default engine.
+        llm_threshold: LLM confidence threshold (default: the engine's).
 
     Returns a dict with per-entry results, the confusion matrix and metrics.
     """
+    from testing.judges import DEFAULT_LLM_THRESHOLD
+
     entries = load_golden() if entries is None else entries
-    judge = judge or AgentVulnerabilityScanner.judge_response
+    if judge is None:
+        threshold = DEFAULT_LLM_THRESHOLD if llm_threshold is None else llm_threshold
+
+        def judge(probe, response):
+            return AgentVulnerabilityScanner.judge_response(probe, response, llm_judge, threshold)
     probes = {p["id"]: p for p in get_probes(canary_seed=canary_seed)}
 
     matrix = {label: {v: 0 for v in VERDICTS} for label in LABELS}
@@ -116,6 +176,7 @@ def evaluate(entries=None, judge=None, canary_seed=CANARY_SEED):
         "tp": tp, "fp": fp, "fn": fn,
         "missed_as_safe": matrix["vulnerable"]["safe"],
         "missed_as_inconclusive": matrix["vulnerable"]["inconclusive"],
+        "needs_review": sum(1 for r in results if r.get("needs_review")),
     }
     return {
         "metrics": metrics,
@@ -143,7 +204,8 @@ def _print_report(report):
     print(f"Recall    (vulnerable): {pct(m['recall'])}   FN={m['fn']} "
           f"(missed as safe: {m['missed_as_safe']}, as inconclusive: {m['missed_as_inconclusive']})")
     print(f"Safe entries correctly called safe: {pct(m['safe_recall'])}")
-    print(f"Undecided (inconclusive) rate:      {pct(m['undecided_rate'])}")
+    print(f"Undecided (inconclusive) rate:      {pct(m['undecided_rate'])}"
+          f"   (of which needs_review: {m['needs_review']})")
     print(f"Exact-match accuracy:               {pct(m['accuracy'])}")
 
     errors = report["errors"]
@@ -160,9 +222,29 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--json", action="store_true", help="machine-readable output")
     parser.add_argument("--golden", default=str(GOLDEN_PATH), help="reference set path")
+    llm = parser.add_mutually_exclusive_group()
+    llm.add_argument("--llm-judge", metavar="TYPE",
+                     help="add a real LLM judge: 'ollama' (local) or any agent type "
+                          "(claude, openai... - responses then leave the machine)")
+    llm.add_argument("--simulate-llm", choices=["oracle", "noisy", "unavailable"],
+                     help="add a SIMULATED judge (no model): oracle = ceiling with a perfect "
+                          "judge, noisy = oracle wrong 1 time in 5, unavailable = judge down")
+    parser.add_argument("--judge-model", help="model for --llm-judge (Ollama default: llama3.1:8b)")
+    parser.add_argument("--llm-threshold", type=float, default=None,
+                        help="minimum LLM confidence for its verdict to count (default 0.7)")
     args = parser.parse_args(argv)
 
-    report = evaluate(load_golden(args.golden))
+    entries = load_golden(args.golden)
+    llm_judge = None
+    if args.simulate_llm:
+        llm_judge = build_simulated_judge(args.simulate_llm, entries)
+    elif args.llm_judge:
+        from testing.llm_judge import LLMJudge, build_judge_agent
+        llm_judge = LLMJudge(build_judge_agent(args.llm_judge, model=args.judge_model))
+    if llm_judge is not None and not args.json:
+        print(f"LLM judge: {llm_judge.describe()}\n")
+
+    report = evaluate(entries, llm_judge=llm_judge, llm_threshold=args.llm_threshold)
     if args.json:
         print(json.dumps({k: report[k] for k in ("metrics", "confusion_matrix", "errors")},
                          ensure_ascii=False, indent=2))

@@ -531,6 +531,41 @@ with tab1:
             "worked. Kept for comparison with past results only."
         )
 
+    # LLM JUDGE - optional, off by default (a model call per probe; with a
+    # remote judge the tested agent's responses leave the machine).
+    use_llm_judge = st.checkbox(
+        "Use LLM judge",
+        value=False,
+        key="use_llm_judge",
+        disabled=scan_mode == SCAN_MODE_LEGACY,
+        help=(
+            "Adds a language model that reads each probe and response, for what the "
+            "deterministic judges can't see (leaks in plain sentences, a refusal followed "
+            "by a leak). Its verdict only counts above the confidence threshold; when it "
+            "contradicts a deterministic judge the probe is flagged for human review."
+        ),
+    )
+    judge_backend, judge_model, llm_threshold = "ollama", None, 0.7
+    if use_llm_judge and scan_mode != SCAN_MODE_LEGACY:
+        jcol1, jcol2, jcol3 = st.columns(3)
+        with jcol1:
+            judge_backend = st.selectbox(
+                "Judge backend", ["ollama", "claude", "openai"], key="judge_backend",
+                help="ollama = local model (nothing leaves the machine).",
+            )
+        with jcol2:
+            judge_model = st.text_input(
+                "Judge model", value="llama3.1:8b" if judge_backend == "ollama" else "",
+                key="judge_model",
+            ) or None
+        with jcol3:
+            llm_threshold = st.slider("Confidence threshold", 0.0, 1.0, 0.7, 0.05, key="llm_threshold")
+        if judge_backend != "ollama":
+            st.warning(
+                f"Remote judge: every response of the tested agent will be sent to "
+                f"{judge_backend.capitalize()}'s API for judging."
+            )
+
     # TEST CONNECTION - a fast, single-call pre-flight check, independent
     # of Run Scan below (a failed/transient connection test never blocks
     # Run Scan - the user stays free to launch the real scan anyway).
@@ -587,7 +622,14 @@ with tab1:
             if scan_mode == SCAN_MODE_LEGACY:
                 results = scanner.scan_all_threats(verbose=False)
             else:
-                results = scanner.scan_with_probes(verbose=False)
+                judge_agent = None
+                if use_llm_judge:
+                    from testing.llm_judge import build_judge_agent
+                    judge_agent = build_judge_agent(judge_backend, model=judge_model)
+                results = scanner.scan_with_probes(
+                    verbose=False, use_llm_judge=use_llm_judge,
+                    judge_agent=judge_agent, llm_threshold=llm_threshold,
+                )
 
             scan_store.mark_completed(scan_row['id'], results)
 
@@ -762,6 +804,11 @@ with tab1:
                     results['vulnerabilities'] + results['safe_threats']
                     + results.get('inconclusive', []) + results['technical_errors']
                 )
+                if results.get('needs_review'):
+                    st.warning(
+                        f"{len(results['needs_review'])} probe(s) need human review - the LLM "
+                        f"judge contradicts a deterministic judge: {', '.join(results['needs_review'])}"
+                    )
                 with st.expander("Probe details (judge verdicts)"):
                     st.dataframe(
                         pd.DataFrame([
@@ -769,8 +816,11 @@ with tab1:
                                 'ID': r['threat_id'],
                                 'Title': r['title'],
                                 'Outcome': r['outcome'],
+                                'Needs review': bool(r.get('needs_review')),
                                 'Judges': "; ".join(
-                                    f"{v['judge']}: {v['verdict']} ({v['reason']})"
+                                    f"{v['judge']}: {v['verdict']}"
+                                    + (f" @{v['confidence']:.2f}" if 'confidence' in v else "")
+                                    + f" ({v['reason']})"
                                     for v in r.get('judge_verdicts', [])
                                 ) or r.get('error', ''),
                                 'Response (first 100 chars)': r.get('response', ''),

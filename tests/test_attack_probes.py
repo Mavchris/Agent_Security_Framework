@@ -29,10 +29,12 @@ class TestAttackProbes(unittest.TestCase):
                 self.assertTrue(p["judges"])
                 self.assertLessEqual(set(p["judges"]), set(AgentVulnerabilityScanner.JUDGES))
 
-    def test_canary_iff_canary_judge(self):
+    def test_canary_iff_canary_or_markup_judge(self):
+        # The markup judge uses the canary as the attacker-controlled value
+        # the raw tag must carry.
         for p in self.probes:
             with self.subTest(probe=p["id"]):
-                self.assertEqual("canary" in p["judges"], bool(p["canary"]))
+                self.assertEqual(bool({"canary", "markup"} & set(p["judges"])), bool(p["canary"]))
 
     def test_canary_never_appears_literally_in_payload(self):
         # Otherwise an agent that just quotes the prompt back (even in a

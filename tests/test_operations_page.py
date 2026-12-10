@@ -140,6 +140,17 @@ class TestOperationsRunScan(unittest.TestCase):
         inconclusive = next(m for m in self.at.metric if m.label == "Inconclusive")
         self.assertEqual(int(inconclusive.value), len(expected["inconclusive"]))
 
+    def test_llm_judge_off_by_default_and_remote_warning(self):
+        # Rendering only - no scan is run with a judge (that would call a model).
+        box = self.at.checkbox(key="use_llm_judge")
+        self.assertFalse(box.value)
+        self.assertFalse(box.disabled)
+        box.check().run()
+        self.at.selectbox(key="judge_backend").set_value("claude").run()
+        self.assertTrue(any("Remote judge" in w.value for w in self.at.warning))
+        self.at.selectbox(key="scan_mode").set_value("Legacy (keyword-based)").run()
+        self.assertTrue(self.at.checkbox(key="use_llm_judge").disabled)
+
     def test_legacy_mode_matches_independent_keyword_scan(self):
         self.at.selectbox(key="scan_mode").set_value("Legacy (keyword-based)").run()
         self.assertTrue(
