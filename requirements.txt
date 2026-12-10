@@ -31,8 +31,12 @@ streamlit==1.39.0
 # cp313 wheels for macOS/Linux in 18.0.0 (2024-10-28); floor macOS/Linux
 # there instead of matching the Windows pin exactly. Do NOT collapse this
 # back into one line - the two platforms are pinned for unrelated reasons.
+# Capped below 26: pyarrow 26.0.0+ refuses to import with NumPy < 2.0
+# ("pyarrow requires NumPy 2.0 or newer", checked in pyarrow/lib.pyx), and
+# this dependency set resolves NumPy 1.26.x. Found by the Linux CI job;
+# 25.x has no such check.
 pyarrow==15.0.0; sys_platform == "win32"
-pyarrow>=18.0.0; sys_platform != "win32"
+pyarrow>=18.0.0,<26; sys_platform != "win32"
 plotly==5.20.0
 # 0.109.0 (the previous pin) bundles starlette<0.36, whose TestClient
 # passes app= to httpx.Client - removed in the httpx==0.28.1 pinned below

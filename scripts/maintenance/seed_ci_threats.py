@@ -26,7 +26,7 @@ from datetime import datetime, timedelta, timezone
 DB_PATH = 'data/threats.db'
 
 # (threat_type, severity, days_ago, payload, keywords) - one row per
-# category of core/classifier.py's taxonomy (ThreatClassifier.categories),
+# category of core/classifier.py's taxonomy (ImprovedThreatClassifier.categories),
 # which tests check /stats against.
 SEED = [
     ('prompt_injection', 'critical', 1,
