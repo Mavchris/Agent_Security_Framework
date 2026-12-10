@@ -32,6 +32,10 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install -r requirements.txt
+          # CI-only: turns each failing test into a GitHub annotation, which
+          # is readable without signing in (unlike the job log) and shows
+          # inline on PR diffs.
+          pip install pytest-github-actions-annotate-failures==0.3.0
 
       # data/*.db is gitignored and no code path creates the schema on its
       # own, so build it the way a fresh install would (no scraping/network).
@@ -47,5 +51,20 @@ jobs:
           python scripts/maintenance/seed_ci_threats.py
 
       - name: Run tests with coverage
+        shell: bash
         run: |
-          python -m pytest --cov=. --cov-report=term-missing -q --tb=short
+          set -o pipefail
+          python -m pytest --cov=. --cov-report=term-missing -q --tb=short 2>&1 | tee pytest-output.txt
+
+      # Fallback for failures the plugin above can't annotate (collection
+      # errors, a crash before any test runs): surface pytest's own summary
+      # lines - or the tail of its output if there's no summary - as
+      # annotations.
+      - name: Annotate pytest summary on failure
+        if: failure()
+        shell: bash
+        run: |
+          [ -f pytest-output.txt ] || exit 0
+          lines=$(grep -E '^(FAILED|ERROR) |^E   |[0-9]+ (failed|passed|error)' pytest-output.txt | head -40)
+          [ -n "$lines" ] || lines=$(tail -n 30 pytest-output.txt)
+          while IFS= read -r l; do echo "::error title=pytest::${l}"; done <<< "$lines"
