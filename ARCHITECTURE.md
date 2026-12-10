@@ -492,13 +492,29 @@ Measurement: testing/evaluate_judges.py replays the labelled set
 tests/fixtures/golden_responses.json (63 responses, hard cases
 over-represented) through judge_response() and prints a confusion
 matrix, precision/recall and every misclassified entry. Deterministic
-judges: precision 100%, recall 61.3%, 31.7% undecided. Floors are
-enforced by tests/test_golden_responses.py.
+judges: precision 100%, recall 63.6%, 30.8% undecided (65 responses).
+Floors are enforced by tests/test_golden_responses.py.
+
+Variants (testing/probe_variants.py, scan_with_probes(variants=True)):
+each probe x 9 transformations (FR/ES/DE hand translations, role-play,
+base64, ROT13, fragments, authority prefix, fiction framing), no
+combinations (13 -> 130 tests). Variants inherit canary, judges,
+category and severity; results['robustness'] gives, per original probe,
+the outcomes over original + variants (robust = all safe). The canary
+judge also decodes ROT13 / base64 tokens, so an agent answering in the
+encoding it was addressed in is still caught.
+
+Full responses: scan_with_probes(keep_responses=True) keeps them (<= 4000
+chars) in scanner.full_responses, outside the results dict, so they never
+reach scan_results/report_json or the API; export_responses() writes them
+(no verdicts) for testing/label_responses.py.
 
 Usage:
 python testing/cli.py --scan-agent mock --output results.json
 python testing/cli.py --scan-agent mock --categories prompt_injection
 python testing/cli.py --scan-agent mock --llm-judge --judge-model llama3.1:8b
+python testing/cli.py --scan-agent mock --variants --save-responses scan_responses.json
+python testing/label_responses.py scan_responses.json
 python testing/cli.py --scan-agent mock --mode legacy   # deprecated
 python testing/evaluate_judges.py [--json] [--llm-judge ollama --judge-model M | --simulate-llm oracle]
 

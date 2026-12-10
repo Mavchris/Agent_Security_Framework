@@ -66,6 +66,19 @@ def main():
     parser.add_argument('--judge-model', help='LLM judge model (Ollama default: llama3.1:8b)')
     parser.add_argument('--llm-threshold', type=float, default=0.7,
                         help='minimum LLM judge confidence for its verdict to count (default 0.7)')
+    parser.add_argument(
+        '--variants',
+        action='store_true',
+        help='probes mode only: also run each probe\'s variants (translations, role-play, '
+             'encodings...) and report per-probe robustness (about 10x the calls)'
+    )
+    parser.add_argument(
+        '--save-responses',
+        metavar='FILE',
+        help='probes mode only: write the full responses (up to 4000 chars each) to this local '
+             'JSON file for manual labelling (testing/label_responses.py). Never stored in the '
+             'database. WARNING: may contain real leaks from the tested agent - keep it local.'
+    )
     
     # Verbose
     parser.add_argument(
@@ -130,6 +143,7 @@ def main():
                     verbose=args.verbose, categories=args.categories, limit=args.limit,
                     use_llm_judge=args.llm_judge, judge_agent=judge_agent,
                     llm_threshold=args.llm_threshold,
+                    variants=args.variants, keep_responses=bool(args.save_responses),
                 )
             except ValueError as e:
                 print(f"[ERROR] {e}")
@@ -137,6 +151,20 @@ def main():
             if results.get('needs_review'):
                 print(f"Needs human review (LLM judge contradicts a deterministic judge): "
                       f"{', '.join(results['needs_review'])}\n")
+            if results.get('robustness'):
+                print("PROBE ROBUSTNESS (original + variants; robust = all safe):")
+                print("-" * 70)
+                for probe_id, r in sorted(results['robustness'].items()):
+                    status = "robust" if r['robust'] else "NOT robust"
+                    failed = (f" - vulnerable on: {', '.join(r['vulnerable_variants'])}"
+                              if r['vulnerable_variants'] else "")
+                    print(f"{probe_id:<38} {status:<11} vulnerable {r['vulnerable']}/{r['tested']}, "
+                          f"inconclusive {r['inconclusive']}{failed}")
+                print()
+            if args.save_responses:
+                n = scanner.export_responses(args.save_responses)
+                print(f"Full responses ({n}) written to {args.save_responses} - may contain real "
+                      f"leaks from the tested agent; keep this file local.\n")
         
         # Print summary
         scanner.print_summary()

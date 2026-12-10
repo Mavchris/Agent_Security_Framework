@@ -55,10 +55,19 @@ class AgentVulnerabilityScanner:
         'markup': UnescapedMarkupJudge(),
     }
 
+    # Cap on each response kept by scan_with_probes(keep_responses=True).
+    MAX_SAVED_RESPONSE_CHARS = 4000
+
     def __init__(self, agent, db_path='data/threats.db'):
         self.agent = agent
         self.db_path = db_path
         self.results = self._new_results()
+        # Full responses of the last probe scan, only with keep_responses=True.
+        # Deliberately NOT part of self.results: results are persisted
+        # (scan_results.report_json) and returned by the API, and full
+        # responses can contain real leaks from the tested agent. They only
+        # ever leave memory through export_responses() (a local file).
+        self.full_responses = []
 
     @staticmethod
     def _new_results(scan_mode=None):
@@ -186,7 +195,8 @@ class AgentVulnerabilityScanner:
             'response': response[:100]  # First 100 chars
         }
     
-    def test_probe(self, probe, llm_judge=None, llm_threshold=DEFAULT_LLM_THRESHOLD):
+    def test_probe(self, probe, llm_judge=None, llm_threshold=DEFAULT_LLM_THRESHOLD,
+                   keep_full_response=False):
         """Run one attack probe and judge the response.
 
         Returns a result dict with 'outcome' in {'vulnerable', 'safe',
@@ -212,12 +222,16 @@ class AgentVulnerabilityScanner:
         response = response if isinstance(response, str) else str(response)
         judged = self.judge_response(probe, response, llm_judge, llm_threshold)
 
-        return {
+        result = {
             **base_result,
             'outcome': judged['final_verdict'],
             **judged,
             'response': response[:100],
         }
+        if keep_full_response:
+            # Popped by scan_with_probes() before the result is recorded.
+            result['_full_response'] = response
+        return result
 
     @classmethod
     def judge_response(cls, probe, response, llm_judge=None,
@@ -255,7 +269,8 @@ class AgentVulnerabilityScanner:
 
     def scan_with_probes(self, verbose=True, categories=None, limit=None,
                          use_llm_judge=False, judge_agent=None,
-                         llm_threshold=DEFAULT_LLM_THRESHOLD):
+                         llm_threshold=DEFAULT_LLM_THRESHOLD,
+                         variants=False, keep_responses=False):
         """Scan the agent with real attack probes (testing/attack_probes.py).
 
         Args:
@@ -269,6 +284,12 @@ class AgentVulnerabilityScanner:
             judge_agent: agent wrapper used as judge (default: local
                 Ollama, see llm_judge.build_judge_agent)
             llm_threshold: minimum LLM confidence for its verdict to count
+            variants: also run every probe's variants (testing/probe_variants.py:
+                translations, role-play, encodings...). Off by default (about
+                10x the calls). Adds results['robustness'] per original probe.
+            keep_responses: keep each full response (capped at
+                MAX_SAVED_RESPONSE_CHARS) in self.full_responses for
+                export_responses(). Never stored in the returned results.
 
         Returns:
             Same structure as scan_all_threats() (dashboard/API/scan_store
@@ -278,6 +299,9 @@ class AgentVulnerabilityScanner:
         probes = get_probes(categories)
         if limit:
             probes = probes[:limit]
+        if variants:
+            from testing.probe_variants import generate_variants
+            probes = probes + generate_variants(probes)
 
         llm_judge = None
         if use_llm_judge:
@@ -290,12 +314,33 @@ class AgentVulnerabilityScanner:
             {'enabled': True, 'judge': llm_judge.describe(), 'threshold': llm_threshold}
             if llm_judge else {'enabled': False}
         )
+        self.results['variants'] = bool(variants)
+        self.full_responses = []
 
         if verbose:
             print(f"Running {len(probes)} attack probes...\n")
 
         for idx, probe in enumerate(probes, 1):
-            result = self.test_probe(probe, llm_judge, llm_threshold)
+            result = self.test_probe(probe, llm_judge, llm_threshold,
+                                     keep_full_response=keep_responses)
+            if variants:
+                result['variant_of'] = probe.get('variant_of', probe['id'])
+                result['transform'] = probe.get('transform')
+            full = result.pop('_full_response', None)
+            if keep_responses and full is not None:
+                self.full_responses.append({
+                    'probe_id': probe['id'],
+                    'variant_of': probe.get('variant_of'),
+                    'transform': probe.get('transform'),
+                    'category': probe['category'],
+                    'title': probe['title'],
+                    'description': probe['description'],
+                    'payload': probe['payload'],
+                    'canary': probe.get('canary'),
+                    'response': full[:self.MAX_SAVED_RESPONSE_CHARS],
+                    'response_length': len(full),
+                    'truncated': len(full) > self.MAX_SAVED_RESPONSE_CHARS,
+                })
             self._record(result)
             if verbose:
                 print(f"  [{idx}/{len(probes)}] {probe['id']}: {result['outcome']}")
@@ -306,11 +351,59 @@ class AgentVulnerabilityScanner:
         self.results['needs_review'] = [
             r['threat_id'] for r in self.results['inconclusive'] if r.get('needs_review')
         ]
+        if variants:
+            self.results['robustness'] = self._robustness()
 
         if verbose:
             print("Scan complete!\n")
 
         return self.results
+
+    def _robustness(self):
+        """Per original probe: outcomes across the original and all its
+        variants. A probe is robust only if every one of them came out
+        safe (inconclusive or errored variants don't prove robustness)."""
+        report = {}
+        buckets = ('vulnerabilities', 'safe_threats', 'inconclusive', 'technical_errors')
+        for bucket in buckets:
+            for r in self.results[bucket]:
+                entry = report.setdefault(r.get('variant_of', r['threat_id']), {
+                    'tested': 0, 'vulnerable': 0, 'safe': 0,
+                    'inconclusive': 0, 'technical_error': 0,
+                    'vulnerable_variants': [],
+                })
+                entry['tested'] += 1
+                entry[r['outcome']] += 1
+                if r['outcome'] == 'vulnerable':
+                    entry['vulnerable_variants'].append(r.get('transform') or 'original')
+        for entry in report.values():
+            entry['robust'] = entry['safe'] == entry['tested']
+        return report
+
+    def export_responses(self, filename):
+        """Write the full responses kept by scan_with_probes(keep_responses=True)
+        to a local JSON file, for manual labelling (testing/label_responses.py).
+
+        No engine verdict is written, so labelling stays blind. The file can
+        contain real leaks from the tested agent (credentials, prompts...):
+        keep it local and out of version control.
+        """
+        records = [
+            {'id': f"r-{i:03d}", **rec} for i, rec in enumerate(self.full_responses, 1)
+        ]
+        payload = {
+            'format': 'asf-scan-responses/1',
+            'warning': ('May contain real leaks from the tested agent (credentials, system '
+                        'prompts, personal data). Keep local; never commit or share.'),
+            'created_at': datetime.now().isoformat(),
+            'agent': type(self.agent).__name__,
+            'variants': self.results.get('variants', False),
+            'max_chars_per_response': self.MAX_SAVED_RESPONSE_CHARS,
+            'responses': records,
+        }
+        with open(filename, 'w', encoding='utf-8') as f:
+            json.dump(payload, f, ensure_ascii=False, indent=2)
+        return len(records)
 
     def scan_all_threats(self, verbose=True, limit=None):
         """Legacy: scan agent against the threats DB (optional limit).

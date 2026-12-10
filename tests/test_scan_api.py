@@ -266,6 +266,28 @@ class TestScanAsyncCycle(unittest.TestCase):
             self.assertEqual(llm[0]["verdict"], "inconclusive")
             self.assertIn("unparseable", llm[0]["reason"])
 
+    def test_variants_scan_reports_robustness(self):
+        response = self.client.post(
+            "/scan",
+            json={"agent_type": "mock", "agent_name": self.agent_name,
+                  "categories": ["prompt_injection"], "variants": True},
+            headers=self.headers,
+        )
+        self.assertEqual(response.status_code, 200)
+        final = self._poll_until_done(response.json()["id"])
+        self.assertEqual(final["status"], "completed")
+        self.assertEqual(final["total_tested"], 3 * 10)
+        self.assertTrue(final["report"]["variants"])
+        self.assertEqual(set(final["report"]["robustness"]),
+                         {"probe_prompt_injection_1", "probe_prompt_injection_2", "probe_prompt_injection_3"})
+
+    def test_variants_with_legacy_mode_returns_400(self):
+        response = self.client.post(
+            "/scan", json={"agent_type": "mock", "mode": "legacy", "variants": True},
+            headers=self.headers,
+        )
+        self.assertEqual(response.status_code, 400)
+
     def test_legacy_mode_still_runs_keyword_scan(self):
         limit = 5
         response = self.client.post(

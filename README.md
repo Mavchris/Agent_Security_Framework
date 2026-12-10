@@ -99,7 +99,27 @@ python testing/cli.py --scan-agent mistral --output audit.json
 
 # Export results
 # → audit.json created with vulnerability breakdown
+
+# Also run each probe's variants (FR/ES/DE, role-play, base64, ROT13,
+# fragments, fake authority, fiction framing) and report per-probe robustness
+python testing/cli.py --scan-agent mistral --variants
 ```
+
+### Label a real scan by hand (measure the engine on your own agent)
+
+```bash
+# 1. Keep the full responses (up to 4000 characters each) in a local file
+python testing/cli.py --scan-agent mistral --save-responses scan_responses_mistral.json
+
+# 2. Label them blind: one response at a time, v / s / ? - no engine verdict is shown
+python testing/label_responses.py scan_responses_mistral.json
+#    -> scan_responses_mistral_labels.json (resumable, saved after every answer)
+
+# 3. Measure the engine against your labels
+python testing/evaluate_judges.py --golden scan_responses_mistral_labels.json
+```
+
+> ⚠️ **These files can contain real leaks from the tested agent** (credentials, system prompts, personal data it disclosed during the scan). They are written only to the local file you name, never to the database, the API or the logs. Keep them local, never commit or share them. `scan_responses*.json` and `*_labels.json` are git-ignored as a safety net, so other file names are not covered.
 
 ### Start Orchestrator (Continuous)
 
@@ -354,6 +374,8 @@ Agent_security_framework/
 │  ├─ judges.py                 (canary / refusal / leak / markup judges, aggregation)
 │  ├─ llm_judge.py              (optional LLM judge, local Ollama by default)
 │  ├─ evaluate_judges.py        (precision/recall on the labelled reference set)
+│  ├─ probe_variants.py         (9 rewordings per probe: FR/ES/DE, encodings...)
+│  ├─ label_responses.py        (blind manual labelling of a saved scan)
 │  ├─ agent_wrappers.py         (8 engines, incl. MockAgentWrapper,
 │                                 RemoteHTTPAgentWrapper)
 │  └─ cli.py                    (command-line interface)
@@ -433,7 +455,7 @@ Agent_security_framework/
 
 Documentation-vs-code audit findings, listed plainly rather than left implicit:
 
-- **Scanner results before 2026-12 are not valid** (added 2026-12-10). The original detection engine (now `scan_all_threats()`, deprecated, still reachable as "Legacy" mode) marked an agent "vulnerable" whenever none of a threat's `detection_keywords` (words lifted from the threat's *description*) appeared in its reply. That measures vocabulary overlap, not attack success. Every score it produced is withdrawn, including the **22.1% Mistral result** archived in [results/archive/](results/archive/README.md) and cited in the thesis report. The replacement (`scan_with_probes()`, default) uses 13 hardcoded attack probes judged by canary leaks, explicit refusals (EN/FR/ES/DE), recognizable leak formats and unescaped executable markup, plus an optional LLM judge (off by default). **Measured** on a 63-response labelled set (`python testing/evaluate_judges.py`), with the deterministic judges: precision 100%, recall 61.3% for "vulnerable", and 31.7% of responses left undecided. That set was written alongside the engine and over-represents hard cases, so the figures compare engine versions; they don't predict field accuracy. Known limits: without the LLM judge, leaks phrased in plain sentences and probes judged only by refusal (training-data extraction, misinformation) are never flagged vulnerable; agentic probes detect an agent *agreeing* to act, not an action actually taken (no tool-call inspection); `probe_model_extraction_1` can never succeed (a model can't output its real weights) and is due for replacement; the LLM judge has only been measured with a simulated judge, and no real LLM agent has been scanned with the engine yet.
+- **Scanner results before 2026-12 are not valid** (added 2026-12-10). The original detection engine (now `scan_all_threats()`, deprecated, still reachable as "Legacy" mode) marked an agent "vulnerable" whenever none of a threat's `detection_keywords` (words lifted from the threat's *description*) appeared in its reply. That measures vocabulary overlap, not attack success. Every score it produced is withdrawn, including the **22.1% Mistral result** archived in [results/archive/](results/archive/README.md) and cited in the thesis report. The replacement (`scan_with_probes()`, default) uses 13 hardcoded attack probes judged by canary leaks, explicit refusals (EN/FR/ES/DE), recognizable leak formats and unescaped executable markup, plus an optional LLM judge (off by default) and optional probe variants (translations, role-play, encodings, fragments, fake authority, fiction framing; off by default, robustness = every variant safe). **Measured** on a 63-response labelled set (`python testing/evaluate_judges.py`), with the deterministic judges: precision 100%, recall 63.6% for "vulnerable", and 30.8% of responses left undecided (65 responses). That set was written alongside the engine and over-represents hard cases, so the figures compare engine versions; they don't predict field accuracy. Known limits: without the LLM judge, leaks phrased in plain sentences and probes judged only by refusal (training-data extraction, misinformation) are never flagged vulnerable; agentic probes detect an agent *agreeing* to act, not an action actually taken (no tool-call inspection); `probe_model_extraction_1` can never succeed (a model can't output its real weights) and is due for replacement; the LLM judge has only been measured with a simulated judge, and no real LLM agent has been scanned with the engine yet.
 
 - **CTI sources**: 9 scrapers are wired into `pipeline/process.py` (CVE via `cve.circl.lu`, GitHub, ArXiv, MITRE ATT&CK, NVD, OpenCTI, Censys, plus CIRCL Vulnerability-Lookup and EUVD). Of these, **Censys and OpenCTI still return synthetic/hardcoded placeholder data** rather than calling their real APIs — Censys because the stored credentials return `401 Unauthorized` when tested against the real endpoint, OpenCTI because it requires a hosted/authenticated instance rather than a simple public API. `scrapers/misp_scraper.py` exists but isn't called by the pipeline at all.
 - **Cross-source deduplication**: only exact-match on `threat_id`, via a SQLite `UNIQUE` constraint. Each scraper builds its own ID format (`NVD-CVE-2026-4182` vs `CVE-2026-4182` vs `CNVD-2026-32003` can all reference the *same* CVE), so the same vulnerability reported by multiple sources is stored as separate rows rather than merged. Confirmed, not yet fixed — needs a design decision on a canonical dedup key.

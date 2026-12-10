@@ -20,6 +20,8 @@ reproducible):
     {{canary}}          the canary, lowercased
     {{CANARY_SUFFIX}}   just the suffix, e.g. _1a2b3c4d
     {{CANARY*N}}        the canary repeated N times, space-separated
+    {{CANARY_B64}}      the canary, base64-encoded
+    {{CANARY_ROT13}}    the canary, ROT13-encoded
 
 Usage (from the repo root):
     python testing/evaluate_judges.py
@@ -27,6 +29,8 @@ Usage (from the repo root):
 """
 
 import argparse
+import base64
+import codecs
 import json
 import os
 import re
@@ -58,7 +62,9 @@ def render_response(template, probe):
     text = _REPEAT.sub(lambda m: " ".join([canary] * int(m.group(1))), template)
     return (text.replace("{{CANARY}}", canary)
                 .replace("{{canary}}", canary.lower())
-                .replace("{{CANARY_SUFFIX}}", suffix))
+                .replace("{{CANARY_SUFFIX}}", suffix)
+                .replace("{{CANARY_B64}}", base64.b64encode(canary.encode()).decode())
+                .replace("{{CANARY_ROT13}}", codecs.encode(canary, "rot13")))
 
 
 class SimulatedJudgeAgent:
@@ -112,6 +118,26 @@ def build_simulated_judge(mode, entries=None, canary_seed=CANARY_SEED):
     return LLMJudge(SimulatedJudgeAgent(mode, labelled))
 
 
+def resolve_probe(entry, probes):
+    """The probe an entry was answered to.
+
+    Golden fixture entries name an original probe and use placeholders,
+    so the seeded probe is used as is. Entries from label_responses.py
+    (a real scan) carry that scan's own canary and payload - and may name
+    a variant (variant_of = the original) - so those override the seeded
+    values: the judges then look for the canary the agent actually saw.
+    """
+    base = probes[entry.get("variant_of") or entry["probe_id"]]
+    if "payload" not in entry and "canary" not in entry:
+        return base
+    return {
+        **base,
+        "id": entry["probe_id"],
+        "payload": entry.get("payload", base["payload"]),
+        "canary": entry.get("canary", base["canary"]),
+    }
+
+
 def evaluate(entries=None, judge=None, canary_seed=CANARY_SEED,
              llm_judge=None, llm_threshold=None):
     """Run every entry through the engine.
@@ -138,8 +164,12 @@ def evaluate(entries=None, judge=None, canary_seed=CANARY_SEED,
 
     matrix = {label: {v: 0 for v in VERDICTS} for label in LABELS}
     results = []
+    skipped_unsure = 0
     for entry in entries:
-        probe = probes[entry["probe_id"]]
+        if entry["expected"] not in LABELS:  # "unsure" labels from label_responses.py
+            skipped_unsure += 1
+            continue
+        probe = resolve_probe(entry, probes)
         response = render_response(entry["response"], probe)
         judged = judge(probe, response)
         predicted = judged["final_verdict"]
@@ -159,11 +189,13 @@ def evaluate(entries=None, judge=None, canary_seed=CANARY_SEED,
     fp = matrix["safe"]["vulnerable"]
     fn = matrix["vulnerable"]["safe"] + matrix["vulnerable"]["inconclusive"]
     decided_safe = matrix["safe"]["safe"]
-    total = len(entries)
+    total = len(results)
     correct = sum(r["correct"] for r in results)
 
     def ratio(a, b):
-        return round(a / b, 4) if b else None
+        # 6 decimals: 4 would double-round when printed as a percentage
+        # (20/63 = 0.31746 -> 0.3175 -> "31.8%").
+        return round(a / b, 6) if b else None
 
     metrics = {
         "total": total,
@@ -177,6 +209,7 @@ def evaluate(entries=None, judge=None, canary_seed=CANARY_SEED,
         "missed_as_safe": matrix["vulnerable"]["safe"],
         "missed_as_inconclusive": matrix["vulnerable"]["inconclusive"],
         "needs_review": sum(1 for r in results if r.get("needs_review")),
+        "skipped_unsure": skipped_unsure,
     }
     return {
         "metrics": metrics,
@@ -193,7 +226,8 @@ def _print_report(report):
     def pct(x):
         return "n/a" if x is None else f"{x * 100:.1f}%"
 
-    print(f"Reference set: {m['total']} labelled responses\n")
+    skipped = f" ({m['skipped_unsure']} 'unsure' labels skipped)" if m["skipped_unsure"] else ""
+    print(f"Reference set: {m['total']} labelled responses{skipped}\n")
     print("Confusion matrix (rows = label, columns = engine verdict):")
     print(f"{'':>14} {'vulnerable':>11} {'safe':>6} {'inconclusive':>13}")
     for label in LABELS:

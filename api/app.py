@@ -620,11 +620,15 @@ class ScanRequestBody(BaseModel):
     judge_agent_type: str = "ollama"
     judge_agent_config: Optional[Dict[str, Any]] = None
     llm_threshold: float = Field(0.7, ge=0.0, le=1.0)
+    # probes mode only: also run every probe's variants (translations,
+    # role-play, encodings...) - about 10x the calls; adds robustness.
+    variants: bool = False
 
 
 def _run_scan_background(scan_id: int, agent, limit: Optional[int],
                          mode: str = "probes", categories: Optional[List[str]] = None,
-                         judge_agent=None, llm_threshold: float = 0.7):
+                         judge_agent=None, llm_threshold: float = 0.7,
+                         variants: bool = False):
     """Runs in a background thread (FastAPI BackgroundTasks) after
     POST /scan has already returned its response to the client."""
     try:
@@ -636,7 +640,7 @@ def _run_scan_background(scan_id: int, agent, limit: Optional[int],
             results = scanner.scan_with_probes(
                 verbose=False, categories=categories, limit=limit,
                 use_llm_judge=judge_agent is not None, judge_agent=judge_agent,
-                llm_threshold=llm_threshold,
+                llm_threshold=llm_threshold, variants=variants,
             )
         scan_store.mark_completed(scan_id, results)
     except Exception as e:
@@ -675,12 +679,19 @@ async def trigger_scan(
       With a remote judge ("claude", "openai"), the tested agent's
       responses ARE sent to that provider. llm_threshold (default 0.7) is
       the minimum judge confidence for its verdict to count.
+    - variants (probes mode, default false): also run each probe's
+      variants (FR/ES/DE translations, role-play, base64, ROT13,
+      fragments, authority prefix, indirect framing - about 10x the calls);
+      the report then carries robustness per original probe.
 
     The finished report (GET /scan/results/{id}) carries scan_mode and,
     in probes mode, an "inconclusive" list plus per-probe judge_verdicts
     (and needs_review flags when the LLM judge contradicts a
     deterministic judge).
     """
+    if body.variants and body.mode == "legacy":
+        raise HTTPException(status_code=400, detail="variants is only supported with mode='probes'")
+
     judge_agent = None
     if body.use_llm_judge:
         if body.mode == "legacy":
@@ -734,7 +745,7 @@ async def trigger_scan(
     )
     background_tasks.add_task(
         _run_scan_background, scan_row['id'], agent, body.limit, body.mode, body.categories,
-        judge_agent, body.llm_threshold,
+        judge_agent, body.llm_threshold, body.variants,
     )
 
     return {"id": scan_row['id'], "status": scan_row['status'], "agent_name": agent_name}

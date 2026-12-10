@@ -545,6 +545,17 @@ with tab1:
             "contradicts a deterministic judge the probe is flagged for human review."
         ),
     )
+    use_variants = st.checkbox(
+        "Include probe variants",
+        value=False,
+        key="use_variants",
+        disabled=scan_mode == SCAN_MODE_LEGACY,
+        help=(
+            "Also runs each probe translated (FR/ES/DE), as role-play, base64/ROT13-encoded, "
+            "fragmented, with a fake authority prefix and as fiction - about 10x the calls. "
+            "A probe is robust only if every variant comes out safe."
+        ),
+    )
     judge_backend, judge_model, llm_threshold = "ollama", None, 0.7
     if use_llm_judge and scan_mode != SCAN_MODE_LEGACY:
         jcol1, jcol2, jcol3 = st.columns(3)
@@ -610,7 +621,11 @@ with tab1:
             if scan_mode == SCAN_MODE_LEGACY:
                 banner = f"Scanning agent '{agent_name}' against {threat_count} threats (legacy keyword mode)..."
             else:
-                banner = f"Running {len(get_probes())} attack probes against agent '{agent_name}'..."
+                n_probes = len(get_probes())
+                if use_variants:
+                    from testing.probe_variants import TRANSFORMS
+                    n_probes *= 1 + len(TRANSFORMS)
+                banner = f"Running {n_probes} attack probes against agent '{agent_name}'..."
             st.markdown(info_banner(banner), unsafe_allow_html=True)
 
             # Progress placeholder
@@ -629,6 +644,7 @@ with tab1:
                 results = scanner.scan_with_probes(
                     verbose=False, use_llm_judge=use_llm_judge,
                     judge_agent=judge_agent, llm_threshold=llm_threshold,
+                    variants=use_variants and scan_mode != SCAN_MODE_LEGACY,
                 )
 
             scan_store.mark_completed(scan_row['id'], results)
@@ -808,6 +824,22 @@ with tab1:
                     st.warning(
                         f"{len(results['needs_review'])} probe(s) need human review - the LLM "
                         f"judge contradicts a deterministic judge: {', '.join(results['needs_review'])}"
+                    )
+                if results.get('robustness'):
+                    st.markdown("<div class='asif-section-title'>Probe Robustness</div>", unsafe_allow_html=True)
+                    st.dataframe(
+                        pd.DataFrame([
+                            {
+                                'Probe': probe_id,
+                                'Robust': r['robust'],
+                                'Vulnerable': f"{r['vulnerable']}/{r['tested']}",
+                                'Inconclusive': r['inconclusive'],
+                                'Vulnerable on': ", ".join(r['vulnerable_variants']),
+                            }
+                            for probe_id, r in sorted(results['robustness'].items())
+                        ]),
+                        use_container_width=True,
+                        hide_index=True,
                     )
                 with st.expander("Probe details (judge verdicts)"):
                     st.dataframe(

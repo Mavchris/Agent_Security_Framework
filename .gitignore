@@ -215,6 +215,11 @@ __marimo__/
 # Internal Claude Code briefs - never commit to public repo
 *_CLAUDE_CODE.md
 
+# Full scan responses (testing/cli.py --save-responses) and their manual
+# labels: may contain real leaks from the tested agent - never commit.
+scan_responses*.json
+*_labels.json
+
 # Runtime data, logs, and scan-result artifacts (should never have been tracked)
 data/*.db
 data/*.db-wal
