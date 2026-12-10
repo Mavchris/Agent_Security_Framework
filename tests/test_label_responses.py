@@ -97,7 +97,7 @@ class TestLabelling(unittest.TestCase):
         scanner.scan_with_probes(verbose=False, categories=["sensitive_info_disclosure"],
                                  keep_responses=True)
         scanner.export_responses(self.export)
-        self.out = default_output_path(self.export)
+        self.out = os.path.join(self.tmp, "scan_responses_labels.json")
 
     def tearDown(self):
         shutil.rmtree(self.tmp, ignore_errors=True)
@@ -106,8 +106,20 @@ class TestLabelling(unittest.TestCase):
         it = iter(answers)
         return lambda prompt="": next(it)
 
-    def test_default_output_path(self):
-        self.assertTrue(self.out.endswith("scan_responses_labels.json"))
+    def test_default_paths_go_to_local_exports(self):
+        from unittest.mock import patch
+        from testing import local_exports as pkg_local_exports
+
+        target = os.path.join(self.tmp, "local_exports")
+        with patch.object(pkg_local_exports, "LOCAL_EXPORTS_DIR", target):
+            out = default_output_path("/somewhere/else/scan_responses_x.json")
+            self.assertEqual(out, os.path.join(target, "scan_responses_x_labels.json"))
+            self.assertTrue(os.path.isdir(target))  # created on demand
+            auto = pkg_local_exports.resolve_export_path(None, default_stem="scan_responses_mock")
+            self.assertTrue(os.path.basename(auto).startswith("scan_responses_mock_"))
+            self.assertEqual(os.path.dirname(auto), target)
+            explicit = os.path.join(self.tmp, "elsewhere", "mine.json")
+            self.assertEqual(pkg_local_exports.resolve_export_path(explicit), explicit)
 
     def test_labels_written_in_golden_format(self):
         out = io.StringIO()

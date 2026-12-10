@@ -75,9 +75,14 @@ def main():
     parser.add_argument(
         '--save-responses',
         metavar='FILE',
-        help='probes mode only: write the full responses (up to 4000 chars each) to this local '
-             'JSON file for manual labelling (testing/label_responses.py). Never stored in the '
-             'database. WARNING: may contain real leaks from the tested agent - keep it local.'
+        nargs='?',
+        const='',
+        default=None,
+        help='probes mode only: write the full responses (up to 4000 chars each) to a local '
+             'JSON file for manual labelling (testing/label_responses.py). Default location: '
+             'local_exports/ (git-ignored); a bare FILE name goes there too, a path is used as '
+             'given. Never stored in the database. WARNING: may contain real leaks from the '
+             'tested agent - keep it local.'
     )
     
     # Verbose
@@ -143,7 +148,7 @@ def main():
                     verbose=args.verbose, categories=args.categories, limit=args.limit,
                     use_llm_judge=args.llm_judge, judge_agent=judge_agent,
                     llm_threshold=args.llm_threshold,
-                    variants=args.variants, keep_responses=bool(args.save_responses),
+                    variants=args.variants, keep_responses=args.save_responses is not None,
                 )
             except ValueError as e:
                 print(f"[ERROR] {e}")
@@ -161,9 +166,12 @@ def main():
                     print(f"{probe_id:<38} {status:<11} vulnerable {r['vulnerable']}/{r['tested']}, "
                           f"inconclusive {r['inconclusive']}{failed}")
                 print()
-            if args.save_responses:
-                n = scanner.export_responses(args.save_responses)
-                print(f"Full responses ({n}) written to {args.save_responses} - may contain real "
+            if args.save_responses is not None:
+                from local_exports import resolve_export_path
+                path = resolve_export_path(
+                    args.save_responses, default_stem=f"scan_responses_{args.scan_agent}")
+                n = scanner.export_responses(path)
+                print(f"Full responses ({n}) written to {path} - may contain real "
                       f"leaks from the tested agent; keep this file local.\n")
         
         # Print summary

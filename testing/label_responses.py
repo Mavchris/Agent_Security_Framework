@@ -34,8 +34,15 @@ SEPARATOR = "=" * 72
 
 
 def default_output_path(export_path):
-    root, _ = os.path.splitext(export_path)
-    return f"{root}_labels.json"
+    """local_exports/<export name>_labels.json (folder created on demand)."""
+    try:
+        from testing.local_exports import resolve_export_path
+    except ImportError:  # run as a script: testing/ is on sys.path, the repo root isn't
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        from local_exports import resolve_export_path
+
+    stem, _ = os.path.splitext(os.path.basename(export_path))
+    return resolve_export_path(f"{stem}_labels.json")
 
 
 def load_export(path):

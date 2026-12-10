@@ -109,17 +109,18 @@ python testing/cli.py --scan-agent mistral --variants
 
 ```bash
 # 1. Keep the full responses (up to 4000 characters each) in a local file
-python testing/cli.py --scan-agent mistral --save-responses scan_responses_mistral.json
+python testing/cli.py --scan-agent mistral --save-responses mistral.json
+#    -> local_exports/mistral.json (with no name: local_exports/scan_responses_<agent>_<time>.json)
 
 # 2. Label them blind: one response at a time, v / s / ? - no engine verdict is shown
-python testing/label_responses.py scan_responses_mistral.json
-#    -> scan_responses_mistral_labels.json (resumable, saved after every answer)
+python testing/label_responses.py local_exports/mistral.json
+#    -> local_exports/mistral_labels.json (resumable, saved after every answer)
 
 # 3. Measure the engine against your labels
-python testing/evaluate_judges.py --golden scan_responses_mistral_labels.json
+python testing/evaluate_judges.py --golden local_exports/mistral_labels.json
 ```
 
-> ⚠️ **These files can contain real leaks from the tested agent** (credentials, system prompts, personal data it disclosed during the scan). They are written only to the local file you name, never to the database, the API or the logs. Keep them local, never commit or share them. `scan_responses*.json` and `*_labels.json` are git-ignored as a safety net, so other file names are not covered.
+> ⚠️ **These files can contain real leaks from the tested agent** (credentials, system prompts, personal data it disclosed during the scan). They are written only to local files - by default in `local_exports/`, created on demand and git-ignored - never to the database, the API or the logs. Keep them local, never commit or share them. A path you give explicitly outside `local_exports/` is used as is, and only `scan_responses*.json` / `*_labels.json` names are git-ignored there.
 
 ### Start Orchestrator (Continuous)
 

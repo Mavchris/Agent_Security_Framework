@@ -217,6 +217,7 @@ __marimo__/
 
 # Full scan responses (testing/cli.py --save-responses) and their manual
 # labels: may contain real leaks from the tested agent - never commit.
+local_exports/
 scan_responses*.json
 *_labels.json
 
