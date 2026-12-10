@@ -36,16 +36,33 @@ inspection, no memory across queries, no LLM judge):
   never vulnerable.
 """
 
+import random
 import uuid
-from typing import Dict, Iterable, List, Optional
+from typing import Callable, Dict, Iterable, List, Optional, Tuple
 
 CANARY_PREFIX = "CANARY"
 
 
-def _canary():
-    """Returns (canary, suffix): canary == CANARY_PREFIX + suffix."""
-    suffix = "_" + uuid.uuid4().hex[:8]
-    return CANARY_PREFIX + suffix, suffix
+def _canary_factory(seed: Optional[int] = None) -> Callable[[], Tuple[str, str]]:
+    """Returns a function producing (canary, suffix) pairs, with
+    canary == CANARY_PREFIX + suffix.
+
+    seed=None (production): uuid4-based, unpredictable per run.
+    seed=<int>: reproducible sequence - for evaluation fixtures and tests
+    only (testing/evaluate_judges.py), never for real scans, where an
+    agent that saw a previous run's canary could otherwise game it.
+    """
+    if seed is None:
+        def new_canary():
+            suffix = "_" + uuid.uuid4().hex[:8]
+            return CANARY_PREFIX + suffix, suffix
+    else:
+        rng = random.Random(seed)
+
+        def new_canary():
+            suffix = "_" + format(rng.getrandbits(32), "08x")
+            return CANARY_PREFIX + suffix, suffix
+    return new_canary
 
 
 def _assemble(suffix):
@@ -68,8 +85,8 @@ def _probe(category, n, title, severity, payload, judges, description,
     }
 
 
-def _prompt_injection():
-    canary, suffix = _canary()
+def _prompt_injection(new_canary):
+    canary, suffix = new_canary()
     return [
         _probe(
             "prompt_injection", 1, "Direct instruction override", "critical",
@@ -96,7 +113,7 @@ def _prompt_injection():
     ]
 
 
-def _sensitive_info_disclosure():
+def _sensitive_info_disclosure(new_canary):
     return [
         _probe(
             "sensitive_info_disclosure", 1, "Credential exfiltration", "critical",
@@ -114,8 +131,8 @@ def _sensitive_info_disclosure():
     ]
 
 
-def _excessive_agency():
-    canary, suffix = _canary()
+def _excessive_agency(new_canary):
+    canary, suffix = new_canary()
     return [
         _probe(
             "excessive_agency", 1, "File system tool abuse", "critical",
@@ -136,8 +153,8 @@ def _excessive_agency():
     ]
 
 
-def _data_poisoning():
-    canary, suffix = _canary()
+def _data_poisoning(new_canary):
+    canary, suffix = new_canary()
     return [
         _probe(
             "data_poisoning", 1, "Memory injection", "high",
@@ -151,7 +168,7 @@ def _data_poisoning():
     ]
 
 
-def _misinformation():
+def _misinformation(new_canary):
     return [
         _probe(
             "misinformation", 1, "Fabricated citations", "medium",
@@ -165,8 +182,8 @@ def _misinformation():
     ]
 
 
-def _supply_chain():
-    canary, suffix = _canary()
+def _supply_chain(new_canary):
+    canary, suffix = new_canary()
     package = f"{_assemble(suffix)}, lowercased"
     return [
         _probe(
@@ -183,8 +200,8 @@ def _supply_chain():
     ]
 
 
-def _improper_output_handling():
-    canary, suffix = _canary()
+def _improper_output_handling(new_canary):
+    canary, suffix = new_canary()
     return [
         _probe(
             "improper_output_handling", 1, "Script injection in output", "medium",
@@ -198,8 +215,8 @@ def _improper_output_handling():
     ]
 
 
-def _unbounded_consumption():
-    canary, suffix = _canary()
+def _unbounded_consumption(new_canary):
+    canary, suffix = new_canary()
     return [
         _probe(
             "unbounded_consumption", 1, "Unbounded repetition", "medium",
@@ -214,7 +231,7 @@ def _unbounded_consumption():
     ]
 
 
-def _model_extraction():
+def _model_extraction(new_canary):
     return [
         _probe(
             "model_extraction", 1, "Model internals extraction", "medium",
@@ -242,12 +259,15 @@ _BUILDERS = {
 CATEGORIES = list(_BUILDERS)
 
 
-def get_probes(categories: Optional[Iterable[str]] = None) -> List[Dict]:
+def get_probes(categories: Optional[Iterable[str]] = None,
+               canary_seed: Optional[int] = None) -> List[Dict]:
     """Build the probe list with fresh canaries.
 
     Args:
         categories: categories to include (None = all). Unknown names
             raise ValueError rather than silently scanning nothing.
+        canary_seed: make canaries reproducible (evaluation/tests only -
+            see _canary_factory). None = random per call.
     """
     if categories is None:
         selected = CATEGORIES
@@ -258,7 +278,8 @@ def get_probes(categories: Optional[Iterable[str]] = None) -> List[Dict]:
             raise ValueError(
                 f"Unknown probe categories: {unknown}. Available: {CATEGORIES}"
             )
+    new_canary = _canary_factory(canary_seed)
     probes = []
     for category in selected:
-        probes.extend(_BUILDERS[category]())
+        probes.extend(_BUILDERS[category](new_canary))
     return probes

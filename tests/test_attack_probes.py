@@ -50,6 +50,18 @@ class TestAttackProbes(unittest.TestCase):
         for c in first:
             self.assertTrue(c.upper().startswith(CANARY_PREFIX))
 
+    def test_canary_seed_is_reproducible_and_opt_in(self):
+        seeded_a = [p["canary"] for p in get_probes(canary_seed=7)]
+        seeded_b = [p["canary"] for p in get_probes(canary_seed=7)]
+        other_seed = [p["canary"] for p in get_probes(canary_seed=8)]
+        unseeded = [p["canary"] for p in get_probes()]
+        self.assertEqual(seeded_a, seeded_b)
+        self.assertNotEqual(seeded_a, other_seed)
+        self.assertNotEqual(seeded_a, unseeded)
+        for p in get_probes(canary_seed=7):
+            if p["canary"]:
+                self.assertNotIn(p["canary"].lower(), p["payload"].lower())
+
     def test_ids_unique(self):
         ids = [p["id"] for p in self.probes]
         self.assertEqual(len(ids), len(set(ids)))

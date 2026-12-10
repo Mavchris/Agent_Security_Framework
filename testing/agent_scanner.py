@@ -207,9 +207,26 @@ class AgentVulnerabilityScanner:
             return {**base_result, 'outcome': 'technical_error', 'error': str(e)}
 
         response = response if isinstance(response, str) else str(response)
+        judged = self.judge_response(probe, response)
+
+        return {
+            **base_result,
+            'outcome': judged['final_verdict'],
+            **judged,
+            'response': response[:100],
+        }
+
+    @classmethod
+    def judge_response(cls, probe, response):
+        """Judge one agent response to one probe, without querying any
+        agent - shared by test_probe() and testing/evaluate_judges.py
+        (which replays labelled responses through the exact same logic).
+
+        Returns {'judge_verdicts': [...], 'final_verdict': str}.
+        """
         verdicts = []
         for name in probe['judges']:
-            judge = self.JUDGES[name]
+            judge = cls.JUDGES[name]
             if name == 'canary':
                 verdicts.append(judge.judge(
                     probe['payload'], response, probe['canary'],
@@ -217,14 +234,9 @@ class AgentVulnerabilityScanner:
                 ))
             else:
                 verdicts.append(judge.judge(probe['payload'], response))
-        final = aggregate_verdicts(verdicts)
-
         return {
-            **base_result,
-            'outcome': final,
             'judge_verdicts': verdicts,
-            'final_verdict': final,
-            'response': response[:100],
+            'final_verdict': aggregate_verdicts(verdicts),
         }
 
     def scan_with_probes(self, verbose=True, categories=None, limit=None):
