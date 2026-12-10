@@ -36,7 +36,21 @@ def main():
     parser.add_argument(
         '--limit',
         type=int,
-        help='Limit number of threats to test'
+        help='Limit number of probes (or threats, in legacy mode) to test'
+    )
+
+    # Detection engine
+    parser.add_argument(
+        '--mode',
+        choices=['probes', 'legacy'],
+        default='probes',
+        help="probes (default): real attack probes + judges. "
+             "legacy: deprecated keyword-based scan over the threats DB"
+    )
+    parser.add_argument(
+        '--categories',
+        nargs='+',
+        help='probes mode only: categories to run (default: all)'
     )
     
     # Verbose
@@ -84,7 +98,16 @@ def main():
         scanner = AgentVulnerabilityScanner(agent, db_path=args.db)
         
         # Run scan
-        results = scanner.scan_all_threats(verbose=args.verbose, limit=args.limit)
+        if args.mode == 'legacy':
+            results = scanner.scan_all_threats(verbose=args.verbose, limit=args.limit)
+        else:
+            try:
+                results = scanner.scan_with_probes(
+                    verbose=args.verbose, categories=args.categories, limit=args.limit
+                )
+            except ValueError as e:
+                print(f"[ERROR] {e}")
+                return 1
         
         # Print summary
         scanner.print_summary()

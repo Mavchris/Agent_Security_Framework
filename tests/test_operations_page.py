@@ -23,6 +23,7 @@ import re
 import sqlite3
 import unittest
 import uuid
+import warnings
 from pathlib import Path
 
 import streamlit as st
@@ -32,6 +33,7 @@ from core.agent_registry import deactivate_agent, get_agent_by_name, register_ag
 from core.auth import generate_key
 from testing.agent_scanner import AgentVulnerabilityScanner
 from testing.agent_wrappers import get_agent_wrapper
+from testing.attack_probes import get_probes
 
 OPERATIONS_PAGE = str(
     Path(__file__).resolve().parent.parent / "dashboard" / "pages" / "operations.py"
@@ -108,21 +110,7 @@ class TestOperationsRunScan(unittest.TestCase):
             "Run Scan produced an st.error banner",
         )
 
-    def test_score_matches_independent_scan(self):
-        _click_run_scan(self.at)
-
-        # Independently reproduce what the page's scan should have
-        # computed, using the same MockAgent and the same DB, to catch
-        # the page silently rendering a stale/disconnected score.
-        agent = get_agent_wrapper(agent_type="mock")
-        scanner = AgentVulnerabilityScanner(agent, db_path=DB_PATH)
-        expected = scanner.scan_all_threats(verbose=False)
-
-        conn = sqlite3.connect(DB_PATH)
-        total_in_db = conn.execute("SELECT COUNT(*) FROM threats").fetchone()[0]
-        conn.close()
-        self.assertEqual(expected["total_threats"], total_in_db)
-
+    def _displayed_score(self):
         score_markdown = next(
             (
                 m.value for m in self.at.markdown
@@ -134,9 +122,43 @@ class TestOperationsRunScan(unittest.TestCase):
 
         match = re.search(r'class="kpi-value">([\d.]+)%', score_markdown)
         self.assertIsNotNone(match, "Score value not found in rendered card")
-        displayed_score = float(match.group(1))
+        return float(match.group(1))
 
-        self.assertAlmostEqual(displayed_score, expected["vulnerability_score"], places=1)
+    def test_score_matches_independent_scan(self):
+        # Default scan mode: real attack probes.
+        self.at = _click_run_scan(self.at)
+
+        # Independently reproduce what the page's scan should have
+        # computed, using the same MockAgent, to catch the page silently
+        # rendering a stale/disconnected score.
+        agent = get_agent_wrapper(agent_type="mock")
+        scanner = AgentVulnerabilityScanner(agent, db_path=DB_PATH)
+        expected = scanner.scan_with_probes(verbose=False)
+        self.assertEqual(expected["total_threats"], len(get_probes()))
+
+        self.assertAlmostEqual(self._displayed_score(), expected["vulnerability_score"], places=1)
+        inconclusive = next(m for m in self.at.metric if m.label == "Inconclusive")
+        self.assertEqual(int(inconclusive.value), len(expected["inconclusive"]))
+
+    def test_legacy_mode_matches_independent_keyword_scan(self):
+        self.at.selectbox(key="scan_mode").set_value("Legacy (keyword-based)").run()
+        self.assertTrue(
+            any("Legacy keyword-based scan" in w.value for w in self.at.warning),
+            "legacy mode should show a deprecation warning",
+        )
+        self.at = _click_run_scan(self.at)
+        self.assertEqual([e.value for e in self.at.error], [])
+
+        agent = get_agent_wrapper(agent_type="mock")
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", DeprecationWarning)
+            expected = AgentVulnerabilityScanner(agent, db_path=DB_PATH).scan_all_threats(verbose=False)
+
+        conn = sqlite3.connect(DB_PATH)
+        total_in_db = conn.execute("SELECT COUNT(*) FROM threats").fetchone()[0]
+        conn.close()
+        self.assertEqual(expected["total_threats"], total_in_db)
+        self.assertAlmostEqual(self._displayed_score(), expected["vulnerability_score"], places=1)
 
 
 class TestHuggingFaceRemovedFromDashboard(unittest.TestCase):

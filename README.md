@@ -22,7 +22,7 @@ A comprehensive security framework for testing, monitoring, and validating AI ag
 - **Persistent Agent Registry**: register agents once (`registered_agents` table), reuse them from both "Test Agent" and "Monitor Production" instead of re-typing a name per scan — see [Architecture](#architecture)
 - **Nessus-like Scanner**: Comprehensive vulnerability assessment
 - **Real-time Results**: JSON/CSV export with detailed breakdowns
-- **Confidence Scoring**: Evidence-based vulnerability detection
+- **Attack Probes + Judges**: 13 attack probes across 9 OWASP LLM categories, judged by canary leaks, refusals and leak patterns; per-probe verdicts and reasons in every report
 
 ### 📊 Dashboards
 - **Operations Dashboard**: Real-time agent testing & production monitoring
@@ -349,6 +349,8 @@ Agent_security_framework/
 │     ├─ intelligence.py        (overview + veille)
 │     └─ catalog.py             (threat database)
 │
+│  ├─ attack_probes.py          (hardcoded attack probes, 9 categories)
+│  ├─ judges.py                 (canary / refusal / leak-pattern judges)
 ├─ testing/                     (agent testing)
 │  ├─ agent_scanner.py          (vulnerability scanner)
 │  ├─ agent_wrappers.py         (8 engines, incl. MockAgentWrapper,

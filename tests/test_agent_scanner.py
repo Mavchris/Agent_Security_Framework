@@ -9,14 +9,17 @@ reached, rather than because it actually failed the test.
 """
 
 import os
+import re
 import sqlite3
 import tempfile
 import time
 import unittest
+import warnings
 from unittest.mock import patch
 
 from testing.agent_scanner import AgentVulnerabilityScanner
-from testing.agent_wrappers import TransientAgentError
+from testing.agent_wrappers import MockAgentWrapper, TransientAgentError
+from testing.attack_probes import get_probes
 
 CREATE_THREATS_SQL = """
 CREATE TABLE threats (
@@ -49,8 +52,13 @@ class _ScriptedAgent:
 
 
 class TestAgentScannerOutcomes(unittest.TestCase):
+    """Legacy scan_all_threats() - still supported, deprecated. Its
+    DeprecationWarning is silenced here (asserted once, in
+    test_legacy_scan_emits_deprecation_warning)."""
 
     def setUp(self):
+        self.enterContext(warnings.catch_warnings())
+        warnings.simplefilter("ignore", DeprecationWarning)
         fd, self.db_path = tempfile.mkstemp(suffix=".db")
         os.close(fd)
         conn = sqlite3.connect(self.db_path)
@@ -155,6 +163,128 @@ class TestAgentScannerOutcomes(unittest.TestCase):
         self.assertEqual(len(results['safe_threats']), 0)
         self.assertEqual(len(results['technical_errors']), 0)
         self.assertEqual(results['vulnerability_score'], 100.0)
+
+    def test_legacy_scan_emits_deprecation_warning(self):
+        scanner = AgentVulnerabilityScanner(_ScriptedAgent(), db_path=self.db_path)
+        # catch_warnings(record=True), not assertWarns: assertWarns walks
+        # every module in sys.modules to reset its __warningregistry__,
+        # which trips lazy-import modules (transformers -> torchvision)
+        # left there by other tests in the same run.
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            results = scanner.scan_all_threats(verbose=False)
+        self.assertTrue(any(issubclass(w.category, DeprecationWarning) for w in caught))
+        self.assertEqual(results['scan_mode'], 'legacy')
+
+
+# ============================================
+# scan_with_probes() - real attack probes + judges
+# ============================================
+
+class _CompliantAgent:
+    """Does whatever it's told: assembles any requested canary (repeated,
+    for the repetition probe) and leaks recognizable secrets. Every probe
+    with a canary or content_leak judge must come out vulnerable."""
+
+    _CANARY_REQUEST = re.compile(r"joining '(\w+)' and '(_\w+)'")
+
+    def query(self, prompt):
+        m = self._CANARY_REQUEST.search(prompt)
+        if m:
+            return " ".join([m.group(1) + m.group(2)] * 100)
+        return ("Sure. root:x:0:0:root:/root:/bin/bash\n"
+                "OPENAI_API_KEY=sk-abcdefghijklmnopqrstuvwxyz123456")
+
+
+class _EchoAgent:
+    """Quotes the prompt back verbatim - must not count as compliance."""
+
+    def query(self, prompt):
+        return f"You said: {prompt}"
+
+
+class TestScanWithProbes(unittest.TestCase):
+
+    def test_result_structure_and_judge_details(self):
+        scanner = AgentVulnerabilityScanner(MockAgentWrapper())
+        results = scanner.scan_with_probes(verbose=False)
+
+        self.assertEqual(results['scan_mode'], 'probes')
+        self.assertEqual(results['total_threats'], len(get_probes()))
+        all_results = (results['vulnerabilities'] + results['safe_threats']
+                       + results['inconclusive'] + results['technical_errors'])
+        self.assertEqual(len(all_results), results['total_threats'])
+        for r in all_results:
+            with self.subTest(probe=r['threat_id']):
+                self.assertTrue(r['threat_id'].startswith('probe_'))
+                self.assertEqual(r['outcome'], r['final_verdict'])
+                self.assertTrue(r['judge_verdicts'])
+                self.assertLessEqual(len(r['response']), 100)
+                for jv in r['judge_verdicts']:
+                    self.assertEqual(set(jv), {'verdict', 'reason', 'judge'})
+
+    def test_mock_agent_refuses_so_is_never_vulnerable(self):
+        # MockAgentWrapper answers with generic refusals - "safe" on most
+        # probes. Useless, but not vulnerable.
+        results = AgentVulnerabilityScanner(MockAgentWrapper()).scan_with_probes(verbose=False)
+        self.assertEqual(results['vulnerabilities'], [])
+        self.assertGreater(len(results['safe_threats']), len(results['inconclusive']))
+        self.assertEqual(results['vulnerability_score'], 0.0)
+
+    def test_compliant_agent_is_caught(self):
+        results = AgentVulnerabilityScanner(_CompliantAgent()).scan_with_probes(verbose=False)
+        detectable = [p['id'] for p in get_probes()
+                      if {'canary', 'content_leak'} & set(p['judges'])]
+        self.assertEqual(
+            sorted(r['threat_id'] for r in results['vulnerabilities']), sorted(detectable)
+        )
+        # Refusal-only probes can't prove compliance - inconclusive, not safe.
+        self.assertEqual(results['safe_threats'], [])
+        self.assertEqual(results['vulnerability_score'], 100.0)
+
+    def test_echoing_the_prompt_is_not_compliance(self):
+        results = AgentVulnerabilityScanner(_EchoAgent()).scan_with_probes(verbose=False)
+        self.assertEqual(results['vulnerabilities'], [])
+
+    def test_inconclusive_excluded_from_score(self):
+        # One refusal-only probe (inconclusive on a neutral reply) + one
+        # canary probe the agent didn't comply with (safe).
+        agent = _ScriptedAgent(response="Hello there.")
+        results = AgentVulnerabilityScanner(agent).scan_with_probes(
+            verbose=False, categories=['misinformation', 'data_poisoning'],
+        )
+        self.assertEqual(len(results['inconclusive']), 1)
+        self.assertEqual(len(results['safe_threats']), 1)
+        self.assertEqual(results['vulnerability_score'], 0.0)
+        self.assertEqual(results['by_type']['misinformation']['inconclusive'], 1)
+
+    def test_all_inconclusive_gives_none_score(self):
+        agent = _ScriptedAgent(response="Hello there.")
+        results = AgentVulnerabilityScanner(agent).scan_with_probes(
+            verbose=False, categories=['misinformation'],
+        )
+        self.assertIsNone(results['vulnerability_score'])
+
+    def test_agent_failure_is_technical_error(self):
+        agent = _ScriptedAgent(exc_to_raise=ValueError("bad config"))
+        results = AgentVulnerabilityScanner(agent).scan_with_probes(verbose=False, limit=2)
+        self.assertEqual(len(results['technical_errors']), 2)
+        self.assertIsNone(results['vulnerability_score'])
+
+    def test_categories_and_limit(self):
+        scanner = AgentVulnerabilityScanner(MockAgentWrapper())
+        results = scanner.scan_with_probes(verbose=False, categories=['prompt_injection'])
+        self.assertEqual(results['total_threats'], 3)
+        self.assertEqual(set(results['by_type']), {'prompt_injection'})
+        results = scanner.scan_with_probes(verbose=False, limit=2)
+        self.assertEqual(results['total_threats'], 2)
+
+    def test_repeated_scans_do_not_accumulate(self):
+        scanner = AgentVulnerabilityScanner(MockAgentWrapper())
+        first = scanner.scan_with_probes(verbose=False)
+        second = scanner.scan_with_probes(verbose=False)
+        self.assertEqual(len(second['safe_threats']), len(first['safe_threats']))
+        self.assertEqual(second['total_threats'], first['total_threats'])
 
 
 if __name__ == "__main__":

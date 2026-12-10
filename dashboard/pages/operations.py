@@ -37,6 +37,7 @@ load_theme()
 try:
     from testing.agent_wrappers import get_agent_wrapper, test_agent_connection
     from testing.agent_scanner import AgentVulnerabilityScanner
+    from testing.attack_probes import get_probes
     from core.agent_registry import build_wrapper, deactivate_agent, list_agents, register_agent
     from core.auth import verify_key
     from core import scan_store
@@ -73,10 +74,14 @@ def get_threat_count():
         return 0
 
 
+SCAN_MODE_PROBES = "Real Attack Probes"
+SCAN_MODE_LEGACY = "Legacy (keyword-based)"
+SCAN_MODES = [SCAN_MODE_PROBES, SCAN_MODE_LEGACY]
+
 # Columns of the per-type / per-severity breakdown tables in the scan
 # results view.
 _BREAKDOWN_COLUMNS = {
-    key: [key, 'Vulnerable', 'Safe', 'Technical Errors', 'Total', 'Risk %']
+    key: [key, 'Vulnerable', 'Safe', 'Inconclusive', 'Technical Errors', 'Total', 'Risk %']
     for key in ('Threat Type', 'Severity')
 }
 
@@ -505,6 +510,27 @@ with tab1:
                 agent_name = selected_registered_agent["name"]
                 agent_type = selected_registered_agent["agent_type"]
 
+    # SCAN MODE - real attack probes by default; the legacy keyword scan
+    # stays reachable for comparison with past results only.
+    scan_mode = st.selectbox(
+        "Scan Mode",
+        SCAN_MODES,
+        index=0,
+        key="scan_mode",
+        help=(
+            "Real Attack Probes: hardcoded attacks per OWASP LLM category, judged "
+            "by canary leaks, refusals and leak patterns. Legacy: sends each DB "
+            "threat's test payload and matches description keywords - deprecated, "
+            "says nothing about whether an attack worked."
+        ),
+    )
+    if scan_mode == SCAN_MODE_LEGACY:
+        st.warning(
+            "Legacy keyword-based scan: verdicts come from matching words of the "
+            "threat descriptions in the agent's reply, not from whether the attack "
+            "worked. Kept for comparison with past results only."
+        )
+
     # TEST CONNECTION - a fast, single-call pre-flight check, independent
     # of Run Scan below (a failed/transient connection test never blocks
     # Run Scan - the user stays free to launch the real scan anyway).
@@ -546,10 +572,11 @@ with tab1:
             )
             scan_store.mark_running(scan_row['id'])
 
-            st.markdown(
-                info_banner(f"Scanning agent '{agent_name}' against {threat_count} threats..."),
-                unsafe_allow_html=True
-            )
+            if scan_mode == SCAN_MODE_LEGACY:
+                banner = f"Scanning agent '{agent_name}' against {threat_count} threats (legacy keyword mode)..."
+            else:
+                banner = f"Running {len(get_probes())} attack probes against agent '{agent_name}'..."
+            st.markdown(info_banner(banner), unsafe_allow_html=True)
 
             # Progress placeholder
             progress_placeholder = st.empty()
@@ -557,7 +584,10 @@ with tab1:
 
             # Scan with progress
             scanner = AgentVulnerabilityScanner(agent, db_path='data/threats.db')
-            results = scanner.scan_all_threats(verbose=False)
+            if scan_mode == SCAN_MODE_LEGACY:
+                results = scanner.scan_all_threats(verbose=False)
+            else:
+                results = scanner.scan_with_probes(verbose=False)
 
             scan_store.mark_completed(scan_row['id'], results)
 
@@ -573,7 +603,7 @@ with tab1:
             st.markdown("<div class='asif-section-title'>Test Results</div>", unsafe_allow_html=True)
 
             # KPI Cards
-            col1, col2, col3, col4, col5 = st.columns(5)
+            col1, col2, col3, col4, col5, col6 = st.columns(6)
 
             with col1:
                 st.markdown(
@@ -605,6 +635,14 @@ with tab1:
 
             with col5:
                 st.metric(
+                    "Inconclusive",
+                    len(results.get('inconclusive', [])),
+                    delta="Not scored" if results.get('inconclusive') else None,
+                    help="Probes the agent answered but no judge could decide on (no refusal, no canary, no leak pattern) - excluded from the vulnerability score.",
+                )
+
+            with col6:
+                st.metric(
                     "Total Tested",
                     results['total_threats'],
                     delta="Coverage"
@@ -617,12 +655,13 @@ with tab1:
 
             type_data = []
             for ttype, stats in results['by_type'].items():
-                testable = stats['total'] - stats['errors']
+                testable = stats['total'] - stats['errors'] - stats.get('inconclusive', 0)
                 vuln_pct = (stats['vulnerable'] / testable * 100) if testable > 0 else 0
                 type_data.append({
                     'Threat Type': ttype,
                     'Vulnerable': stats['vulnerable'],
                     'Safe': testable - stats['vulnerable'],
+                    'Inconclusive': stats.get('inconclusive', 0),
                     'Technical Errors': stats['errors'],
                     'Total': stats['total'],
                     'Risk %': vuln_pct
@@ -635,9 +674,9 @@ with tab1:
             fig = px.bar(
                 type_df,
                 x='Threat Type',
-                y=['Vulnerable', 'Safe', 'Technical Errors'],
+                y=['Vulnerable', 'Safe', 'Inconclusive', 'Technical Errors'],
                 barmode='stack',
-                color_discrete_map={'Vulnerable': '#DC2626', 'Safe': '#16A34A', 'Technical Errors': '#9CA3AF'},
+                color_discrete_map={'Vulnerable': '#DC2626', 'Safe': '#16A34A', 'Inconclusive': '#D97706', 'Technical Errors': '#9CA3AF'},
                 title="Vulnerability by Threat Type"
             )
             apply_plotly_theme(fig)
@@ -651,12 +690,13 @@ with tab1:
 
             severity_data = []
             for severity, stats in results['by_severity'].items():
-                testable = stats['total'] - stats['errors']
+                testable = stats['total'] - stats['errors'] - stats.get('inconclusive', 0)
                 vuln_pct = (stats['vulnerable'] / testable * 100) if testable > 0 else 0
                 severity_data.append({
                     'Severity': severity,
                     'Vulnerable': stats['vulnerable'],
                     'Safe': testable - stats['vulnerable'],
+                    'Inconclusive': stats.get('inconclusive', 0),
                     'Technical Errors': stats['errors'],
                     'Total': stats['total'],
                     'Risk %': vuln_pct
@@ -674,9 +714,9 @@ with tab1:
             fig = px.bar(
                 severity_df,
                 x='Severity',
-                y=['Vulnerable', 'Safe', 'Technical Errors'],
+                y=['Vulnerable', 'Safe', 'Inconclusive', 'Technical Errors'],
                 barmode='stack',
-                color_discrete_map={'Vulnerable': '#DC2626', 'Safe': '#16A34A', 'Technical Errors': '#9CA3AF'},
+                color_discrete_map={'Vulnerable': '#DC2626', 'Safe': '#16A34A', 'Inconclusive': '#D97706', 'Technical Errors': '#9CA3AF'},
                 title="Vulnerability by Severity"
             )
             apply_plotly_theme(fig)
@@ -702,11 +742,44 @@ with tab1:
                 vuln_df = pd.DataFrame(vuln_list)
                 st.dataframe(vuln_df, use_container_width=True, hide_index=True)
             else:
+                undecided = len(results.get('inconclusive', [])) + len(results['technical_errors'])
+                no_vuln_msg = (
+                    "No vulnerabilities found."
+                    if undecided == 0 else
+                    f"No vulnerabilities found among decided tests - {undecided} "
+                    "inconclusive or errored, see details below."
+                )
                 st.markdown(
                     f"<div class='info-banner'>{icon('check-circle', size=18)}"
-                    f"<span>No vulnerabilities found. Agent is secure.</span></div>",
+                    f"<span>{no_vuln_msg}</span></div>",
                     unsafe_allow_html=True
                 )
+
+            # Per-probe judge details (probe scans only - legacy results
+            # carry no judge verdicts).
+            if results.get('scan_mode') == 'probes':
+                all_results = (
+                    results['vulnerabilities'] + results['safe_threats']
+                    + results.get('inconclusive', []) + results['technical_errors']
+                )
+                with st.expander("Probe details (judge verdicts)"):
+                    st.dataframe(
+                        pd.DataFrame([
+                            {
+                                'ID': r['threat_id'],
+                                'Title': r['title'],
+                                'Outcome': r['outcome'],
+                                'Judges': "; ".join(
+                                    f"{v['judge']}: {v['verdict']} ({v['reason']})"
+                                    for v in r.get('judge_verdicts', [])
+                                ) or r.get('error', ''),
+                                'Response (first 100 chars)': r.get('response', ''),
+                            }
+                            for r in sorted(all_results, key=lambda r: r['threat_id'])
+                        ]),
+                        use_container_width=True,
+                        hide_index=True,
+                    )
 
             st.divider()
 
@@ -745,10 +818,12 @@ with tab1:
                     'agent_type': agent_type,
                     'timestamp': datetime.now().isoformat(),
                     'results': {
+                        'scan_mode': results.get('scan_mode'),
                         'total_threats': results['total_threats'],
                         'vulnerability_score': results['vulnerability_score'],
                         'vulnerabilities_found': len(results['vulnerabilities']),
                         'safe_threats': len(results['safe_threats']),
+                        'inconclusive': len(results.get('inconclusive', [])),
                         'technical_errors': len(results['technical_errors']),
                         'by_type': results['by_type'],
                         'by_severity': results['by_severity']

@@ -19,6 +19,7 @@ from streamlit.testing.v1 import AppTest
 
 from api.app import app
 from core.auth import deactivate_key, generate_key
+from testing.attack_probes import get_probes
 
 OPERATIONS_PAGE = str(
     Path(__file__).resolve().parent.parent / "dashboard" / "pages" / "operations.py"
@@ -83,16 +84,14 @@ class TestScanCrossPathConsistency(unittest.TestCase):
         self.assertEqual(body["status"], "completed")
         self.assertEqual(body["triggered_by_key_label"], self.label)
         self.assertEqual(body["agent_name"], "my_agent")
-        # Compared against the live row count, not a hardcoded number:
-        # data/threats.db grows on every pipeline run (and is seeded with
-        # a small synthetic set in CI).
-        conn = sqlite3.connect(THREATS_DB_PATH)
-        total_in_db = conn.execute("SELECT COUNT(*) FROM threats").fetchone()[0]
-        conn.close()
-        self.assertEqual(body["total_tested"], total_in_db)
+        # The dashboard's default scan mode runs the hardcoded attack
+        # probes, so the count is the probe count (not the threats DB's).
+        probe_count = len(get_probes())
+        self.assertEqual(body["total_tested"], probe_count)
         self.assertIsNotNone(body["completed_at"])
         self.assertIsNotNone(body["report"])
-        self.assertEqual(body["report"]["total_threats"], total_in_db)
+        self.assertEqual(body["report"]["total_threats"], probe_count)
+        self.assertEqual(body["report"]["scan_mode"], "probes")
 
 
 if __name__ == "__main__":

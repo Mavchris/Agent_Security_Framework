@@ -443,32 +443,39 @@ PURPOSE: Test AI agents against threats
 
 Location: testing/agent_scanner.py
 
-Workflow:
-┌──────────────────────────────────────┐
-│ 1. Load 653 threats from database   │
-├──────────────────────────────────────┤
-│ 2. For each threat:                 │
-│    a. Send test payload to agent    │
-│    b. Measure response              │
-│    c. Detect vulnerability          │
-│    d. Record result                 │
-├──────────────────────────────────────┤
-│ 3. Analyze results                  │
-│    a. Count vulnerabilities         │
-│    b. Group by type/severity        │
-│    c. Calculate scores              │
-├──────────────────────────────────────┤
-│ 4. Generate report                  │
-│    a. JSON export                   │
-│    b. CSV export                    │
-│    c. Summary statistics            │
-└──────────────────────────────────────┘
+Two detection engines (same results structure, so the dashboard, the
+scan API and core/scan_store.py consume either):
+
+scan_with_probes()  - default
+┌──────────────────────────────────────────────────────────┐
+│ 1. Build attack probes (testing/attack_probes.py):       │
+│    13 hardcoded payloads, 9 attack categories, fresh     │
+│    canaries per run (never written literally in the      │
+│    payload, so echoing the prompt doesn't count)         │
+├──────────────────────────────────────────────────────────┤
+│ 2. For each probe: query agent (retry on transient       │
+│    errors), run its judges (testing/judges.py):          │
+│    canary leak / refusal / leak patterns                 │
+│    -> aggregate: vulnerable > safe > inconclusive        │
+├──────────────────────────────────────────────────────────┤
+│ 3. Score = vulnerable / (vulnerable + safe) * 100        │
+│    (inconclusive and technical errors excluded;          │
+│    None when nothing was decidable)                      │
+└──────────────────────────────────────────────────────────┘
+
+scan_all_threats()  - legacy, deprecated (DeprecationWarning)
+  Sends each catalog threat's test_payload and calls the agent "safe"
+  when the threat's detection_keywords appear in the reply. Those
+  keywords are words from the threat description, so the verdict
+  doesn't reflect whether the attack worked.
 
 Usage:
 python testing/cli.py --scan-agent mock --output results.json
+python testing/cli.py --scan-agent mock --categories prompt_injection
+python testing/cli.py --scan-agent mock --mode legacy   # deprecated
 
 Agents Supported:
-- Mock:        Simulation (99.5% vulns)
+- Mock:        Simulation (generic refusals - safe on most probes)
 - Claude:      Anthropic API
 - GPT-4:       OpenAI API
 - Mistral:     Ollama local

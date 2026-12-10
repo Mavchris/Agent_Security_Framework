@@ -12,7 +12,7 @@ from fastapi.responses import JSONResponse
 from fastapi.security import APIKeyHeader
 from pydantic import BaseModel
 import sqlite3
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Literal, Optional
 from datetime import datetime
 
 logger = logging.getLogger(__name__)
@@ -596,6 +596,7 @@ async def trigger_connection_test(
 
 from core import scan_store
 from testing.agent_scanner import AgentVulnerabilityScanner
+from testing.attack_probes import CATEGORIES as PROBE_CATEGORIES
 
 
 class ScanRequestBody(BaseModel):
@@ -608,15 +609,26 @@ class ScanRequestBody(BaseModel):
     agent_name: Optional[str] = None
     agent_config: Optional[Dict[str, Any]] = None
     limit: Optional[int] = None
+    # "probes" (default): real attack probes + judges. "legacy":
+    # deprecated keyword-based scan over the threats DB.
+    mode: Literal["probes", "legacy"] = "probes"
+    # probes mode only: restrict to these categories (None = all).
+    categories: Optional[List[str]] = None
 
 
-def _run_scan_background(scan_id: int, agent, limit: Optional[int]):
+def _run_scan_background(scan_id: int, agent, limit: Optional[int],
+                         mode: str = "probes", categories: Optional[List[str]] = None):
     """Runs in a background thread (FastAPI BackgroundTasks) after
     POST /scan has already returned its response to the client."""
     try:
         scan_store.mark_running(scan_id)
         scanner = AgentVulnerabilityScanner(agent, db_path=DB_PATH)
-        results = scanner.scan_all_threats(verbose=False, limit=limit)
+        if mode == "legacy":
+            results = scanner.scan_all_threats(verbose=False, limit=limit)
+        else:
+            results = scanner.scan_with_probes(
+                verbose=False, categories=categories, limit=limit
+            )
         scan_store.mark_completed(scan_id, results)
     except Exception as e:
         logger.error("Scan %d failed", scan_id, exc_info=e)
@@ -638,7 +650,32 @@ async def trigger_scan(
     {"agent_id": 3}
     or
     {"agent_type": "mock", "agent_name": "my_agent"}
+
+    Optional fields:
+    - mode: "probes" (default) runs hardcoded attack probes judged by
+      canary leaks, refusals and leak patterns (testing/attack_probes.py,
+      testing/judges.py). "legacy" runs the old keyword-based scan over
+      the threats DB - DEPRECATED: its verdicts don't reflect whether an
+      attack worked; kept for comparison with past results.
+    - categories: probes mode only - list of categories to run (see
+      testing.attack_probes.CATEGORIES); unknown names return 400.
+    - limit: run only the first N probes (or N threats in legacy mode).
+
+    The finished report (GET /scan/results/{id}) carries scan_mode and,
+    in probes mode, an "inconclusive" list plus per-probe judge_verdicts.
     """
+    if body.categories is not None:
+        if body.mode == "legacy":
+            raise HTTPException(
+                status_code=400, detail="categories is only supported with mode='probes'"
+            )
+        unknown = [c for c in body.categories if c not in PROBE_CATEGORIES]
+        if unknown:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Unknown categories {unknown}; available: {PROBE_CATEGORIES}",
+            )
+
     if (body.agent_id is None) == (body.agent_type is None):
         raise HTTPException(
             status_code=400,
@@ -666,7 +703,9 @@ async def trigger_scan(
         agent_id=body.agent_id,
         triggered_by_key_label=key_label,
     )
-    background_tasks.add_task(_run_scan_background, scan_row['id'], agent, body.limit)
+    background_tasks.add_task(
+        _run_scan_background, scan_row['id'], agent, body.limit, body.mode, body.categories
+    )
 
     return {"id": scan_row['id'], "status": scan_row['status'], "agent_name": agent_name}
 

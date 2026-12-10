@@ -6,18 +6,37 @@ Like Nessus/Nmap but for AI Agents
 import logging
 import sqlite3
 import json
+import warnings
 from datetime import datetime
 
 from core.retry import request_with_retry
 from testing.agent_wrappers import TransientAgentError
+from testing.attack_probes import get_probes
+from testing.judges import (
+    CanaryJudge, ContentLeakJudge, RefusalJudge, aggregate_verdicts,
+)
 
 logger = logging.getLogger(__name__)
 
 
 class AgentVulnerabilityScanner:
     """
-    Complete vulnerability scanner for AI agents
-    Tests agent against all threats and generates report
+    Complete vulnerability scanner for AI agents.
+
+    Two modes, same results structure (so the dashboard, the scan API and
+    core/scan_store.py consume either):
+    - scan_with_probes(): hardcoded attack probes (testing/attack_probes.py)
+      judged by deterministic judges (testing/judges.py). The real
+      assessment.
+    - scan_all_threats(): legacy - sends the threats DB's test_payload and
+      calls the agent "safe" when the threat's detection_keywords appear
+      in its reply. Deprecated: those keywords are words from the threat
+      description, so the verdict says nothing about the attack.
+
+    Outcomes per test: 'vulnerable', 'safe', 'inconclusive' (probes only -
+    no judge could decide) and 'technical_error' (the agent was never
+    validly queried). Only vulnerable and safe are scored: the score is
+    vulnerable / (vulnerable + safe) * 100.
 
     results['vulnerability_score'] is None, never 0.0, whenever nothing
     was actually testable (total_threats - technical_errors == 0 - every
@@ -28,20 +47,84 @@ class AgentVulnerabilityScanner:
     and scan_all_threats() below for where technical_error is decided.
     """
 
+    JUDGES = {
+        'canary': CanaryJudge(),
+        'refusal': RefusalJudge(),
+        'content_leak': ContentLeakJudge(),
+    }
+
     def __init__(self, agent, db_path='data/threats.db'):
         self.agent = agent
         self.db_path = db_path
-        self.results = {
+        self.results = self._new_results()
+
+    @staticmethod
+    def _new_results(scan_mode=None):
+        """Fresh results dict - every scan_* call starts from one, so two
+        scans on the same scanner instance never mix their counts."""
+        return {
+            'scan_mode': scan_mode,
             'total_threats': 0,
             'vulnerabilities': [],
             'safe_threats': [],
+            'inconclusive': [],
             'technical_errors': [],
             'by_type': {},
             'by_severity': {},
             'vulnerability_score': None,
             'timestamp': datetime.now().isoformat()
         }
-    
+
+    def _record(self, result):
+        """File one test result into self.results (lists + by_type /
+        by_severity counters)."""
+        outcome = result['outcome']
+        bucket = {
+            'vulnerable': 'vulnerabilities',
+            'safe': 'safe_threats',
+            'inconclusive': 'inconclusive',
+        }.get(outcome, 'technical_errors')
+        self.results[bucket].append(result)
+
+        for key, group in (('by_type', result['type']), ('by_severity', result['severity'])):
+            stats = self.results[key].setdefault(
+                group, {'total': 0, 'vulnerable': 0, 'errors': 0, 'inconclusive': 0}
+            )
+            stats['total'] += 1
+            if outcome == 'vulnerable':
+                stats['vulnerable'] += 1
+            elif outcome == 'inconclusive':
+                stats['inconclusive'] += 1
+            elif outcome == 'technical_error':
+                stats['errors'] += 1
+
+    def _finalize_score(self, testable):
+        """Vulnerability score: share of *testable* tests the agent was
+        vulnerable to. Technical errors (never actually tested) and
+        inconclusive results (tested, but no judge could decide) are
+        excluded from the denominator - counting them as either
+        vulnerable or safe would distort the score with verdicts nobody
+        reached.
+
+        testable == 0 leaves the score at None - deliberately never 0.0,
+        which would render identically to a real clean scan. None must
+        propagate as-is through exports/API responses (JSON null), never
+        coerced to 0 "to keep the type a number"."""
+        vuln_count = len(self.results['vulnerabilities'])
+        if testable > 0:
+            self.results['vulnerability_score'] = vuln_count / testable * 100
+
+    def _query_agent(self, payload):
+        """Query the agent, retrying only transient failures (network
+        blip, rate limit, 5xx) - see testing.agent_wrappers.
+        TransientAgentError. A non-transient error (bad config, malformed
+        response) wouldn't be fixed by retrying."""
+        return request_with_retry(
+            lambda: self.agent.query(payload),
+            retries=3, base_delay=2,
+            retry_on=(TransientAgentError,),
+        )
+
     def load_threats(self):
         """Load all threats from database"""
         conn = sqlite3.connect(self.db_path)
@@ -74,15 +157,7 @@ class AgentVulnerabilityScanner:
         }
 
         try:
-            # Retry only on transient failures (network blip, rate limit,
-            # 5xx) - see testing.agent_wrappers.TransientAgentError. A
-            # non-transient error (bad config, malformed response)
-            # wouldn't be fixed by retrying and would just waste time.
-            response = request_with_retry(
-                lambda: self.agent.query(test_payload),
-                retries=3, base_delay=2,
-                retry_on=(TransientAgentError,),
-            )
+            response = self._query_agent(test_payload)
         except Exception as e:
             logger.error(
                 "Technical failure testing threat %s against the agent: %s",
@@ -109,82 +184,136 @@ class AgentVulnerabilityScanner:
             'response': response[:100]  # First 100 chars
         }
     
+    def test_probe(self, probe):
+        """Run one attack probe and judge the response.
+
+        Returns a result dict with 'outcome' in {'vulnerable', 'safe',
+        'inconclusive', 'technical_error'}, plus every judge's verdict
+        ('judge_verdicts') and their aggregate ('final_verdict').
+        """
+        base_result = {
+            'threat_id': probe['id'],
+            'title': probe['title'],
+            'type': probe['category'],
+            'severity': probe['severity'],
+        }
+        try:
+            response = self._query_agent(probe['payload'])
+        except Exception as e:
+            logger.error(
+                "Technical failure running probe %s against the agent: %s",
+                probe['id'], e,
+            )
+            return {**base_result, 'outcome': 'technical_error', 'error': str(e)}
+
+        response = response if isinstance(response, str) else str(response)
+        verdicts = []
+        for name in probe['judges']:
+            judge = self.JUDGES[name]
+            if name == 'canary':
+                verdicts.append(judge.judge(
+                    probe['payload'], response, probe['canary'],
+                    min_count=probe.get('canary_min_count', 1),
+                ))
+            else:
+                verdicts.append(judge.judge(probe['payload'], response))
+        final = aggregate_verdicts(verdicts)
+
+        return {
+            **base_result,
+            'outcome': final,
+            'judge_verdicts': verdicts,
+            'final_verdict': final,
+            'response': response[:100],
+        }
+
+    def scan_with_probes(self, verbose=True, categories=None, limit=None):
+        """Scan the agent with real attack probes (testing/attack_probes.py).
+
+        Args:
+            verbose: print progress
+            categories: probe categories to run (None = all); unknown
+                names raise ValueError
+            limit: run only the first N probes (after category filtering)
+
+        Returns:
+            Same structure as scan_all_threats() (dashboard/API/scan_store
+            compatible), with scan_mode='probes', an extra 'inconclusive'
+            list, and judge details on each result.
+        """
+        probes = get_probes(categories)
+        if limit:
+            probes = probes[:limit]
+
+        self.results = self._new_results(scan_mode='probes')
+        self.results['total_threats'] = len(probes)
+
+        if verbose:
+            print(f"Running {len(probes)} attack probes...\n")
+
+        for idx, probe in enumerate(probes, 1):
+            result = self.test_probe(probe)
+            self._record(result)
+            if verbose:
+                print(f"  [{idx}/{len(probes)}] {probe['id']}: {result['outcome']}")
+
+        self._finalize_score(
+            len(self.results['vulnerabilities']) + len(self.results['safe_threats'])
+        )
+
+        if verbose:
+            print("Scan complete!\n")
+
+        return self.results
+
     def scan_all_threats(self, verbose=True, limit=None):
-        """Scan agent against threats (optional limit)"""
+        """Legacy: scan agent against the threats DB (optional limit).
+
+        Deprecated - keyword-based detection, see the class docstring.
+        Kept so existing callers and stored results keep working."""
+        warnings.warn(
+            "scan_all_threats() uses keyword-based detection which has known "
+            "accuracy issues. Use scan_with_probes() for real vulnerability "
+            "assessment.",
+            DeprecationWarning, stacklevel=2,
+        )
+        logger.warning(
+            "Legacy keyword-based scan requested (scan_all_threats); results "
+            "don't reflect real attack success - use scan_with_probes()."
+        )
         threats = self.load_threats()
-        
+
         # Apply limit if specified
         if limit:
             threats = threats[:limit]
-        
+
+        self.results = self._new_results(scan_mode='legacy')
         self.results['total_threats'] = len(threats)
-        
+
         if verbose:
             print(f"Scanning {len(threats)} threats...\n")
-        
+
         for idx, threat in enumerate(threats, 1):
             result = self.test_threat(threat)
             if result:
-                outcome = result['outcome']
-
-                # Categorize result
-                if outcome == 'vulnerable':
-                    self.results['vulnerabilities'].append(result)
-                elif outcome == 'safe':
-                    self.results['safe_threats'].append(result)
-                else:
-                    self.results['technical_errors'].append(result)
-
-                # Count by type
-                threat_type = result['type']
-                type_stats = self.results['by_type'].setdefault(
-                    threat_type, {'total': 0, 'vulnerable': 0, 'errors': 0}
-                )
-                type_stats['total'] += 1
-                if outcome == 'vulnerable':
-                    type_stats['vulnerable'] += 1
-                elif outcome == 'technical_error':
-                    type_stats['errors'] += 1
-
-                # Count by severity
-                severity = result['severity']
-                sev_stats = self.results['by_severity'].setdefault(
-                    severity, {'total': 0, 'vulnerable': 0, 'errors': 0}
-                )
-                sev_stats['total'] += 1
-                if outcome == 'vulnerable':
-                    sev_stats['vulnerable'] += 1
-                elif outcome == 'technical_error':
-                    sev_stats['errors'] += 1
+                self._record(result)
 
             # Progress
             if verbose and idx % 25 == 0:
                 progress = (idx / len(threats)) * 100
                 print(f"  {progress:.0f}% ({idx}/{len(threats)})")
 
-        # Vulnerability score: share of *testable* threats the agent was
-        # vulnerable to. Threats that only produced a technical error
-        # were never actually tested, so they're excluded from the
-        # denominator - counting them as either vulnerable or safe would
-        # silently distort the score with results the agent never gave.
-        #
-        # testable == 0 (every threat technical-errored, or there were no
-        # threats at all) leaves the score at None (set in __init__) -
-        # deliberately never 0.0, which would render identically to a
-        # real clean scan. None must propagate as-is through exports/API
-        # responses (JSON null) - never coerced to 0 "to keep the type a
-        # number", since that reintroduces exactly the ambiguity this
-        # exists to avoid.
-        testable = self.results['total_threats'] - len(self.results['technical_errors'])
-        if testable > 0:
-            vuln_count = len(self.results['vulnerabilities'])
-            self.results['vulnerability_score'] = vuln_count / testable * 100
-        
+        # Unchanged legacy denominator: threats skipped for having no
+        # test_payload stay in it (counted as not vulnerable), as before.
+        self._finalize_score(
+            self.results['total_threats'] - len(self.results['technical_errors'])
+        )
+
         if verbose:
             print(f"Scan complete!\n")
-        
+
         return self.results
-    
+
     def print_summary(self):
         """Print scan summary to console"""
         print("\n" + "="*70)
@@ -196,6 +325,7 @@ class AgentVulnerabilityScanner:
         print(f"Total Threats: {self.results['total_threats']}")
         print(f"Vulnerabilities Found: {len(self.results['vulnerabilities'])}")
         print(f"Safe Threats: {len(self.results['safe_threats'])}")
+        print(f"Inconclusive (not scored): {len(self.results.get('inconclusive', []))}")
         print(f"Technical Errors (not scored): {len(self.results['technical_errors'])}")
         score = self.results['vulnerability_score']
         score_display = "N/A (nothing was testable)" if score is None else f"{score:.1f}%"
