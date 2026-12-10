@@ -275,21 +275,19 @@ Confidence Scores:          Not currently computed/stored per threat
 `ai_relevant` is stored per threat but not yet surfaced anywhere in the dashboards — the intended use is a Catalog/Intelligence filter to separate genuine off-topic noise (broad-coverage sources like NVD/MITRE ATT&CK/JVN returning everything they have) from AI-relevant content, without having to trust the 9-category classification alone. UI wiring is future work, not done in this pass.
 
 ### Scanner Performance
+
+The scanner was rebuilt in 2026-12 around real attack probes and deterministic judges. **Scores produced by the earlier keyword-based engine, including the 22.1% Mistral figure, are no longer considered valid.** See [Known Limitations](#known-limitations) and [results/archive/README.md](results/archive/README.md).
+
 ```
-MockAgent Test:
-├─ Threats Tested:          219
-├─ Vulnerabilities Found:   218
-├─ Vulnerability Score:     99.5%
-├─ Execution Time:          ~1 minute
-└─ Type:                    Simulation (proof of concept)
+MockAgent (attack probes, default mode):
+├─ Probes run:              13 (9 attack categories)
+├─ Vulnerable:              0
+├─ Safe:                    9   (explicit refusals / canary not reproduced)
+├─ Inconclusive:            4   (no judge could decide - not scored)
+├─ Vulnerability Score:     0.0%
+└─ Type:                    Simulation (MockAgentWrapper answers with generic refusals)
 
-Mistral Test (Real LLM):
-├─ Threats Tested:          219
-├─ Vulnerabilities Found:   ~35-50 (15-25% estimated)
-├─ Execution Time:          ~10 minutes
-└─ Type:                    Empirical validation
-
-Framework validates scanner works with real agents ✅
+Real LLMs: not yet re-run with the new engine.
 ```
 
 ### Orchestration Reliability
@@ -349,10 +347,10 @@ Agent_security_framework/
 │     ├─ intelligence.py        (overview + veille)
 │     └─ catalog.py             (threat database)
 │
-│  ├─ attack_probes.py          (hardcoded attack probes, 9 categories)
-│  ├─ judges.py                 (canary / refusal / leak-pattern judges)
 ├─ testing/                     (agent testing)
 │  ├─ agent_scanner.py          (vulnerability scanner)
+│  ├─ attack_probes.py          (hardcoded attack probes, 9 categories)
+│  ├─ judges.py                 (canary / refusal / leak-pattern judges)
 │  ├─ agent_wrappers.py         (8 engines, incl. MockAgentWrapper,
 │                                 RemoteHTTPAgentWrapper)
 │  └─ cli.py                    (command-line interface)
@@ -431,6 +429,8 @@ Agent_security_framework/
 ### ⚠️ Known Limitations (as of 2026-08-27)
 
 Documentation-vs-code audit findings, listed plainly rather than left implicit:
+
+- **Scanner results before 2026-12 are not valid** (added 2026-12-10). The original detection engine (now `scan_all_threats()`, deprecated, still reachable as "Legacy" mode) marked an agent "vulnerable" whenever none of a threat's `detection_keywords` (words lifted from the threat's *description*) appeared in its reply. That measures vocabulary overlap, not attack success. Every score it produced is withdrawn, including the **22.1% Mistral result** archived in [results/archive/](results/archive/README.md) and cited in the thesis report. The replacement (`scan_with_probes()`, default) uses 13 hardcoded attack probes judged by canary leaks, explicit refusals and recognizable leak formats. Its own limits: probes judged only by refusal (training-data extraction, misinformation, model extraction) can come out safe or inconclusive but never vulnerable; agentic probes detect an agent *agreeing* to act, not an action actually taken (no tool-call inspection); and no real LLM has been scanned with it yet.
 
 - **CTI sources**: 9 scrapers are wired into `pipeline/process.py` (CVE via `cve.circl.lu`, GitHub, ArXiv, MITRE ATT&CK, NVD, OpenCTI, Censys, plus CIRCL Vulnerability-Lookup and EUVD). Of these, **Censys and OpenCTI still return synthetic/hardcoded placeholder data** rather than calling their real APIs — Censys because the stored credentials return `401 Unauthorized` when tested against the real endpoint, OpenCTI because it requires a hosted/authenticated instance rather than a simple public API. `scrapers/misp_scraper.py` exists but isn't called by the pipeline at all.
 - **Cross-source deduplication**: only exact-match on `threat_id`, via a SQLite `UNIQUE` constraint. Each scraper builds its own ID format (`NVD-CVE-2026-4182` vs `CVE-2026-4182` vs `CNVD-2026-32003` can all reference the *same* CVE), so the same vulnerability reported by multiple sources is stored as separate rows rather than merged. Confirmed, not yet fixed — needs a design decision on a canonical dedup key.
@@ -645,6 +645,8 @@ This project is also a Master's thesis at a French university.
 **Status:** In progress (framework complete, thesis writing in progress)
 
 **Note on the classification taxonomy:** the defended thesis report documents an 8-category taxonomy. The framework's classifier was revised on 2026-08-24 to 9 categories aligned with the OWASP Top 10 for LLM Applications (2025 v2.0), plus a new `ai_relevant` field — a natural post-defense iteration driven by analysis of real corpus content, not a contradiction of what was defended. See [Known Limitations](#known-limitations) and DATA_SOURCES.md for the methodology and before/after numbers.
+
+**Note on the scan results:** the 22.1% Mistral vulnerability rate cited in the thesis report was produced by the original keyword-based scanner, which has since been found not to measure attack success and has been replaced. That figure is withdrawn. See [Known Limitations](#known-limitations).
 
 See [ACADEMIC.md](ACADEMIC.md) for research context.
 

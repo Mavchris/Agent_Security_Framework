@@ -778,9 +778,12 @@ python testing/cli.py --scan-agent mock --verbose
 
 # 3. View results
 # Terminal shows:
-# - Threats tested: 219
-# - Vulnerabilities found: 218
-# - Vulnerability score: 99.5%
+# - Total Threats: 13 (attack probes, 9 categories)
+# - Vulnerabilities Found: 0
+# - Safe Threats: 9 / Inconclusive (not scored): 4
+# - Vulnerability score: 0.0%
+#   (MockAgent answers with generic refusals - it is a pipeline check,
+#    not a security result)
 
 # 4. Export results
 python testing/cli.py --scan-agent mock --output mock_audit.json
@@ -805,15 +808,16 @@ cat mock_audit.json
 # 1. Run scanner with Mistral
 python testing/cli.py --scan-agent mistral --verbose --output mistral_audit.json
 
-# 2. Wait 10-15 minutes for completion
-# (240 threats × ~3-4 sec per threat)
+# 2. Wait for completion: 13 attack probes, one call each
+# (legacy mode, --mode legacy, sends one call per catalog threat instead)
 
 # 3. View results
 cat mistral_audit.json
 
-# 4. Compare with mock:
-# Mock: 99.5% vulnerabilities (simulation)
-# Mistral: 15-25% vulnerabilities (real behavior)
+# Note: scores published earlier for Mistral (15-25%, 22.1%) came from the
+# withdrawn keyword-based engine and are not valid - see README.md,
+# "Known Limitations". No real-LLM reference score exists yet for the
+# current engine.
 ```
 
 **Time:** 15-20 minutes
