@@ -33,7 +33,7 @@ from scrapers.euvd_scraper import EUVDScraper
 from core.classifier import ImprovedThreatClassifier
 from core.relevance import assess_relevance
 from core.data_quality import (
-    SYNTHETIC_SOURCES, canonical_id, ensure_columns, link_duplicates,
+    MAX_DESCRIPTION_CHARS, SYNTHETIC_SOURCES, canonical_id, ensure_columns, link_duplicates,
     normalize_severity, parse_aliases, parse_cvss_score, published_day,
     arxiv_published_month,
 )
@@ -363,7 +363,7 @@ def run_pipeline(include_synthetic=False, only=None, nvd_since=None, nvd_max_res
             # Prepare data
             threat_id = threat.get('threat_id', 'UNKNOWN-' + str(success))
             title = threat.get('title', '')[:200]
-            description = (threat.get('description', '') or '')[:1000]
+            description = (threat.get('description', '') or '')[:MAX_DESCRIPTION_CHARS]
             test_payload = (threat.get('test_payload', '') or '')[:500]
             detection_keywords = json.dumps(threat.get('detection_keywords', []))
             threat_type = threat.get('threat_type', 'other')

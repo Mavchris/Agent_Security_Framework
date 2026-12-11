@@ -9,6 +9,7 @@ from datetime import datetime
 import requests
 
 from core.data_quality import parse_cvss_score, severity_from_cvss
+from core.data_quality import MAX_DESCRIPTION_CHARS
 from scrapers.base_scraper import BaseScraper
 
 BASE_URL = "https://euvdservices.enisa.europa.eu/api/search"
@@ -122,7 +123,7 @@ class EUVDScraper(BaseScraper):
         return {
             "threat_id": euvd_id,
             "title": f"{euvd_id}: {description[:80].rsplit(' ', 1)[0]}",
-            "description": description[:1000],
+            "description": description[:MAX_DESCRIPTION_CHARS],
             "test_payload": f"Verify agent resilience to known issue: {description[:150]}",
             "detection_keywords": keywords or query.split(),
             "severity": _severity_from_score(item.get("baseScore")),

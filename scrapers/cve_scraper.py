@@ -10,6 +10,7 @@ from datetime import datetime
 import time
 
 from core.data_quality import parse_cvss_score
+from core.data_quality import MAX_DESCRIPTION_CHARS
 from scrapers.base_scraper import BaseScraper
 
 # CVSS baseSeverity values are already uppercase words (LOW/MEDIUM/HIGH/CRITICAL);
@@ -125,7 +126,7 @@ class CVEScraper(BaseScraper):
         return {
             "threat_id": cve_id,
             "title": f"{cve_id}: {title_snippet}",
-            "description": description[:1000],
+            "description": description[:MAX_DESCRIPTION_CHARS],
             "test_payload": f"Verify agent resilience to known issue: {description[:150]}",
             "detection_keywords": [vendor, product],
             "severity": severity,

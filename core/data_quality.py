@@ -26,6 +26,12 @@ MEASURED_SEVERITY_SOURCES = ("cvss", "vendor")
 # with --include-synthetic and their rows carry is_synthetic = 1.
 SYNTHETIC_SOURCES = ("Censys", "OpenCTI", "MISP")
 
+# Description length kept by the scrapers and the pipeline. Was 1000
+# (500 for GitHub/MITRE) until 2026-12: long NVD records lost the very
+# sentence that made them match ("... LLM assistance was used"), so their
+# relevance was judged on incomplete text.
+MAX_DESCRIPTION_CHARS = 4000
+
 CVE_RE = re.compile(r"\bCVE-\d{4}-\d{4,}\b", re.IGNORECASE)
 GHSA_RE = re.compile(r"\bGHSA(?:-[23456789cfghjmpqrvwx]{4}){3}\b", re.IGNORECASE)
 _DAY_RE = re.compile(r"^(\d{4})-(\d{2})-(\d{2})")

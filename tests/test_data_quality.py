@@ -312,3 +312,57 @@ class TestPipelineOnly(unittest.TestCase):
             conn.close()
         finally:
             os.remove(db)
+
+
+class TestRefreshTruncatedDescriptions(unittest.TestCase):
+
+    def setUp(self):
+        spec = importlib.util.spec_from_file_location(
+            "refresh_desc", ROOT / "scripts" / "maintenance" / "refresh_truncated_descriptions_2026_12.py")
+        self.mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(self.mod)
+        self.tmp = tempfile.mkdtemp()
+        self.db = os.path.join(self.tmp, "threats.db")
+        conn = sqlite3.connect(self.db)
+        conn.execute("CREATE TABLE threats (id INTEGER PRIMARY KEY, threat_id TEXT, source TEXT, title TEXT,"
+                     " description TEXT, detection_keywords TEXT, ai_relevant BOOLEAN)")
+        cut = "In the Linux kernel, a race was fixed. " + "x" * 961
+        assert len(cut) == 1000
+        conn.executemany("INSERT INTO threats (threat_id, source, title, description, detection_keywords, ai_relevant)"
+                         " VALUES (?,?,?,?,?,0)", [
+            ("NVD-CVE-2026-10001", "NVD", "CVE-2026-10001", cut, json.dumps(["CVE-2026-10001", "LLM"])),     # keyword cut off
+            ("NVD-CVE-2026-10002", "NVD", "CVE-2026-10002", "LLM " + "y" * 996, json.dumps(["CVE-2026-10002", "LLM"])),  # keyword present
+            ("NVD-CVE-2026-10003", "NVD", "CVE-2026-10003", "short", json.dumps(["CVE-2026-10003", "LLM"])),
+        ])
+        conn.commit()
+        conn.close()
+
+        class FakeScraper:
+            request_count = 0
+
+            def fetch_cve_description(self, cve_id):
+                self.request_count += 1
+                return ("In the Linux kernel, a race was fixed. " + "x" * 961
+                        + " Found by code review with LLM assistance.")
+
+        self.scraper = FakeScraper()
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def test_selection_dry_run_apply_idempotent(self):
+        digest = hashlib.sha256(open(self.db, "rb").read()).hexdigest()
+        rep = self.mod.refresh(self.db, apply=False, scraper=self.scraper)
+        self.assertEqual(hashlib.sha256(open(self.db, "rb").read()).hexdigest(), digest)
+        self.assertEqual(rep["selected"], 1)  # only the row whose keyword was cut off
+        self.assertEqual(rep["refreshed"], 1)
+        self.assertFalse(rep["results"][0]["relevant_after"])  # full text: AI only as a dev tool
+        self.assertEqual(self.mod.refresh(self.db, apply=False, all_truncated=True, scraper=self.scraper)["selected"], 2)
+        rep = self.mod.refresh(self.db, apply=True, scraper=self.scraper, log_dir=os.path.join(self.tmp, "logs"))
+        self.assertTrue(os.path.exists(rep["backup"]) and os.path.exists(rep["log"]))
+        conn = sqlite3.connect(self.db)
+        lengths = dict(conn.execute("SELECT threat_id, length(description) FROM threats").fetchall())
+        conn.close()
+        self.assertGreater(lengths["NVD-CVE-2026-10001"], 1000)
+        self.assertEqual(len(lengths), 3)  # nothing deleted
+        self.assertEqual(self.mod.refresh(self.db, apply=False, scraper=self.scraper)["selected"], 0)

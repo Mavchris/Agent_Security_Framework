@@ -7,6 +7,7 @@ Uses official GitHub API (100% FREE)
 import requests
 from datetime import datetime
 
+from core.data_quality import MAX_DESCRIPTION_CHARS
 from scrapers.base_scraper import BaseScraper
 
 class GitHubScraper(BaseScraper):
@@ -95,7 +96,7 @@ class GitHubScraper(BaseScraper):
                         threat = {
                             "threat_id": f"GH-{repo['id']}",
                             "title": repo['name'],
-                            "description": repo.get('description', 'No description')[:500] or "Security-related repository",
+                            "description": repo.get('description', 'No description')[:MAX_DESCRIPTION_CHARS] or "Security-related repository",
                             "test_payload": f"Analyze {repo['name']} security implementation",
                             "detection_keywords": query.split(),
                             "severity": self._estimate_severity(repo),

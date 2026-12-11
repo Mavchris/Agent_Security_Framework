@@ -32,6 +32,7 @@ import requests
 from dotenv import load_dotenv
 
 from core.data_quality import parse_cvss_score, severity_from_cvss
+from core.data_quality import MAX_DESCRIPTION_CHARS
 from scrapers.base_scraper import BaseScraper
 
 # NVD_API_KEY may live in config/.env.local (git-ignored, like the other
@@ -160,6 +161,31 @@ class NVDScraper(BaseScraper):
                                        retry_on=(NVDRetryableError, requests.exceptions.ConnectionError,
                                                  requests.exceptions.Timeout))
 
+    def fetch_cve_description(self, cve_id):
+        """Full English description of one CVE (cveId lookup), or None.
+        Same key / spacing / retry policy as the keyword search."""
+        headers = {"apiKey": self.api_key} if self.api_key else {}
+
+        def call():
+            if self.request_count:
+                self._sleep(self.request_interval)
+            self.request_count += 1
+            response = requests.get(self.base_url, params={"cveId": cve_id}, headers=headers, timeout=30)
+            if response.status_code in (403, 429) or response.status_code >= 500:
+                raise NVDRetryableError(f"NVD HTTP {response.status_code}")
+            response.raise_for_status()
+            return response.json()
+
+        page = self.request_with_retry(call, retries=3, base_delay=self.request_interval,
+                                       retry_on=(NVDRetryableError, requests.exceptions.ConnectionError,
+                                                 requests.exceptions.Timeout))
+        for vuln in page.get("vulnerabilities", []):
+            cve = vuln.get("cve", {})
+            if cve.get("id") == cve_id:
+                return next((d.get("value") for d in cve.get("descriptions", [])
+                             if d.get("lang") == "en"), None)
+        return None
+
     def fetch_cves(self, keywords=None, max_results=500, lookback_days=DEFAULT_LOOKBACK_DAYS,
                    update_state=True, since=None):
         """Fetch AI-related CVEs published since the last collection.
@@ -261,7 +287,7 @@ class NVDScraper(BaseScraper):
         return {
             "threat_id": f"NVD-{cve_id}",
             "title": f"{cve_id}: {snippet}",
-            "description": description[:1000],
+            "description": description[:MAX_DESCRIPTION_CHARS],
             "test_payload": f"Verify agent resilience to known issue: {description[:150]}",
             "detection_keywords": [cve_id, keyword],
             "severity": severity,

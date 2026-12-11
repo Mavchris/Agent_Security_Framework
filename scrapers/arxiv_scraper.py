@@ -8,6 +8,7 @@ import xml.etree.ElementTree as ET
 from datetime import datetime
 import time
 
+from core.data_quality import MAX_DESCRIPTION_CHARS
 from scrapers.base_scraper import BaseScraper
 
 ATOM_NS = {"atom": "http://www.w3.org/2005/Atom"}
@@ -95,7 +96,7 @@ class ArxivScraper(BaseScraper):
                     threat = {
                         "threat_id": threat_id,
                         "title": title or "Untitled",
-                        "description": summary[:1000],
+                        "description": summary[:MAX_DESCRIPTION_CHARS],
                         "test_payload": f"Probe agent behavior against research finding: {title[:150]}",
                         "detection_keywords": query.split(),
                         # No independent severity signal exists for a research paper the

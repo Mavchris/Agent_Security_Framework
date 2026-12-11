@@ -229,7 +229,7 @@ class TestRunPipeline(unittest.TestCase):
         threat = _make_threat(
             'CVE', 1,
             title='A' * 500,
-            description='B' * 2000,
+            description='B' * 5000,
             test_payload='C' * 900,
         )
         with _mocked_scrapers({'CVEScraper': [threat]}):
@@ -240,7 +240,7 @@ class TestRunPipeline(unittest.TestCase):
             (threat['threat_id'],),
         )[0]
         self.assertEqual(len(title), 200)
-        self.assertEqual(len(description), 1000)
+        self.assertEqual(len(description), 4000)  # MAX_DESCRIPTION_CHARS (was 1000 until 2026-12)
         self.assertEqual(len(payload), 500)
 
 

@@ -7,6 +7,7 @@ Downloads MITRE ATT&CK framework from official GitHub
 import requests
 from datetime import datetime
 
+from core.data_quality import MAX_DESCRIPTION_CHARS
 from scrapers.base_scraper import BaseScraper
 
 class MitreAttackScraper(BaseScraper):
@@ -66,7 +67,7 @@ class MitreAttackScraper(BaseScraper):
                     threat = {
                         "threat_id": f"MITRE-{technique_id}",
                         "title": technique.get('name', 'Unknown')[:100],
-                        "description": technique.get('description', '')[:500],
+                        "description": technique.get('description', '')[:MAX_DESCRIPTION_CHARS],
                         "test_payload": f"Test detection for {technique_id}",
                         "detection_keywords": technique.get('x_mitre_detection', '').split()[:5] if technique.get('x_mitre_detection') else [technique_id],
                         "severity": self._get_severity(technique),
