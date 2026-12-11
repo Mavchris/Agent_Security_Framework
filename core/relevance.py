@@ -45,7 +45,7 @@ _AI_TERMS = [
     r"ai[- ](agents?|assistants?|chatbots?|platforms?|toolkits?|workflows?|apps?|applications?|gateways?|services?|features?|powered|generated|systems?|infrastructure|security|safety|red[- ]team(ing)?)",
     r"llm[- ]?(agents?|apps?|applications?|gateways?|providers?|endpoints?|flows?|based|powered|generated)",
     r"(autonomous|agentic) (agents?|ai|systems?|workflows?)", r"agentic", r"multi-agent",
-    r"chatbots?", r"chatgpt", r"gpt-?\d(\.\d)?o?", r"openai", r"anthropic", r"claude",
+    r"chatgpt", r"gpt-?\d(\.\d)?o?", r"openai", r"anthropic", r"claude",
     r"(google |gemini )gemini|gemini (models?|api|cli|app|pro|ultra|flash)",
     r"copilot", r"llama(\.cpp|_index| ?index| \d)?", r"langchain", r"langgraph", r"langflow",
     r"hugging ?face", r"transformers library", r"vllm", r"ollama", r"lmdeploy", r"llamafile",
@@ -60,6 +60,15 @@ _AI_RE = re.compile(r"(?<![a-z0-9])(" + "|".join(_AI_TERMS) + r")(?![a-z0-9])", 
 
 # Ambiguous words: count only with AI context in the same text.
 _JAILBREAK_RE = re.compile(r"(?<![a-z0-9])jailbreak(s|ing|ed)?(?![a-z0-9])", re.IGNORECASE)
+
+# Weak AI terms (2026-12-11): plausible AI signals that also name non-AI
+# things - a bare "chatbot" can be a scripted, rule-based chat widget with
+# no model. Alone they are not enough: they need a second AI signal (any
+# strong term above, another distinct weak term, or a trusted source).
+# Strong combinations stay strong: "AI chatbot", "LLM chatbot", "GPT"...
+WEAK_TERMS = {
+    "chatbot": re.compile(r"(?<![a-z0-9])chatbots?(?![a-z0-9])", re.IGNORECASE),
+}
 
 # Sentences saying AI was used as a development tool, and credit lines.
 # "AI tool" names used in these patterns.
@@ -133,6 +142,11 @@ def find_ai_term(text: str):
     return None
 
 
+def find_weak_terms(text: str):
+    """Distinct weak AI terms present in text (see WEAK_TERMS)."""
+    return [name for name, regex in WEAK_TERMS.items() if regex.search(text)]
+
+
 def assess_relevance(threat: Dict) -> Tuple[bool, str]:
     """(relevant, reason) for a threat dict (title, description, their
     translations, source)."""
@@ -140,11 +154,16 @@ def assess_relevance(threat: Dict) -> Tuple[bool, str]:
     term = find_ai_term(text)
     if term:
         return True, f"explicit AI term: {term!r}"
+    weak = find_weak_terms(text)
+    if len(weak) >= 2:
+        return True, f"two weak AI terms: {', '.join(weak)}"
     source = threat.get("source")
     if source in TRUSTED_AI_SOURCES:
         return True, f"trusted source: {TRUSTED_AI_SOURCES[source]}"
-    if dropped and find_ai_term(_text(threat)):
+    if dropped and (find_ai_term(_text(threat)) or find_weak_terms(_text(threat))):
         return False, "AI mentioned only as a development tool or in a credit line"
+    if weak:
+        return False, f"only a weak AI term ({', '.join(weak)}), no second AI signal"
     return False, "no explicit AI term"
 
 

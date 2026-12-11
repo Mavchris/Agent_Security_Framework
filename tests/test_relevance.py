@@ -191,3 +191,28 @@ class TestToolUseVariants(unittest.TestCase):
         ):
             with self.subTest(text=text):
                 self.assertTrue(assess_relevance(t(text))[0])
+
+
+class TestWeakTerms(unittest.TestCase):
+    """A weak AI term alone is not enough; it needs a second AI signal."""
+
+    def test_bare_chatbot_is_not_enough(self):
+        relevant, reason = assess_relevance(t("The Chatbot for WordPress plugin is vulnerable to stored XSS."))
+        self.assertFalse(relevant)
+        self.assertIn("only a weak AI term (chatbot)", reason)
+
+    def test_chatbot_with_a_second_signal(self):
+        for text in (
+            "The AI chatbot plugin is vulnerable to stored XSS.",          # strong combination
+            "A chatbot powered by GPT-4 leaks its system prompt.",          # strong term next to it
+            "The LLM chatbot widget allows SSRF.",
+        ):
+            with self.subTest(text=text):
+                self.assertTrue(assess_relevance(t(text))[0])
+
+    def test_trusted_source_is_a_second_signal(self):
+        self.assertTrue(assess_relevance(t("A chatbot endpoint allows SSRF.", source="CVE"))[0])
+
+    def test_weak_terms_are_listed(self):
+        from core.relevance import WEAK_TERMS
+        self.assertIn("chatbot", WEAK_TERMS)
