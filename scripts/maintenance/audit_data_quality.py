@@ -40,6 +40,8 @@ SAMPLE_SEED = 20261210
 #   default   constant value for every record
 #   manual    hardcoded by hand (synthetic sources)
 #   none      never set (always 'unknown')
+#   not_applicable  the item has no severity by nature (tool, research,
+#                   technique) - 'unknown' with severity_source not_applicable
 SEVERITY_PROVENANCE = {
     "CVE": ("cvss", "scrapers/cve_scraper.py: CVSS baseSeverity from the record's metrics "
                     "(v3.1/v3.0/v4 keys tried in order); 'unknown' if none."),
@@ -56,10 +58,10 @@ SEVERITY_PROVENANCE = {
                         "level text (Критический/Высокий/Средний/Низкий), not a CVSS score."),
     "CERT-FR": ("none", "circl_vulnerability_lookup_scraper.py _parse_certfr: CERT-FR advisories carry "
                         "no rating - always 'unknown'."),
-    "GitHub": ("estimated", "scrapers/github_scraper.py _estimate_severity: GitHub stars "
-                            "(>1000 critical, >500 high, >100 medium, else low) - popularity, not impact."),
-    "ArXiv": ("default", "scrapers/arxiv_scraper.py: every paper gets 'medium' (no severity signal "
-                         "exists for a research paper)."),
+    "GitHub": ("not_applicable", "scrapers/github_scraper.py: a repository is a tool - 'unknown', "
+                                 "severity_source not_applicable (GitHub stars until 2026-12-11)."),
+    "ArXiv": ("not_applicable", "scrapers/arxiv_scraper.py: a paper is research - 'unknown', "
+                                "severity_source not_applicable ('medium' for every paper until 2026-12-11)."),
     "MITRE ATT&CK": ("estimated", "scrapers/mitre_scraper.py _get_severity: number of platforms "
                                   "(>=3 critical, 2 high, else medium) - breadth, not impact."),
     "Censys": ("manual", "scrapers/censys_scraper.py _get_severity: keyword rule on a hardcoded "
@@ -68,6 +70,11 @@ SEVERITY_PROVENANCE = {
                           "SYNTHETIC source."),
     "MISP": ("manual", "scrapers/misp_scraper.py: hardcoded per entry; scraper not wired into the "
                        "pipeline."),
+    "MITRE ATLAS": ("not_applicable", "scrapers/atlas_scraper.py: techniques and case studies are "
+                                      "not rated - 'unknown', severity_source not_applicable."),
+    "GHSA": ("cvss", "scrapers/osv_scraper.py: CVSS base score computed from the published vector "
+                     "(severity_source cvss_computed); GHSA label when there is no vector."),
+    "OSV": ("cvss", "scrapers/osv_scraper.py: as GHSA; MAL-* malicious-package reports not_applicable."),
 }
 
 DATE_COLUMNS = {
@@ -215,6 +222,9 @@ def audit(db_path, data_dir):
         }
     kind_totals = Counter()
     for v in severity_by_source.values():
+        if v["kind"] == "not_applicable":
+            kind_totals["not_applicable"] += v["total"]
+            continue
         measured = v["total"] - v["values"].get("unknown", 0)
         kind_totals[v["kind"] if v["kind"] in ("estimated", "default", "manual") else
                     ("measured" if v["kind"] in ("cvss", "vendor") else "unknown")] += measured

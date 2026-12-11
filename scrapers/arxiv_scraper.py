@@ -99,11 +99,9 @@ class ArxivScraper(BaseScraper):
                         "description": summary[:MAX_DESCRIPTION_CHARS],
                         "test_payload": f"Probe agent behavior against research finding: {title[:150]}",
                         "detection_keywords": query.split(),
-                        # No independent severity signal exists for a research paper the
-                        # way there is for a CVE (CVSS) or a repo (stars); "medium" is a
-                        # neutral default rather than a claim of measured impact.
-                        "severity": "medium",
-                        "severity_source": "default",
+                        # A research paper is not a rated flaw: no severity.
+                        "severity": "unknown",
+                        "severity_source": "not_applicable",
                         "source": "ArXiv",
                         "url": arxiv_url or f"https://arxiv.org/abs/{arxiv_id}",
                         "authors": ", ".join(a for a in authors if a) or "Unknown",

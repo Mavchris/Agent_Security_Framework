@@ -38,7 +38,8 @@ def run(conn):
     conn.row_factory = sqlite3.Row
     rows = [dict(r) for r in conn.execute(
         "SELECT id, threat_id, source, title, description, title_translated, "
-        "description_translated, ai_relevant, relevance_reason, COALESCE(is_synthetic, 0) AS is_synthetic "
+        "description_translated, detection_keywords, ai_relevant, relevance_reason, "
+        "COALESCE(is_synthetic, 0) AS is_synthetic "
         "FROM threats")]
     per_source = defaultdict(lambda: {"rows": 0, "0->1": 0, "1->0": 0, "unchanged": 0,
                                       "relevant_after": 0})

@@ -99,11 +99,14 @@ class GitHubScraper(BaseScraper):
                             "description": repo.get('description', 'No description')[:MAX_DESCRIPTION_CHARS] or "Security-related repository",
                             "test_payload": f"Analyze {repo['name']} security implementation",
                             "detection_keywords": query.split(),
-                            "severity": self._estimate_severity(repo),
-                            # Popularity (stars), not impact - never present it as a measurement.
-                            "severity_source": "estimated",
+                            # A repository is a tool, not a rated flaw: no severity
+                            # (stars, kept below, measure popularity, not impact).
+                            "severity": "unknown",
+                            "severity_source": "not_applicable",
                             "source": "GitHub",
                             "url": repo['html_url'],
+                            # Repository creation date = publication date (pipeline published_at)
+                            "published": repo.get('created_at'),
                             "stars": repo.get('stargazers_count', 0),
                             "language": repo.get('language', 'Unknown'),
                             "collected_at": datetime.now().isoformat(),
@@ -119,23 +122,6 @@ class GitHubScraper(BaseScraper):
         
         print(f"\nTotal GitHub repos collected: {len(self.data)}")
         return self.data
-    
-    def _estimate_severity(self, repo: dict) -> str:
-        """
-        Estimate severity based on repo characteristics
-        
-        Higher stars = more widely-known exploit = higher severity
-        """
-        stars = repo.get('stargazers_count', 0)
-        
-        if stars > 1000:
-            return 'critical'
-        elif stars > 500:
-            return 'high'
-        elif stars > 100:
-            return 'medium'
-        else:
-            return 'low'
     
     def _print_extra_stats(self):
         # Average stars

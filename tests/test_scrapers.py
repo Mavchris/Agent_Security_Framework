@@ -310,11 +310,61 @@ _CIRCL_FIXTURES = {
 }
 
 
+class TestCIRCLAIFilter(unittest.TestCase):
+    """Vague D1bis: CNVD / FSTEC / JVN / CERT-FR keep only entries with an
+    explicit AI term (English, original language or French), and count
+    analysed / kept / rejected per sub-source in a log."""
+
+    FIXTURES = {
+        "cnvd": [
+            {"number": "CNVD-2026-1", "title": "某大模型推理平台代码执行漏洞", "description": "存在代码执行漏洞。",
+             "serverity": "高", "openTime": "2026-08-12"},
+            {"number": "CNVD-2026-2", "title": "某路由器缓冲区溢出漏洞", "description": "缓冲区溢出。",
+             "serverity": "高", "openTime": "2026-08-12"},
+        ],
+        "certfr_avis": [
+            {"reference": "CERTFR-2026-AVI-1", "title": "Vulnérabilité dans un agent IA",
+             "summary": "Une vulnérabilité affecte l'agent IA.", "initial_release_date": "2026-01-01T00:00:00"},
+            {"reference": "CERTFR-2026-AVI-2", "title": "Multiples vulnérabilités dans le noyau Linux",
+             "summary": "De multiples vulnérabilités.", "initial_release_date": "2026-01-01T00:00:00"},
+        ],
+    }
+
+    def test_filter_keeps_ai_entries_and_logs_counts(self):
+        import json, shutil, tempfile
+        tmp = tempfile.mkdtemp()
+        try:
+            scraper = CIRCLVulnerabilityLookupScraper(log_dir=tmp)
+            with patch.object(scraper, "_get",
+                              side_effect=lambda s, n: _mock_response(json_data=self.FIXTURES[s])):
+                kept = scraper.fetch_vulnerabilities(sources=["cnvd", "certfr_avis"], max_per_source=5)
+            self.assertEqual(sorted(t["threat_id"] for t in kept), ["CERTFR-2026-AVI-1", "CNVD-2026-1"])
+            with open(scraper.log_path, encoding="utf-8") as f:
+                log = json.load(f)["per_source"]
+            for src in ("cnvd", "certfr_avis"):
+                self.assertEqual((log[src]["analysed"], log[src]["kept"], log[src]["rejected"]), (2, 1, 1))
+        finally:
+            shutil.rmtree(tmp)
+
+    def test_native_terms(self):
+        from core.relevance import find_ai_term
+        self.assertEqual(find_ai_term("某大模型推理平台存在漏洞"), "大模型")
+        self.assertEqual(find_ai_term("機械学習ライブラリの脆弱性"), "機械学習")
+        self.assertTrue(find_ai_term("Уязвимость системы искусственного интеллекта"))
+        self.assertTrue(find_ai_term("Уязвимость ИИ-агента"))
+        self.assertTrue(find_ai_term("Une vulnérabilité dans un agent IA"))
+        self.assertTrue(find_ai_term("LiteLLM SQL注入漏洞"))
+        # bare acronyms never count; no match inside words
+        for text in ("Уязвимость в ИИ", "Vulnérabilités dans IA", "modèles Cisco IAS", "Le pAIement"):
+            self.assertIsNone(find_ai_term(text), text)
+
+
 class TestCIRCLVulnerabilityLookupScraper(unittest.TestCase):
     """Test CIRCL Vulnerability-Lookup scraper against mocked per-source responses"""
 
     def setUp(self):
-        self.scraper = CIRCLVulnerabilityLookupScraper()
+        # Parser tests: the AI filter (tested in TestCIRCLAIFilter) is off.
+        self.scraper = CIRCLVulnerabilityLookupScraper(ai_filter=False, log_dir=None)
 
     def _mock_get(self, source, number):
         return _mock_response(json_data=_CIRCL_FIXTURES[source])
@@ -510,7 +560,7 @@ class TestSeverityProvenance(unittest.TestCase):
         self.assertIn("CVE-2026-00001", threat["cve_aliases"])
 
     def test_circl_sources(self):
-        scraper = CIRCLVulnerabilityLookupScraper()
+        scraper = CIRCLVulnerabilityLookupScraper(ai_filter=False, log_dir=None)
         with patch.object(scraper, "_get",
                           side_effect=lambda source, number: _mock_response(json_data=_CIRCL_FIXTURES[source])):
             threats = scraper.fetch_vulnerabilities(max_per_source=5)
@@ -521,19 +571,20 @@ class TestSeverityProvenance(unittest.TestCase):
         self.assertIn(by_source["JVN"], ("cvss", "unknown"))
 
     @patch("scrapers.github_scraper.requests.get")
-    def test_github_estimated(self, mock_get):
+    def test_github_not_applicable(self, mock_get):
         mock_get.return_value = _mock_response(json_data={"items": [{
             "id": 1, "name": "x", "description": "d", "html_url": "https://github.com/a/x",
             "stargazers_count": 5000, "language": "Python"}]})
         threat = GitHubScraper().fetch_exploits(queries=["llm"], max_per_query=1)[0]
-        self.assertEqual(threat["severity"], "critical")
-        self.assertEqual(threat["severity_source"], "estimated")
+        self.assertEqual(threat["severity"], "unknown")     # 5000 stars is popularity, not severity
+        self.assertEqual(threat["severity_source"], "not_applicable")
+        self.assertEqual(threat["stars"], 5000)
 
     @patch("scrapers.arxiv_scraper.requests.get")
-    def test_arxiv_default(self, mock_get):
+    def test_arxiv_not_applicable(self, mock_get):
         mock_get.return_value = _mock_response(content=_ARXIV_ATOM_RESPONSE)
         threat = ArxivScraper().fetch_papers(queries=["llm"], max_per_query=1)[0]
-        self.assertEqual(threat["severity_source"], "default")
+        self.assertEqual((threat["severity"], threat["severity_source"]), ("unknown", "not_applicable"))
 
     @patch("scrapers.mitre_scraper.requests.get")
     def test_mitre_estimated(self, mock_get):

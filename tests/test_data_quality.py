@@ -18,6 +18,7 @@ from unittest.mock import patch
 from core.data_quality import (
     arxiv_published_month, canonical_id, ensure_columns, link_duplicates,
     normalize_severity, parse_aliases, parse_cvss_score, published_day, severity_from_cvss,
+    published_with_precision, SEVERITY_SOURCES,
 )
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -25,6 +26,19 @@ _spec = importlib.util.spec_from_file_location(
     "migrate_dq", ROOT / "scripts" / "maintenance" / "migrate_data_quality_2026_12.py")
 migrate_dq = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(migrate_dq)
+
+
+class TestPublishedPrecision(unittest.TestCase):
+
+    def test_source_granularity_is_kept(self):
+        self.assertEqual(published_with_precision("2020-01-01", "year"), ("2020-01-01", "year"))
+        self.assertEqual(published_with_precision("2022-07-01", "month"), ("2022-07-01", "month"))
+        self.assertEqual(published_with_precision("2023-10-25"), ("2023-10-25", "day"))
+        self.assertEqual(published_with_precision("2023-10-25", "decade"), ("2023-10-25", "day"))
+        self.assertEqual(published_with_precision("", "year"), (None, None))
+
+    def test_not_applicable_is_a_known_severity_source(self):
+        self.assertIn("not_applicable", SEVERITY_SOURCES)
 
 
 class TestSeverity(unittest.TestCase):
@@ -199,7 +213,7 @@ class TestMigration(unittest.TestCase):
         # severity_source
         self.assertEqual(rows["BDU-2026-1"]["severity_source"], "unknown")
         self.assertEqual(rows["BDU-2026-2"]["severity_source"], "vendor")
-        self.assertEqual(rows["GH-1"]["severity_source"], "estimated")
+        self.assertEqual(rows["GH-1"]["severity_source"], "not_applicable")
         self.assertEqual(rows["NVD-CVE-1999-0001"]["severity_source"], "unknown")
         self.assertEqual(rows["NVD-CVE-1999-0001"]["ai_relevant"], 0)  # left as is
         # raw dump: certain match only (same id AND source)

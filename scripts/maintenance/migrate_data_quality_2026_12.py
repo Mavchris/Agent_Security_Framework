@@ -82,8 +82,10 @@ SEVERITY_SOURCE_RULES = {
     "CVE": "cvss", "NVD": "cvss", "EUVD": "cvss", "JVN": "cvss",
     "CNVD": "vendor", "FSTEC": "vendor",
     "CERT-FR": "unknown",
-    "GitHub": "estimated", "MITRE ATT&CK": "estimated",
-    "ArXiv": "default",
+    "MITRE ATT&CK": "estimated",
+    # Since Vague D1bis (2026-12-11): a repository (tool) or a paper (research)
+    # has no severity - see scripts/maintenance/severity_not_applicable_2026_12.py.
+    "GitHub": "not_applicable", "ArXiv": "not_applicable",
     "Censys": "manual", "OpenCTI": "manual", "MISP": "manual",
 }
 

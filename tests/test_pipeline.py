@@ -117,6 +117,10 @@ class TestCreateDatabase(unittest.TestCase):
             'cvss_score', 'severity_source', 'published_at', 'published_precision',
             'canonical_id', 'cve_aliases', 'duplicate_of', 'is_synthetic',
             'relevance_reason',  # Vague D1 part 3
+            'kev_date_added', 'kev_ransomware_use',  # Vague D1bis (CISA KEV)
+            'record_flags',  # Vague D1bis: row markers
+            'cvss_vector', 'severity_label',  # Vague D1bis: OSV/GHSA severity as published
+            'item_type',  # Vague D1bis
         }
         self.assertEqual(columns, expected)
 

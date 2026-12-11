@@ -18,7 +18,12 @@ How it decides, in order:
      ("jailbreak" also means rooting a phone; "Gemini" is also an
      exchange; "agent" alone is never enough).
   3. Otherwise, a trusted source signal: the CVE source is queried by AI
-     vendor/product (scrapers/cve_scraper.py), so its rows are relevant.
+     vendor/product (scrapers/cve_scraper.py), so its rows are relevant;
+     MITRE ATLAS only documents attacks on AI systems (its generic
+     techniques - accounts, reverse shell - are listed because they are
+     used in such attacks; checked on a sample of 20, 2026-12-11) - except
+     its 34 techniques carried over from ATT&CK (ATT&CK-reference), judged
+     on their text like any other row (maintainer decision 2026-12-11).
      NVD/EUVD/GitHub/ArXiv searches are keyword-based, which the audit
      showed is not enough on its own (e.g. 37 Linux kernel CVEs matched
      "LLM" only through an LLM-assisted patch note).
@@ -31,7 +36,7 @@ Returns (relevant: bool, reason: str) so the decision is explainable.
 
 import json
 import re
-from typing import Dict, Tuple
+from typing import Dict, List, Tuple
 
 # Explicit AI terms (regex fragments; matched case-insensitively, on word
 # boundaries). Product names are the AI systems found in the corpus.
@@ -48,7 +53,7 @@ _AI_TERMS = [
     r"chatgpt", r"gpt-?\d(\.\d)?o?", r"openai", r"anthropic", r"claude",
     r"(google |gemini )gemini|gemini (models?|api|cli|app|pro|ultra|flash)",
     r"copilot", r"llama(\.cpp|_index| ?index| \d)?", r"langchain", r"langgraph", r"langflow",
-    r"hugging ?face", r"transformers library", r"vllm", r"ollama", r"lmdeploy", r"llamafile",
+    r"hugging ?face", r"transformers library", r"vllm", r"ollama", r"lmdeploy", r"llamafile", r"litellm",
     r"flowise", r"dify", r"mlflow", r"kubeflow", r"gradio", r"mindsdb", r"comfyui", r"stable diffusion",
     r"model context protocol", r"mcp( servers?| clients?| tools?)?",
     r"rag", r"retrieval[- ]augmented( generation)?",
@@ -57,6 +62,31 @@ _AI_TERMS = [
     r"(data|model) poisoning", r"model (extraction|stealing|inversion)", r"membership inference",
 ]
 _AI_RE = re.compile(r"(?<![a-z0-9])(" + "|".join(_AI_TERMS) + r")(?![a-z0-9])", re.IGNORECASE)
+
+# Explicit AI terms in the original languages of the CIRCL sources (Vague
+# D1bis, 2026-12-11) - CNVD (zh), JVN (ja), FSTEC (ru) - and French (CERT-FR).
+# Chinese/Japanese have no word boundaries: multi-character terms only.
+# Russian/French on word boundaries; the bare acronyms "ИИ" / "IA" never
+# count alone (like "AI"), only in the combinations below.
+_NATIVE_AI_TERMS = [
+    # Chinese
+    r"人工智能", r"大语言模型", r"大模型", r"语言模型", r"机器学习", r"深度学习", r"神经网络",
+    r"提示词注入", r"提示注入", r"智能体", r"生成式(人工智能|AI)",
+    # Japanese
+    r"人工知能", r"機械学習", r"深層学習", r"大規模言語モデル", r"言語モデル", r"生成AI",
+    r"プロンプトインジェクション", r"ニューラルネットワーク",
+    # Russian
+    r"(?<![а-яё])искусственн\w* интеллект\w*", r"(?<![а-яё])машинн\w* обучени\w*",
+    r"(?<![а-яё])глубок\w* обучени\w*", r"(?<![а-яё])нейросет\w*", r"(?<![а-яё])нейронн\w* сет\w*",
+    r"(?<![а-яё])(больш\w* )?языков\w* модел\w*", r"(?<![а-яё])генеративн\w* (ИИ|искусственн\w*)",
+    r"(?<![А-ЯЁа-яё])ИИ[- ](агент|ассистент|модел|систем)\w*", r"(?<![а-яё])(агент|ассистент|модел)\w* ИИ(?![А-ЯЁа-яё])",
+    # French
+    r"(?<![a-zà-ÿ])intelligence artificielle", r"(?<![a-zà-ÿ])apprentissage (automatique|profond)",
+    r"(?<![a-zà-ÿ])réseaux? de neurones", r"(?<![a-zà-ÿ])(grands? )?modèles? de langage",
+    r"(?<![a-zà-ÿ])IA générative", r"(?<![a-zà-ÿ])injections? (de prompts?|d'invites?|d’invites?)",
+    r"(?<![a-zà-ÿ])(agents?|assistants?|modèles?|systèmes?|plateformes?|outils?) (d'|d’|de l'|de l’)?IA(?![a-zà-ÿA-Z])",
+]
+_NATIVE_AI_RE = re.compile("|".join(_NATIVE_AI_TERMS), re.IGNORECASE)
 
 # Ambiguous words: count only with AI context in the same text.
 _JAILBREAK_RE = re.compile(r"(?<![a-z0-9])jailbreak(s|ing|ed)?(?![a-z0-9])", re.IGNORECASE)
@@ -119,7 +149,49 @@ _SENTENCE_SPLIT = re.compile(r"(?<=[.!?])\s+|\n{2,}")
 
 TRUSTED_AI_SOURCES = {
     "CVE": "CVE source is queried by AI vendor/product (scrapers/cve_scraper.py)",
+    "MITRE ATLAS": "MITRE ATLAS only documents attacks on AI systems (scrapers/atlas_scraper.py)",
 }
+
+
+# GHSA / OSV advisories: the package they affect is the signal. Presence in
+# the maintainer-validated list config/osv_ai_packages.json counts as a
+# trusted source signal, only for an advisory that affects a listed package
+# (scrapers/osv_scraper.py stores them as "pkg:<ecosystem>/<name>").
+PACKAGE_SIGNAL_SOURCES = ("GHSA", "OSV")
+_LISTED_PACKAGES = None
+
+
+def listed_ai_packages() -> set:
+    global _LISTED_PACKAGES
+    if _LISTED_PACKAGES is None:
+        from scrapers.osv_scraper import load_package_list, package_key
+        packages, _ = load_package_list()
+        _LISTED_PACKAGES = {package_key(p["ecosystem"], p["name"]) for p in packages}
+    return _LISTED_PACKAGES
+
+
+def affected_packages(threat: Dict) -> List[str]:
+    """Listed-package keys of a threat: 'affected_packages' (new rows) or the
+    'pkg:' entries of detection_keywords (stored rows, JSON or list)."""
+    if threat.get("affected_packages"):
+        return list(threat["affected_packages"])
+    return [k[4:] for k in _keywords(threat) if k.startswith("pkg:")]
+
+
+def _keywords(threat: Dict) -> List[str]:
+    kw = threat.get("detection_keywords") or []
+    if isinstance(kw, str):
+        try:
+            kw = json.loads(kw)
+        except ValueError:
+            kw = []
+    return [k for k in kw if isinstance(k, str)]
+
+
+def inherited_from_attack(threat: Dict) -> bool:
+    """ATLAS technique carried over from ATT&CK (ATT&CK-reference in the
+    data release): generic tradecraft, judged on its text only."""
+    return bool(threat.get("attack_reference")) or any(k.startswith("attack:") for k in _keywords(threat))
 
 
 def _text(threat: Dict) -> str:
@@ -143,6 +215,9 @@ def strip_tool_use(text: str) -> Tuple[str, int]:
 def find_ai_term(text: str):
     """First explicit AI term in text (word boundaries), or None."""
     m = _AI_RE.search(text)
+    if m:
+        return m.group(0)
+    m = _NATIVE_AI_RE.search(text)
     if m:
         return m.group(0)
     jb = _JAILBREAK_RE.search(text)
@@ -169,10 +244,16 @@ def assess_relevance(threat: Dict) -> Tuple[bool, str]:
     if weak and UPPER_AI_RE.search(text):
         return True, f"weak AI term + 'AI': {', '.join(weak)}"
     source = threat.get("source")
-    if source in TRUSTED_AI_SOURCES:
+    if source in TRUSTED_AI_SOURCES and not (source == "MITRE ATLAS" and inherited_from_attack(threat)):
         return True, f"trusted source: {TRUSTED_AI_SOURCES[source]}"
+    if source in PACKAGE_SIGNAL_SOURCES:
+        listed = [p for p in affected_packages(threat) if p in listed_ai_packages()]
+        if listed:
+            return True, f"trusted source: listed AI package {', '.join(listed[:3])}"
     if dropped and (find_ai_term(_text(threat)) or find_weak_terms(_text(threat))):
         return False, "AI mentioned only as a development tool or in a credit line"
+    if source == "MITRE ATLAS" and inherited_from_attack(threat):
+        return False, "ATLAS technique inherited from ATT&CK, no explicit AI term"
     if weak:
         # Distinct, queryable reason (relevance_reason LIKE 'weak_term_only:%'):
         # these rows are left for the part-4 LLM classification to arbitrate.

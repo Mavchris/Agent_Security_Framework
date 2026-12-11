@@ -72,7 +72,7 @@ class TestAudit(unittest.TestCase):
 
     def test_severity_provenance(self):
         prov = self.rep["severity_provenance"]
-        self.assertEqual(prov["ArXiv"]["kind"], "default")
+        self.assertEqual(prov["ArXiv"]["kind"], "not_applicable")
         self.assertEqual(prov["NVD"]["unknown_pct"], 100.0)
         self.assertEqual(prov["Censys"]["kind"], "manual")
 

@@ -18,9 +18,14 @@ SEVERITY_SCALE = ("critical", "high", "medium", "low", "unknown")
 # (vendor = the publisher's own non-CVSS scale, e.g. CNVD, FSTEC);
 # "estimated" is a heuristic unrelated to impact (GitHub stars, MITRE
 # platform count); "default" a constant (ArXiv); "manual" hand-set values
-# of synthetic sources; "unknown" nothing available.
-SEVERITY_SOURCES = ("cvss", "vendor", "estimated", "default", "manual", "unknown")
-MEASURED_SEVERITY_SOURCES = ("cvss", "vendor")
+# of synthetic sources; "unknown" nothing available; "not_applicable" the
+# source rates nothing by design (MITRE ATLAS techniques and case studies);
+# "cvss_computed" a CVSS base score WE computed from the vector the source
+# publishes (OSV/GHSA give the vector, not the score) - a measurement, but
+# ours, so a score published by NVD wins in a duplicate group.
+SEVERITY_SOURCES = ("cvss", "vendor", "estimated", "default", "manual", "unknown",
+                    "not_applicable", "cvss_computed")
+MEASURED_SEVERITY_SOURCES = ("cvss", "vendor", "cvss_computed")
 
 # Sources whose every record is synthetic / placeholder data: they only run
 # with --include-synthetic and their rows carry is_synthetic = 1.
@@ -82,6 +87,21 @@ def published_day(value) -> Tuple[Optional[str], Optional[str]]:
     if not (1990 <= year <= 2100 and 1 <= month <= 12 and 1 <= day <= 31):
         return None, None
     return f"{year:04d}-{month:02d}-{day:02d}", "day"
+
+
+PUBLISHED_PRECISIONS = ("day", "month", "year")
+
+
+def published_with_precision(value, granularity=None) -> Tuple[Optional[str], Optional[str]]:
+    """published_day() plus a source-given granularity: ATLAS case studies
+    publish '2020-01-01' with incident-date-granularity YEAR - the date is
+    stored as given and published_precision says only the year is known."""
+    day, precision = published_day(value)
+    if day and granularity in PUBLISHED_PRECISIONS:
+        precision = granularity
+    if not day and granularity == "unknown":
+        return None, "unknown"      # the source's own date was rejected as wrong
+    return day, precision
 
 
 _ARXIV_NEW_ID = re.compile(r"^ARX-(\d{2})(\d{2})\.\d{4,5}(v\d+)?$")
@@ -154,10 +174,11 @@ def canonical_id(threat_id, aliases: Iterable[str] = (), title=None) -> Optional
 
 def reference_order_key(row):
     """Which row of a duplicate group is the reference (documented rule):
-    a row with a CVSS score first, then a CVSS-derived severity, then a
-    vendor rating, then the earliest inserted (lowest id)."""
+    a row with a CVSS score first, then a CVSS-derived severity published
+    by the source (NVD...), then a score we computed from a published vector
+    (OSV), then a vendor rating, then the earliest inserted (lowest id)."""
     has_score = row.get("cvss_score") is not None
-    source_rank = {"cvss": 0, "vendor": 1}.get(row.get("severity_source"), 2)
+    source_rank = {"cvss": 0, "cvss_computed": 1, "vendor": 2}.get(row.get("severity_source"), 3)
     return (0 if has_score else 1, source_rank, row["id"])
 
 
@@ -207,7 +228,77 @@ NEW_COLUMNS = [
     ("duplicate_of", "INTEGER"),
     ("is_synthetic", "BOOLEAN DEFAULT 0"),
     ("relevance_reason", "TEXT"),  # Vague D1 part 3: why ai_relevant is what it is
+    # Vague D1bis: CISA Known Exploited Vulnerabilities enrichment (core/kev.py)
+    ("kev_date_added", "TEXT"),       # date CISA added the CVE to KEV; NULL = not in KEV
+    ("kev_ransomware_use", "TEXT"),   # KEV knownRansomwareCampaignUse: "Known" / "Unknown"
+    # JSON list of row markers (RECORD_FLAGS); rows are marked, never deleted.
+    ("record_flags", "TEXT"),
+    # OSV/GHSA severity as published: the CVSS vector (score computed from it,
+    # severity_source "cvss_computed") and the database's own label (GHSA
+    # LOW / MODERATE / HIGH / CRITICAL).
+    ("cvss_vector", "TEXT"),
+    ("severity_label", "TEXT"),
+    # What kind of item a row is (ITEM_TYPES) - filters and severity
+    # statistics depend on it: only vulnerabilities carry a CVSS-like severity.
+    ("item_type", "TEXT"),
 ]
+
+ITEM_TYPES = ("vulnerability", "research", "tool", "technique", "incident", "placeholder")
+_PLACEHOLDER_SOURCES = ("Censys", "OpenCTI", "MISP")
+_VULNERABILITY_SOURCES = ("CVE", "NVD", "EUVD", "CNVD", "FSTEC", "JVN", "CERT-FR", "GHSA", "OSV")
+
+
+def item_type_for(source, threat_id=None) -> Optional[str]:
+    """Default item_type of a row from its source and id. "placeholder" for
+    the synthetic placeholder sources (Censys, OpenCTI, MISP), which are not
+    real items of any kind; None for an unknown source."""
+    tid = str(threat_id or "")
+    if source == "OSV" and tid.startswith("MAL-"):
+        return "incident"            # OpenSSF report of a malicious package release
+    if source in _VULNERABILITY_SOURCES:
+        return "vulnerability"
+    if source == "MITRE ATLAS":
+        return "incident" if tid.startswith("ATLAS-AML.CS") else "technique"
+    if source == "MITRE ATT&CK":
+        return "technique"
+    if source == "ArXiv":
+        return "research"
+    if source == "GitHub":
+        return "tool"
+    if source in _PLACEHOLDER_SOURCES:
+        return "placeholder"         # synthetic feed, not a real item (2026-12-12)
+    return None
+
+# Known row markers (record_flags):
+#   source_unavailable - the record no longer exists at its source
+#                        (GitHub repository deleted or made private);
+#   role_review        - relevant by the rule, but AI may be the attacker's
+#                        tool rather than the target: known limit, to review;
+#   no_cve_reference   - relevant row with no CVE to link it to another source;
+#   source_disabled    - the source is no longer collected (rows kept,
+#                        excluded from the default views).
+RECORD_FLAGS = ("source_unavailable", "role_review", "no_cve_reference", "source_disabled")
+
+
+# Sources no longer collected (their rows stay, marked source_disabled).
+DISABLED_SOURCES = {
+    "MITRE ATT&CK": "replaced by MITRE ATLAS on 2026-12-11: generalist (1 of 51 rows AI-relevant)",
+}
+
+# Rows a default view should show: real (not synthetic) and from a source
+# still in use. For the dashboards / API (part 5) - not applied there yet.
+DEFAULT_VIEW_SQL = ("COALESCE(is_synthetic, 0) = 0 "
+                    "AND COALESCE(record_flags, '') NOT LIKE '%\"source_disabled\"%'")
+
+
+def add_flag(current, flag) -> str:
+    """record_flags as stored (JSON list or NULL) + flag -> JSON list, no duplicate."""
+    if flag not in RECORD_FLAGS:
+        raise ValueError(f"unknown record flag {flag!r}")
+    flags = json.loads(current) if current else []
+    if flag not in flags:
+        flags.append(flag)
+    return json.dumps(flags)
 
 
 def ensure_columns(conn) -> List[str]:
