@@ -66,9 +66,18 @@ _JAILBREAK_RE = re.compile(r"(?<![a-z0-9])jailbreak(s|ing|ed)?(?![a-z0-9])", re.
 # no model. Alone they are not enough: they need a second AI signal (any
 # strong term above, another distinct weak term, or a trusted source).
 # Strong combinations stay strong: "AI chatbot", "LLM chatbot", "GPT"...
+# Evaluated on 2026-12-11 and left strong: mcp, rag, copilot, claude, agentic
+# (each the only AI term for 1-8 relevant rows, almost all real AI systems).
 WEAK_TERMS = {
     "chatbot": re.compile(r"(?<![a-z0-9])chatbots?(?![a-z0-9])", re.IGNORECASE),
 }
+
+# The word "AI" in capitals, standing alone, is a valid SECOND signal for a
+# weak term (decision 2026-12-11) - never enough on its own (that would let
+# any marketing label in). Case-sensitive on purpose: "Ai" (Adobe Illustrator
+# files) and "ai" inside words never match; letters or digits glued to it
+# ("OPENAI", "AI2", "MAIL") don't either.
+UPPER_AI_RE = re.compile(r"(?<![A-Za-z0-9])AI(?![A-Za-z0-9])")
 
 # Sentences saying AI was used as a development tool, and credit lines.
 # "AI tool" names used in these patterns.
@@ -157,13 +166,17 @@ def assess_relevance(threat: Dict) -> Tuple[bool, str]:
     weak = find_weak_terms(text)
     if len(weak) >= 2:
         return True, f"two weak AI terms: {', '.join(weak)}"
+    if weak and UPPER_AI_RE.search(text):
+        return True, f"weak AI term + 'AI': {', '.join(weak)}"
     source = threat.get("source")
     if source in TRUSTED_AI_SOURCES:
         return True, f"trusted source: {TRUSTED_AI_SOURCES[source]}"
     if dropped and (find_ai_term(_text(threat)) or find_weak_terms(_text(threat))):
         return False, "AI mentioned only as a development tool or in a credit line"
     if weak:
-        return False, f"only a weak AI term ({', '.join(weak)}), no second AI signal"
+        # Distinct, queryable reason (relevance_reason LIKE 'weak_term_only:%'):
+        # these rows are left for the part-4 LLM classification to arbitrate.
+        return False, "weak_term_only:" + ",".join(weak)
     return False, "no explicit AI term"
 
 

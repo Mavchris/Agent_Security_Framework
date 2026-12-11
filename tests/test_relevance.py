@@ -199,7 +199,7 @@ class TestWeakTerms(unittest.TestCase):
     def test_bare_chatbot_is_not_enough(self):
         relevant, reason = assess_relevance(t("The Chatbot for WordPress plugin is vulnerable to stored XSS."))
         self.assertFalse(relevant)
-        self.assertIn("only a weak AI term (chatbot)", reason)
+        self.assertEqual(reason, "weak_term_only:chatbot")
 
     def test_chatbot_with_a_second_signal(self):
         for text in (
@@ -216,3 +216,39 @@ class TestWeakTerms(unittest.TestCase):
     def test_weak_terms_are_listed(self):
         from core.relevance import WEAK_TERMS
         self.assertIn("chatbot", WEAK_TERMS)
+
+
+class TestUpperAISecondSignal(unittest.TestCase):
+    """Regression cases from the 2026-12-11 tightening review (not in the frozen set)."""
+
+    def test_real_ai_chatbot_products_stay_relevant(self):
+        for text in (
+            "Deserialization of Untrusted Data vulnerability in QuantumCloud ChatBot with AI. "
+            "This issue affects ChatBot with AI: from n/a through 5.1.0.",
+            "The AI Engine WordPress plugin before 3.5.5 does not verify that a user owns the "
+            "chatbot conversation referenced by a request.",
+            "The GeekyBot - Generate AI Content Without Prompt, Chatbot and Lead Generation plugin "
+            "for WordPress is vulnerable to SQL injection.",
+        ):
+            with self.subTest(text=text[:40]):
+                relevant, reason = assess_relevance(t(text))
+                self.assertTrue(relevant)
+                self.assertIn("weak AI term + 'AI'", reason)
+
+    def test_scripted_chatbot_stays_out(self):
+        relevant, reason = assess_relevance(t(
+            "The Chatbot for WordPress by Collect.chat plugin for WordPress is vulnerable to "
+            "Stored Cross-Site Scripting via admin settings."))
+        self.assertFalse(relevant)
+        self.assertEqual(reason, "weak_term_only:chatbot")
+
+    def test_upper_ai_is_case_sensitive_and_never_enough_alone(self):
+        # "Ai" (Adobe Illustrator files), glued letters/digits: not the word AI.
+        for text in ("A crafted Ai file crashes the chatbot module.",
+                     "The SAIL chatbot exporter leaks tokens.",
+                     "The AI2 chatbot importer mishandles paths.",
+                     "Contact the chatbot via MAIL."):
+            with self.subTest(text=text):
+                self.assertFalse(assess_relevance(t(text))[0])
+        # "AI" alone, without a weak term: still not relevant.
+        self.assertFalse(assess_relevance(t("The AI module of the CMS allows XSS."))[0])
