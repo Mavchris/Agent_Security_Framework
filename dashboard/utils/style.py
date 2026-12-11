@@ -212,3 +212,26 @@ def apply_plotly_theme(fig, legend: bool = True):
     fig.update_xaxes(gridcolor=BORDER, zerolinecolor=BORDER, showline=True, linecolor=BORDER)
     fig.update_yaxes(gridcolor=BORDER, zerolinecolor=BORDER, showline=False)
     return fig
+
+
+# Attribution required by the CC BY 4.0 licence of the GitHub, PyPA and Go
+# advisory databases (served through OSV.dev): credit, licence link, and a
+# note that the data was changed. Shown in the footer of every page that
+# displays threat rows. Details per source: DATA_SOURCES.md.
+DATA_ATTRIBUTION = (
+    "Advisory data: <a href='https://github.com/advisories'>GitHub Advisory Database</a>, "
+    "<a href='https://github.com/pypa/advisory-database'>PyPA Advisory Database</a> and "
+    "<a href='https://pkg.go.dev/vuln/'>Go Vulnerability Database</a>, via "
+    "<a href='https://osv.dev'>OSV.dev</a>, licensed under "
+    "<a href='https://creativecommons.org/licenses/by/4.0/'>CC BY 4.0</a> - modified "
+    "(filtered to AI packages, descriptions truncated, CVSS scores computed from the published vectors). "
+    "Malicious-package reports: <a href='https://github.com/ossf/malicious-packages'>OpenSSF</a> (Apache-2.0). "
+    "Also <a href='https://atlas.mitre.org'>MITRE ATLAS</a> (Apache-2.0) and the "
+    "<a href='https://www.cisa.gov/known-exploited-vulnerabilities-catalog'>CISA KEV catalog</a> (CC0); "
+    "no endorsement by these publishers is implied."
+)
+
+
+def data_attribution_html() -> str:
+    return (f"<div style='text-align: center; color: var(--text-tertiary);'>"
+            f"<small>{DATA_ATTRIBUTION}</small></div>")

@@ -41,6 +41,9 @@ SCRAPER_METHODS = {
     'OpenCTIScraper': 'fetch_threats',
     'CIRCLVulnerabilityLookupScraper': 'fetch_vulnerabilities',
     'EUVDScraper': 'fetch_vulnerabilities',
+    'AtlasScraper': 'fetch',
+    'KEVScraper': 'fetch',
+    'OSVScraper': 'fetch',
 }
 
 
@@ -246,6 +249,81 @@ class TestRunPipeline(unittest.TestCase):
         self.assertEqual(len(title), 200)
         self.assertEqual(len(description), 4000)  # MAX_DESCRIPTION_CHARS (was 1000 until 2026-12)
         self.assertEqual(len(payload), 500)
+
+    def _atlas(self, **overrides):
+        base = dict(severity='unknown', severity_source='not_applicable',
+                    published='2020-01-01', published_granularity='year')
+        base.update(overrides)
+        return _make_threat('MITRE ATLAS', 1, threat_id='ATLAS-AML.CS0000', **base)
+
+    def test_atlas_rows_are_updated_in_place_by_a_new_release(self):
+        with _mocked_scrapers({'AtlasScraper': [self._atlas(title='Old name')]}):
+            run_pipeline()
+        first_id, created = self._query("SELECT id, created_at FROM threats WHERE threat_id='ATLAS-AML.CS0000'")[0]
+        with _mocked_scrapers({'AtlasScraper': [self._atlas(title='New name', description='Revised.')]}):
+            run_pipeline()
+        rows = self._query("SELECT id, title, description, created_at FROM threats "
+                           "WHERE threat_id='ATLAS-AML.CS0000'")
+        self.assertEqual(rows, [(first_id, 'New name', 'Revised.', created)])
+
+    def test_atlas_upsert_never_overwrites_another_source(self):
+        other = _make_threat('CVE', 1, threat_id='ATLAS-AML.CS0000', title='CVE row')
+        with _mocked_scrapers({'CVEScraper': [other], 'AtlasScraper': [self._atlas(title='ATLAS row')]}):
+            run_pipeline()
+        self.assertEqual(self._query("SELECT source, title FROM threats"), [('CVE', 'CVE row')])
+
+    def test_other_sources_keep_insert_or_skip(self):
+        with _mocked_scrapers({'CVEScraper': [_make_threat('CVE', 1, title='first')]}):
+            run_pipeline()
+        with _mocked_scrapers({'CVEScraper': [_make_threat('CVE', 1, title='second')]}):
+            run_pipeline()
+        self.assertEqual(self._query("SELECT title FROM threats"), [('first',)])
+
+    def test_atlas_severity_and_date_precision(self):
+        with _mocked_scrapers({'AtlasScraper': [self._atlas()]}):
+            run_pipeline()
+        row = self._query("SELECT severity, severity_source, published_at, published_precision, "
+                          "ai_relevant, relevance_reason FROM threats")[0]
+        self.assertEqual(row[:4], ('unknown', 'not_applicable', '2020-01-01', 'year'))
+        self.assertEqual(row[4], 1)
+        self.assertIn('trusted source', row[5])
+
+    def test_kev_marks_existing_rows_without_inserting(self):
+        nvd = _make_threat('NVD', 1, threat_id='NVD-CVE-2026-1111')
+        kev = [{'cve_id': 'CVE-2026-1111', 'date_added': '2026-12-01', 'ransomware_use': 'Known'}]
+        with _mocked_scrapers({'NVDScraper': [nvd], 'KEVScraper': kev}):
+            run_pipeline()
+        self.assertEqual(self._query("SELECT threat_id, kev_date_added, kev_ransomware_use FROM threats"),
+                         [('NVD-CVE-2026-1111', '2026-12-01', 'Known')])
+
+    def test_osv_rows_store_vector_label_and_link_to_nvd(self):
+        nvd = _make_threat('NVD', 1, threat_id='NVD-CVE-2024-0001', cvss_score=9.8,
+                           severity='critical', severity_source='cvss', cve_aliases=['CVE-2024-0001'])
+        ghsa = _make_threat('GHSA', 1, threat_id='GHSA-2222-3333-4444', cvss_score=8.1, severity='high',
+                            severity_source='cvss_computed', severity_label='HIGH',
+                            cvss_vector='CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:N',
+                            cve_aliases=['GHSA-2222-3333-4444', 'CVE-2024-0001'],
+                            detection_keywords=['GHSA-2222-3333-4444', 'pkg:PyPI/langchain'],
+                            affected_packages=['PyPI/langchain'])
+        # GHSA inserted first: NVD must still win the duplicate group (measured beats computed)
+        with _mocked_scrapers({'OSVScraper': [ghsa], 'NVDScraper': [nvd]}):
+            run_pipeline()
+        rows = {r[0]: r[1:] for r in self._query(
+            "SELECT threat_id, id, canonical_id, duplicate_of, cvss_vector, severity_label, severity_source, "
+            "ai_relevant, relevance_reason FROM threats")}
+        nvd_id = rows['NVD-CVE-2024-0001'][0]
+        g = rows['GHSA-2222-3333-4444']
+        self.assertEqual(g[1], 'CVE-2024-0001')
+        self.assertEqual(g[2], nvd_id)
+        self.assertIsNone(rows['NVD-CVE-2024-0001'][2])
+        self.assertEqual(g[3:6], ('CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:N', 'HIGH', 'cvss_computed'))
+        self.assertEqual(g[6], 1)
+        self.assertIn('listed AI package PyPI/langchain', g[7])
+
+    def test_test_limit_is_passed_to_atlas(self):
+        with _mocked_scrapers() as mocks:
+            run_pipeline(only=['ATLAS'], test_limit=5)
+        mocks['AtlasScraper'].return_value.fetch.assert_called_once_with(limit=5)
 
 
 if __name__ == '__main__':

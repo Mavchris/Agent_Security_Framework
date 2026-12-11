@@ -15,7 +15,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from utils.style import (  # noqa: E402
-    ACCENT, SEVERITY_COLORS, apply_plotly_theme, kpi_card, mini_card, load_theme,
+    ACCENT, SEVERITY_COLORS, apply_plotly_theme, data_attribution_html, kpi_card, mini_card, load_theme,
     status_dot_html,
 )
 
@@ -590,3 +590,4 @@ st.markdown(
     """,
     unsafe_allow_html=True
 )
+st.markdown(data_attribution_html(), unsafe_allow_html=True)

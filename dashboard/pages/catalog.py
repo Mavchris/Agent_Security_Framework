@@ -12,7 +12,7 @@ import html
 from datetime import datetime
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from utils.style import SEVERITY_COLORS, badge, icon, load_theme  # noqa: E402
+from utils.style import SEVERITY_COLORS, badge, data_attribution_html, icon, load_theme  # noqa: E402
 
 # Page config
 st.set_page_config(
@@ -320,3 +320,4 @@ st.markdown(
     """,
     unsafe_allow_html=True
 )
+st.markdown(data_attribution_html(), unsafe_allow_html=True)

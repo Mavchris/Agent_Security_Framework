@@ -1,0 +1,351 @@
+{
+  "_comment": "AI packages followed through OSV (GHSA and other OSV databases). Presence in this list is the trusted AI signal for an advisory that affects the package (core/relevance.py). Validated by the maintainer on 2026-12-11; 'limit' marks accepted borderline packages.",
+  "since": "2023-01-01",
+  "packages": [
+    {
+      "name": "langchain",
+      "ecosystem": "PyPI"
+    },
+    {
+      "name": "langchain-core",
+      "ecosystem": "PyPI"
+    },
+    {
+      "name": "langchain-community",
+      "ecosystem": "PyPI"
+    },
+    {
+      "name": "langchain-experimental",
+      "ecosystem": "PyPI"
+    },
+    {
+      "name": "langgraph",
+      "ecosystem": "PyPI"
+    },
+    {
+      "name": "llama-index",
+      "ecosystem": "PyPI"
+    },
+    {
+      "name": "llama-index-core",
+      "ecosystem": "PyPI"
+    },
+    {
+      "name": "haystack-ai",
+      "ecosystem": "PyPI"
+    },
+    {
+      "name": "semantic-kernel",
+      "ecosystem": "PyPI"
+    },
+    {
+      "name": "autogen-agentchat",
+      "ecosystem": "PyPI"
+    },
+    {
+      "name": "pyautogen",
+      "ecosystem": "PyPI"
+    },
+    {
+      "name": "crewai",
+      "ecosystem": "PyPI"
+    },
+    {
+      "name": "smolagents",
+      "ecosystem": "PyPI"
+    },
+    {
+      "name": "pydantic-ai",
+      "ecosystem": "PyPI"
+    },
+    {
+      "name": "dspy",
+      "ecosystem": "PyPI"
+    },
+    {
+      "name": "browser-use",
+      "ecosystem": "PyPI"
+    },
+    {
+      "name": "letta",
+      "ecosystem": "PyPI"
+    },
+    {
+      "name": "litellm",
+      "ecosystem": "PyPI"
+    },
+    {
+      "name": "openai",
+      "ecosystem": "PyPI"
+    },
+    {
+      "name": "anthropic",
+      "ecosystem": "PyPI"
+    },
+    {
+      "name": "mcp",
+      "ecosystem": "PyPI"
+    },
+    {
+      "name": "fastmcp",
+      "ecosystem": "PyPI"
+    },
+    {
+      "name": "vllm",
+      "ecosystem": "PyPI"
+    },
+    {
+      "name": "sglang",
+      "ecosystem": "PyPI"
+    },
+    {
+      "name": "transformers",
+      "ecosystem": "PyPI"
+    },
+    {
+      "name": "llama-cpp-python",
+      "ecosystem": "PyPI"
+    },
+    {
+      "name": "bentoml",
+      "ecosystem": "PyPI"
+    },
+    {
+      "name": "torchserve",
+      "ecosystem": "PyPI"
+    },
+    {
+      "name": "ray",
+      "ecosystem": "PyPI",
+      "limit": true
+    },
+    {
+      "name": "onnx",
+      "ecosystem": "PyPI"
+    },
+    {
+      "name": "paddlepaddle",
+      "ecosystem": "PyPI"
+    },
+    {
+      "name": "torch",
+      "ecosystem": "PyPI"
+    },
+    {
+      "name": "tensorflow",
+      "ecosystem": "PyPI"
+    },
+    {
+      "name": "keras",
+      "ecosystem": "PyPI"
+    },
+    {
+      "name": "huggingface-hub",
+      "ecosystem": "PyPI"
+    },
+    {
+      "name": "diffusers",
+      "ecosystem": "PyPI"
+    },
+    {
+      "name": "picklescan",
+      "ecosystem": "PyPI"
+    },
+    {
+      "name": "mlflow",
+      "ecosystem": "PyPI"
+    },
+    {
+      "name": "clearml",
+      "ecosystem": "PyPI"
+    },
+    {
+      "name": "zenml",
+      "ecosystem": "PyPI"
+    },
+    {
+      "name": "aim",
+      "ecosystem": "PyPI"
+    },
+    {
+      "name": "h2o",
+      "ecosystem": "PyPI"
+    },
+    {
+      "name": "mindsdb",
+      "ecosystem": "PyPI"
+    },
+    {
+      "name": "gradio",
+      "ecosystem": "PyPI"
+    },
+    {
+      "name": "open-webui",
+      "ecosystem": "PyPI"
+    },
+    {
+      "name": "chainlit",
+      "ecosystem": "PyPI"
+    },
+    {
+      "name": "langflow",
+      "ecosystem": "PyPI"
+    },
+    {
+      "name": "chromadb",
+      "ecosystem": "PyPI"
+    },
+    {
+      "name": "nemoguardrails",
+      "ecosystem": "PyPI"
+    },
+    {
+      "name": "guardrails-ai",
+      "ecosystem": "PyPI"
+    },
+    {
+      "name": "langchain",
+      "ecosystem": "npm"
+    },
+    {
+      "name": "@langchain/core",
+      "ecosystem": "npm"
+    },
+    {
+      "name": "@modelcontextprotocol/sdk",
+      "ecosystem": "npm"
+    },
+    {
+      "name": "mcp-remote",
+      "ecosystem": "npm"
+    },
+    {
+      "name": "@anthropic-ai/claude-code",
+      "ecosystem": "npm"
+    },
+    {
+      "name": "flowise",
+      "ecosystem": "npm"
+    },
+    {
+      "name": "ai",
+      "ecosystem": "npm"
+    },
+    {
+      "name": "openai",
+      "ecosystem": "npm"
+    },
+    {
+      "name": "github.com/ollama/ollama",
+      "ecosystem": "Go"
+    },
+    {
+      "name": "ultralytics",
+      "ecosystem": "PyPI",
+      "added": "2026-12-11, had OSV advisories"
+    },
+    {
+      "name": "llama-stack",
+      "ecosystem": "PyPI",
+      "added": "2026-12-11, had OSV advisories"
+    },
+    {
+      "name": "vanna",
+      "ecosystem": "PyPI",
+      "added": "2026-12-11, had OSV advisories"
+    },
+    {
+      "name": "pandasai",
+      "ecosystem": "PyPI",
+      "added": "2026-12-11, had OSV advisories"
+    },
+    {
+      "name": "xinference",
+      "ecosystem": "PyPI",
+      "added": "2026-12-11, had OSV advisories"
+    },
+    {
+      "name": "lmdeploy",
+      "ecosystem": "PyPI",
+      "added": "2026-12-11, had OSV advisories"
+    },
+    {
+      "name": "fschat",
+      "ecosystem": "PyPI",
+      "added": "2026-12-11, had OSV advisories"
+    },
+    {
+      "name": "modelscope",
+      "ecosystem": "PyPI",
+      "added": "2026-12-11, had OSV advisories"
+    },
+    {
+      "name": "@modelcontextprotocol/inspector",
+      "ecosystem": "npm",
+      "added": "2026-12-11, had OSV advisories"
+    },
+    {
+      "name": "@langchain/community",
+      "ecosystem": "npm",
+      "added": "2026-12-11, had OSV advisories"
+    },
+    {
+      "name": "github.com/mark3labs/mcp-go",
+      "ecosystem": "Go",
+      "added": "2026-12-11, had OSV advisories"
+    },
+    {
+      "name": "praisonai",
+      "ecosystem": "PyPI",
+      "added": "2026-12-11, frequent AI product in NVD rows with a GHSA package"
+    },
+    {
+      "name": "praisonaiagents",
+      "ecosystem": "PyPI",
+      "added": "2026-12-11, frequent AI product in NVD rows with a GHSA package"
+    },
+    {
+      "name": "github.com/QuantumNous/new-api",
+      "ecosystem": "Go",
+      "added": "2026-12-11, frequent AI product in NVD rows with a GHSA package"
+    },
+    {
+      "name": "sillytavern",
+      "ecosystem": "npm",
+      "added": "2026-12-11, frequent AI product in NVD rows with a GHSA package"
+    },
+    {
+      "name": "openclaw",
+      "ecosystem": "npm",
+      "added": "2026-12-11, frequent AI product in NVD rows with a GHSA package"
+    },
+    {
+      "name": "github.com/Tencent/WeKnora",
+      "ecosystem": "Go",
+      "added": "2026-12-11, frequent AI product in NVD rows with a GHSA package"
+    },
+    {
+      "name": "langroid",
+      "ecosystem": "PyPI",
+      "added": "2026-12-11, frequent AI product in NVD rows with a GHSA package"
+    },
+    {
+      "name": "@enclave-vm/core",
+      "ecosystem": "npm",
+      "added": "2026-12-11, frequent AI product in NVD rows with a GHSA package"
+    }
+  ],
+  "not_added_no_osv_advisory_2026_12_11": [
+    "onnxruntime",
+    "langserve",
+    "open-interpreter",
+    "openllm",
+    "gpt-index",
+    "llamaindex"
+  ],
+  "_selection_rule": "A package is listed when (1) it IS an AI system or a component that embeds or serves a model (LLM/agent framework, inference server, model format/loader, MLOps platform, AI app/UI, MCP SDK/server, agent sandbox), not merely software that AI agents can also use; (2) it is published in an OSV ecosystem (PyPI, npm, Go...); (3) OSV has at least one advisory for it, or it was validated by the maintainer. Applications without a published package (AutoGPT, LibreChat, Dify, Cursor...) are covered by NVD only.",
+  "not_added_checked_2026_12_11": {
+    "github.com/hatchet-dev/hatchet": "general workflow/task orchestration engine; advisories are multi-tenant/SSRF/CSRF, no model involved",
+    "github.com/pinchtab/pinchtab": "generic browser automation / stealth scraping (description and topics); AI agents are only one of its users"
+  }
+}

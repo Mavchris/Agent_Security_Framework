@@ -30,20 +30,28 @@ from scrapers.opencti_scraper import OpenCTIScraper
 from scrapers.nvd_scraper import NVDScraper
 from scrapers.circl_vulnerability_lookup_scraper import CIRCLVulnerabilityLookupScraper
 from scrapers.euvd_scraper import EUVDScraper
+from scrapers.atlas_scraper import AtlasScraper
+from scrapers.kev_scraper import KEVScraper
+from scrapers.osv_scraper import OSVScraper
+from core.kev import enrich_kev
 from core.classifier import ImprovedThreatClassifier
 from core.relevance import assess_relevance
 from core.data_quality import (
     MAX_DESCRIPTION_CHARS, SYNTHETIC_SOURCES, canonical_id, ensure_columns, link_duplicates,
-    normalize_severity, parse_aliases, parse_cvss_score, published_day,
+    normalize_severity, parse_aliases, parse_cvss_score, published_with_precision, item_type_for,
+    DISABLED_SOURCES,
     arxiv_published_month,
 )
 from core.translation import translate_threat_fields
 
 
-def create_database():
+DEFAULT_DB_PATH = 'data/threats.db'
+
+
+def create_database(db_path=DEFAULT_DB_PATH):
     """Create database tables if they don't exist"""
-    
-    conn = sqlite3.connect('data/threats.db')
+
+    conn = sqlite3.connect(db_path)
     cursor = conn.cursor()
     
     # Create threats table with extended fields
@@ -102,6 +110,20 @@ def create_database():
     print("✅ Database tables created/verified")
 
 
+def _nvd_publication_dates(db_path):
+    """{CVE id: NVD publication date} from the database - the real date of
+    PYSEC/GO records that OSV republished later (scrapers/osv_scraper.py)."""
+    conn = sqlite3.connect(db_path)
+    try:
+        return dict(conn.execute(
+            "SELECT canonical_id, MIN(published_at) FROM threats WHERE source = 'NVD' "
+            "AND canonical_id LIKE 'CVE-%' AND published_at IS NOT NULL GROUP BY canonical_id"))
+    except sqlite3.OperationalError:   # brand-new database without the column yet
+        return {}
+    finally:
+        conn.close()
+
+
 class _SkippedSource(Exception):
     """Raised inside a source's block when it isn't selected (only=...)."""
 
@@ -110,11 +132,26 @@ class _SkippedSyntheticSource(_SkippedSource):
     """Raised inside a synthetic source's block when it isn't requested."""
 
 
+class _SkippedDisabledSource(_SkippedSource):
+    """Raised inside a disabled source's block (core.data_quality.DISABLED_SOURCES)."""
+
+
 PIPELINE_SOURCES = ("CVE", "GitHub", "ArXiv", "MITRE ATT&CK", "Censys", "NVD",
-                    "OpenCTI", "CIRCL", "EUVD")
+                    "OpenCTI", "CIRCL", "EUVD", "ATLAS", "KEV", "OSV")
+
+# Sources whose records are revised in place by the publisher (ATLAS
+# publishes a new monthly release of the same techniques): an existing row
+# with the same threat_id is updated instead of skipped. created_at,
+# canonical_id/duplicate_of and translations are kept.
+UPSERT_SOURCES = ("MITRE ATLAS",)
+_UPSERT_COLUMNS = ("title", "description", "test_payload", "detection_keywords", "threat_type",
+                   "severity", "url", "collected_at", "ai_relevant", "severity_source",
+                   "cvss_score", "published_at", "published_precision", "relevance_reason",
+                   "item_type")
 
 
-def run_pipeline(include_synthetic=False, only=None, nvd_since=None, nvd_max_results=2000):
+def run_pipeline(include_synthetic=False, only=None, nvd_since=None, nvd_max_results=2000,
+                 db_path=DEFAULT_DB_PATH, test_limit=None, include_disabled=False):
     """
     Complete ETL pipeline:
     1. Scrape from the real sources (plus the synthetic ones - Censys,
@@ -131,6 +168,14 @@ def run_pipeline(include_synthetic=False, only=None, nvd_since=None, nvd_max_res
     saved state (first run / backfill); see scrapers/nvd_scraper.py.
     nvd_max_results: cap on NVD CVEs per run; if reached, the NVD state is
     not advanced (the period is fetched again next time).
+    db_path: database to write (a copy for test collections).
+    include_disabled: also run the disabled sources (DISABLED_SOURCES,
+    e.g. MITRE ATT&CK) - off by default, even when named in only.
+    test_limit: keep at most N records from each new source (ATLAS: N
+    techniques + N case studies; KEV: N catalog entries; OSV: N advisories
+    per package) - a limited test collection before the full one.
+    KEV is an enrichment: its entries are not stored as rows, they mark
+    existing rows (core/kev.py) after storage.
     """
     if only:
         unknown = [o for o in only if o not in PIPELINE_SOURCES]
@@ -142,7 +187,7 @@ def run_pipeline(include_synthetic=False, only=None, nvd_since=None, nvd_max_res
     print("=" * 70)
     
     # Create database
-    create_database()
+    create_database(db_path)
     
     # STEP 1: SCRAPE FROM ALL SOURCES
     print("\n[STEP 1/3] SCRAPING FROM ALL SOURCES (9 SOURCES)...")
@@ -207,12 +252,17 @@ def run_pipeline(include_synthetic=False, only=None, nvd_since=None, nvd_max_res
     try:
         if only and 'MITRE ATT&CK' not in only:
             raise _SkippedSource()
+        if 'MITRE ATT&CK' in DISABLED_SOURCES and not include_disabled:
+            raise _SkippedDisabledSource()
         mitre_scraper = MitreAttackScraper()
         mitre_threats = mitre_scraper.fetch_techniques(max_results=50)
         mitre_scraper.save_to_json()
         all_threats.extend(mitre_threats)
         source_counts['MITRE ATT&CK'] = len(mitre_threats)
         print(f"   ✅ Collected {len(mitre_threats)} MITRE ATT&CK techniques")
+    except _SkippedDisabledSource:
+        print(f"   ⏭️ Disabled: {DISABLED_SOURCES['MITRE ATT&CK']} "
+              f"(rows kept, marked source_disabled; --include-disabled to run it)")
     except _SkippedSource:
         print("   ⏭️ Skipped (not selected with --only)")
     except Exception as e:
@@ -312,6 +362,61 @@ def run_pipeline(include_synthetic=False, only=None, nvd_since=None, nvd_max_res
         print(f"   ❌ Error: {e}")
         source_counts['EUVD'] = 0
 
+    # MITRE ATLAS (techniques and case studies against AI systems)
+    print("\n🧠 MITRE ATLAS Scraper...")
+    try:
+        if only and 'ATLAS' not in only:
+            raise _SkippedSource()
+        atlas_scraper = AtlasScraper()
+        atlas_threats = atlas_scraper.fetch(limit=test_limit)
+        atlas_scraper.save_to_json()
+        all_threats.extend(atlas_threats)
+        source_counts['ATLAS'] = len(atlas_threats)
+        print(f"   ✅ Collected {len(atlas_threats)} ATLAS records (release {atlas_scraper.ref})")
+    except _SkippedSource:
+        print("   ⏭️ Skipped (not selected with --only)")
+    except Exception as e:
+        print(f"   ❌ Error: {e}")
+        source_counts['ATLAS'] = 0
+
+    # GHSA / OSV advisories for the listed AI packages
+    print("\n📦 GHSA / OSV Scraper...")
+    try:
+        if only and 'OSV' not in only:
+            raise _SkippedSource()
+        osv_scraper = OSVScraper(nvd_dates=_nvd_publication_dates(db_path))
+        osv_threats = osv_scraper.fetch(limit=test_limit)
+        osv_scraper.save_to_json()
+        all_threats.extend(osv_threats)
+        source_counts['OSV'] = len(osv_threats)
+        print(f"   ✅ Collected {len(osv_threats)} GHSA/OSV advisories for "
+              f"{len(osv_scraper.packages)} packages (skipped: {osv_scraper.stats['skipped']}, "
+              f"non-GHSA aliases of a collected GHSA: "
+              f"{len(osv_scraper.stats['non_ghsa_alias_of_collected_ghsa'])})")
+    except _SkippedSource:
+        print("   ⏭️ Skipped (not selected with --only)")
+    except Exception as e:
+        print(f"   ❌ Error: {e}")
+        source_counts['OSV'] = 0
+
+    # CISA KEV (enrichment only - applied after storage)
+    print("\n🚨 CISA KEV catalog...")
+    kev_entries = None
+    try:
+        if only and 'KEV' not in only:
+            raise _SkippedSource()
+        kev_scraper = KEVScraper()
+        kev_entries = kev_scraper.fetch(limit=test_limit)
+        kev_scraper.save_to_json()
+        source_counts['KEV'] = len(kev_entries)
+        print(f"   ✅ Fetched {len(kev_entries)} KEV entries (catalog {kev_scraper.catalog_version}) "
+              f"- enrichment, not new rows")
+    except _SkippedSource:
+        print("   ⏭️ Skipped (not selected with --only)")
+    except Exception as e:
+        print(f"   ❌ Error: {e}")
+        source_counts['KEV'] = 0
+
     print(f"\n✅ SCRAPING COMPLETE")
     print(f"   Total threats collected: {len(all_threats)}")
     print(f"\n   Sources breakdown:")
@@ -352,10 +457,11 @@ def run_pipeline(include_synthetic=False, only=None, nvd_since=None, nvd_max_res
     print("\n[STEP 3/3] STORING IN DATABASE...")
     print("-" * 70)
     
-    conn = sqlite3.connect('data/threats.db')
+    conn = sqlite3.connect(db_path)
     cursor = conn.cursor()
-    
+
     success = 0
+    updated = 0
     duplicates = 0
     
     for threat in classified_threats:
@@ -376,7 +482,8 @@ def run_pipeline(include_synthetic=False, only=None, nvd_since=None, nvd_max_res
             severity = normalize_severity(severity)
             severity_source = threat.get('severity_source') or 'unknown'
             cvss_score = parse_cvss_score(threat.get('cvss_score'))
-            published_at, published_precision = published_day(threat.get('published'))
+            published_at, published_precision = published_with_precision(
+                threat.get('published'), threat.get('published_granularity'))
             if published_at is None and source == 'ArXiv':
                 published_at, published_precision = arxiv_published_month(threat_id)
             aliases = parse_aliases(threat.get('cve_aliases'))
@@ -387,15 +494,26 @@ def run_pipeline(include_synthetic=False, only=None, nvd_since=None, nvd_max_res
 
             translation = translate_threat_fields(title, description, source_language)
 
+            upsert = source in UPSERT_SOURCES
+            existed = upsert and cursor.execute(
+                'SELECT 1 FROM threats WHERE threat_id = ? AND source = ?',
+                (threat_id, source)).fetchone() is not None
+            on_conflict = ''
+            if upsert:
+                on_conflict = (' ON CONFLICT(threat_id) DO UPDATE SET '
+                               + ', '.join(f'{c} = excluded.{c}' for c in _UPSERT_COLUMNS)
+                               + ' WHERE threats.source = excluded.source')
+
             cursor.execute('''
             INSERT INTO threats
             (threat_id, title, description, test_payload, detection_keywords,
              threat_type, severity, source, url, collected_at, ai_relevant,
              source_language, title_translated, description_translated, translated_at,
              severity_source, cvss_score, published_at, published_precision,
-             cve_aliases, canonical_id, is_synthetic, relevance_reason)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-            ''', (
+             cve_aliases, canonical_id, is_synthetic, relevance_reason,
+             cvss_vector, severity_label, item_type)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ''' + on_conflict, (
                 threat_id,
                 title,
                 description,
@@ -419,9 +537,17 @@ def run_pipeline(include_synthetic=False, only=None, nvd_since=None, nvd_max_res
                 canonical,
                 is_synthetic,
                 threat.get('relevance_reason'),
+                threat.get('cvss_vector'),
+                threat.get('severity_label'),
+                threat.get('item_type') or item_type_for(source, threat_id),
             ))
-            
-            success += 1
+
+            if existed:
+                updated += 1
+            elif upsert and cursor.rowcount == 0:
+                duplicates += 1  # same threat_id held by another source: left as is
+            else:
+                success += 1
         
         except sqlite3.IntegrityError:
             duplicates += 1
@@ -431,12 +557,18 @@ def run_pipeline(include_synthetic=False, only=None, nvd_since=None, nvd_max_res
     conn.commit()
     dup_stats = link_duplicates(conn)
     conn.commit()
+    if kev_entries is not None:
+        kev_stats = enrich_kev(conn, kev_entries, reset_missing=not test_limit)
+        conn.commit()
+        print(f"   KEV: {kev_stats['matched_rows']} rows known exploited "
+              f"({kev_stats['changed_rows']} changed) from {kev_stats['kev_entries']} entries")
     conn.close()
 
     print(f"✅ DATABASE STORAGE COMPLETE")
     print(f"   Duplicates linked by canonical id: {dup_stats['linked_rows']} rows "
           f"in {dup_stats['groups']} groups (nothing deleted)")
     print(f"   Inserted: {success}")
+    print(f"   Updated in place ({', '.join(UPSERT_SOURCES)}): {updated}")
     print(f"   Duplicates (skipped): {duplicates}")
     
     # FINAL SUMMARY
@@ -456,7 +588,9 @@ def run_pipeline(include_synthetic=False, only=None, nvd_since=None, nvd_max_res
     print(f"   - data/raw_opencti.json")
     print(f"   - data/raw_circl_vulnerability_lookup.json")
     print(f"   - data/raw_euvd.json")
-    print(f"   - data/threats.db")
+    print(f"   - data/raw_atlas.json")
+    print(f"   - data/raw_osv.json")
+    print(f"   - {db_path}")
     print("\n" + "=" * 70)
 
 
@@ -483,10 +617,23 @@ if __name__ == "__main__":
         help="cap on NVD CVEs per run (default 2000); if reached, the NVD state is not "
              "advanced and the same period is fetched again next time",
     )
+    parser.add_argument(
+        "--include-disabled", action="store_true",
+        help="also run the disabled sources (MITRE ATT&CK, replaced by MITRE ATLAS)",
+    )
+    parser.add_argument(
+        "--db", default=DEFAULT_DB_PATH,
+        help="database to write (default data/threats.db; use a copy for test collections)",
+    )
+    parser.add_argument(
+        "--test-limit", type=int, metavar="N",
+        help="keep at most N records from each new source (ATLAS): limited test collection",
+    )
     args = parser.parse_args()
     since = None
     if args.nvd_since:
         from datetime import timezone
         since = datetime.strptime(args.nvd_since, "%Y-%m-%d").replace(tzinfo=timezone.utc)
     run_pipeline(include_synthetic=args.include_synthetic, only=args.only, nvd_since=since,
-                 nvd_max_results=args.nvd_max_results)
+                 nvd_max_results=args.nvd_max_results, db_path=args.db,
+                 test_limit=args.test_limit, include_disabled=args.include_disabled)

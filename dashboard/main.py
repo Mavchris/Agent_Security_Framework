@@ -12,7 +12,7 @@ from datetime import datetime
 import streamlit as st
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from utils.style import icon, kpi_card, load_theme, mini_card  # noqa: E402
+from utils.style import data_attribution_html, icon, kpi_card, load_theme, mini_card  # noqa: E402
 
 # Page config
 st.set_page_config(
@@ -311,3 +311,4 @@ st.markdown("""
         </small>
     </div>
 """, unsafe_allow_html=True)
+st.markdown(data_attribution_html(), unsafe_allow_html=True)
