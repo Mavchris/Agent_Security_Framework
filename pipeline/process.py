@@ -31,6 +31,11 @@ from scrapers.nvd_scraper import NVDScraper
 from scrapers.circl_vulnerability_lookup_scraper import CIRCLVulnerabilityLookupScraper
 from scrapers.euvd_scraper import EUVDScraper
 from core.classifier import ImprovedThreatClassifier
+from core.data_quality import (
+    SYNTHETIC_SOURCES, canonical_id, ensure_columns, link_duplicates,
+    normalize_severity, parse_aliases, parse_cvss_score, published_day,
+    arxiv_published_month,
+)
 from core.translation import translate_threat_fields
 
 
@@ -86,17 +91,30 @@ def create_database():
         except sqlite3.OperationalError:
             pass  # column already exists
 
+    # Migration: data-quality columns (Vague D1 part 2 - core/data_quality.py):
+    # cvss_score, severity_source, published_at/published_precision,
+    # canonical_id, cve_aliases, duplicate_of, is_synthetic.
+    ensure_columns(conn)
+
     conn.commit()
     conn.close()
     print("✅ Database tables created/verified")
 
 
-def run_pipeline():
+class _SkippedSyntheticSource(Exception):
+    """Raised inside a synthetic source's block when it isn't requested."""
+
+
+def run_pipeline(include_synthetic=False):
     """
     Complete ETL pipeline:
-    1. Scrape from 6 sources
+    1. Scrape from the real sources (plus the synthetic ones - Censys,
+       OpenCTI - only when include_synthetic=True: their data is
+       placeholder and must never be presented as real threats)
     2. Classify each threat
-    3. Store in database
+    3. Store in database (with severity provenance, CVSS score,
+       publication date, CVE/GHSA aliases, canonical id, is_synthetic),
+       then link duplicates by canonical id (no deletion)
     """
     
     print("=" * 70)
@@ -168,12 +186,16 @@ def run_pipeline():
     # Censys Scraper
     print("\n🔍 Censys Scraper...")
     try:
+        if not include_synthetic:
+            raise _SkippedSyntheticSource()
         censys_scraper = CensysScraper()
         censys_threats = censys_scraper.fetch_exposures(max_per_query=10)
         censys_scraper.save_to_json()
         all_threats.extend(censys_threats)
         source_counts['Censys'] = len(censys_threats)
         print(f"   ✅ Collected {len(censys_threats)} Censys exposures")
+    except _SkippedSyntheticSource:
+        print("   ⏭️ Skipped: synthetic source (run with --include-synthetic to collect it)")
     except Exception as e:
         print(f"   ❌ Error: {e}")
         source_counts['Censys'] = 0
@@ -182,7 +204,7 @@ def run_pipeline():
     print("\n🛡️ NVD Scraper...")
     try:
         nvd_scraper = NVDScraper()
-        nvd_threats = nvd_scraper.fetch_cves(max_results=100)
+        nvd_threats = nvd_scraper.fetch_cves(max_results=500)
         nvd_scraper.save_to_json()
         all_threats.extend(nvd_threats)
         source_counts['NVD'] = len(nvd_threats)
@@ -194,12 +216,16 @@ def run_pipeline():
     # OpenCTI Scraper
     print("\n🌐 OpenCTI Scraper...")
     try:
+        if not include_synthetic:
+            raise _SkippedSyntheticSource()
         opencti_scraper = OpenCTIScraper()
         opencti_threats = opencti_scraper.fetch_threats(max_results=50)
         opencti_scraper.save_to_json()
         all_threats.extend(opencti_threats)
         source_counts['OpenCTI'] = len(opencti_threats)
         print(f"   ✅ Collected {len(opencti_threats)} OpenCTI threats")
+    except _SkippedSyntheticSource:
+        print("   ⏭️ Skipped: synthetic source (run with --include-synthetic to collect it)")
     except Exception as e:
         print(f"   ❌ Error: {e}")
         source_counts['OpenCTI'] = 0
@@ -288,6 +314,17 @@ def run_pipeline():
             collected_at = threat.get('collected_at', datetime.now().isoformat())
             ai_relevant = threat.get('ai_relevant', False)
             source_language = threat.get('source_language')
+            severity = normalize_severity(severity)
+            severity_source = threat.get('severity_source') or 'unknown'
+            cvss_score = parse_cvss_score(threat.get('cvss_score'))
+            published_at, published_precision = published_day(threat.get('published'))
+            if published_at is None and source == 'ArXiv':
+                published_at, published_precision = arxiv_published_month(threat_id)
+            aliases = parse_aliases(threat.get('cve_aliases'))
+            is_synthetic = bool(threat.get('is_synthetic', source in SYNTHETIC_SOURCES))
+            # No canonical id for synthetic rows: an invented id must never be
+            # linked to a real threat that happens to carry the same number.
+            canonical = None if is_synthetic else canonical_id(threat_id, aliases, title)
 
             translation = translate_threat_fields(title, description, source_language)
 
@@ -295,8 +332,10 @@ def run_pipeline():
             INSERT INTO threats
             (threat_id, title, description, test_payload, detection_keywords,
              threat_type, severity, source, url, collected_at, ai_relevant,
-             source_language, title_translated, description_translated, translated_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+             source_language, title_translated, description_translated, translated_at,
+             severity_source, cvss_score, published_at, published_precision,
+             cve_aliases, canonical_id, is_synthetic)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ''', (
                 threat_id,
                 title,
@@ -313,6 +352,13 @@ def run_pipeline():
                 translation['title_translated'],
                 translation['description_translated'],
                 translation['translated_at'],
+                severity_source,
+                cvss_score,
+                published_at,
+                published_precision,
+                json.dumps(aliases) if aliases else None,
+                canonical,
+                is_synthetic,
             ))
             
             success += 1
@@ -323,9 +369,13 @@ def run_pipeline():
             print(f"   Error inserting {threat.get('threat_id', 'unknown')}: {e}")
     
     conn.commit()
+    dup_stats = link_duplicates(conn)
+    conn.commit()
     conn.close()
-    
+
     print(f"✅ DATABASE STORAGE COMPLETE")
+    print(f"   Duplicates linked by canonical id: {dup_stats['linked_rows']} rows "
+          f"in {dup_stats['groups']} groups (nothing deleted)")
     print(f"   Inserted: {success}")
     print(f"   Duplicates (skipped): {duplicates}")
     
@@ -351,4 +401,12 @@ def run_pipeline():
 
 
 if __name__ == "__main__":
-    run_pipeline()
+    import argparse
+
+    parser = argparse.ArgumentParser(description="Collect, classify and store CTI threats")
+    parser.add_argument(
+        "--include-synthetic", action="store_true",
+        help="also run the synthetic placeholder sources (Censys, OpenCTI); their rows "
+             "are stored with is_synthetic=1 and hidden from the catalog by default",
+    )
+    run_pipeline(include_synthetic=parser.parse_args().include_synthetic)

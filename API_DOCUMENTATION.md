@@ -226,6 +226,7 @@ There is no `severity` or `search` filter, and the type filter's query param is 
 Notes on the real shape:
 - No `data`/`pagination` wrapper - `total`, `limit`, `offset`, `count` sit next to `threats` at the top level.
 - `detection_keywords` is a **JSON-encoded string**, not a JSON array - `json.loads()` it client-side if you need the list.
+- Data-quality fields (added 2026-12, `null` when unknown; see [DATA_SOURCES.md](DATA_SOURCES.md)): `severity_source` (`cvss`, `vendor`, `estimated`, `default`, `manual`, `unknown` - only `cvss` and `vendor` are measurements), `cvss_score`, `published_at` with `published_precision` (`day` or `month`), `cve_aliases` (JSON-encoded list of CVE/GHSA ids), `canonical_id`, `duplicate_of` (id of the reference row when this one is a linked duplicate) and `is_synthetic` (1 = placeholder data, never a real threat). No existing field was removed or renamed.
 - There is no `cvss_score` field, and no `updated_at` (only `created_at` and `collected_at`, which can differ - `collected_at` is when the scraper pulled it, `created_at` is when the row was inserted).
 - `threat_type` (not `type`) holds the category; see [Get Threat Types](#4-get-threat-types) for the full, live list of values it can take.
 

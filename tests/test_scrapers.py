@@ -482,3 +482,73 @@ class TestOpenCTIScraperSynthetic(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+# ----------------------------------------------------------------------
+# Severity provenance (Vague D1 part 2): every scraper says honestly how
+# its severity was produced - never an estimate presented as a measure.
+# ----------------------------------------------------------------------
+
+class TestSeverityProvenance(unittest.TestCase):
+
+    @patch("scrapers.cve_scraper.requests.get")
+    def test_cve_cvss_with_score(self, mock_get):
+        record = _circl_cve_record()
+        metric = record["results"]["nvd"][0][1]["containers"]["cna"]["metrics"][0]["cvssV3_1"]
+        metric["baseScore"] = 7.5
+        mock_get.return_value = _mock_response(json_data=record)
+        threat = CVEScraper().fetch_cves(max_results=1)[0]
+        self.assertEqual(threat["severity_source"], "cvss")
+        self.assertEqual(threat["cvss_score"], 7.5)
+
+    @patch.object(EUVDScraper, "_get")
+    def test_euvd_cvss_score_and_aliases(self, mock_get):
+        mock_get.return_value = _mock_response(json_data=_euvd_response())
+        threat = EUVDScraper().fetch_vulnerabilities(queries=["llm"], max_per_query=5)[0]
+        self.assertEqual(threat["severity_source"], "cvss")
+        self.assertEqual(threat["cvss_score"], 8.5)
+        self.assertIn("CVE-2026-00001", threat["cve_aliases"])
+
+    def test_circl_sources(self):
+        scraper = CIRCLVulnerabilityLookupScraper()
+        with patch.object(scraper, "_get",
+                          side_effect=lambda source, number: _mock_response(json_data=_CIRCL_FIXTURES[source])):
+            threats = scraper.fetch_vulnerabilities(max_per_source=5)
+        by_source = {t["source"]: t["severity_source"] for t in threats}
+        self.assertEqual(by_source["CNVD"], "vendor")
+        self.assertEqual(by_source["FSTEC"], "vendor")
+        self.assertEqual(by_source["CERT-FR"], "unknown")
+        self.assertIn(by_source["JVN"], ("cvss", "unknown"))
+
+    @patch("scrapers.github_scraper.requests.get")
+    def test_github_estimated(self, mock_get):
+        mock_get.return_value = _mock_response(json_data={"items": [{
+            "id": 1, "name": "x", "description": "d", "html_url": "https://github.com/a/x",
+            "stargazers_count": 5000, "language": "Python"}]})
+        threat = GitHubScraper().fetch_exploits(queries=["llm"], max_per_query=1)[0]
+        self.assertEqual(threat["severity"], "critical")
+        self.assertEqual(threat["severity_source"], "estimated")
+
+    @patch("scrapers.arxiv_scraper.requests.get")
+    def test_arxiv_default(self, mock_get):
+        mock_get.return_value = _mock_response(content=_ARXIV_ATOM_RESPONSE)
+        threat = ArxivScraper().fetch_papers(queries=["llm"], max_per_query=1)[0]
+        self.assertEqual(threat["severity_source"], "default")
+
+    @patch("scrapers.mitre_scraper.requests.get")
+    def test_mitre_estimated(self, mock_get):
+        from scrapers.mitre_scraper import MitreAttackScraper
+        mock_get.return_value = _mock_response(json_data={"objects": [{
+            "type": "attack-pattern", "name": "T", "description": "d",
+            "external_references": [{"external_id": "T1000"}],
+            "x_mitre_platforms": ["Linux", "Windows", "macOS"]}]})
+        threat = MitreAttackScraper().fetch_techniques(max_results=1)[0]
+        self.assertEqual(threat["severity_source"], "estimated")
+
+    def test_synthetic_sources_manual_and_flagged(self):
+        for threat in CensysScraper().fetch_exposures(max_per_query=1):
+            self.assertEqual(threat["severity_source"], "manual")
+            self.assertTrue(threat["is_synthetic"])
+        for threat in OpenCTIScraper().fetch_threats(max_results=3):
+            self.assertEqual(threat["severity_source"], "manual")
+            self.assertTrue(threat["is_synthetic"])

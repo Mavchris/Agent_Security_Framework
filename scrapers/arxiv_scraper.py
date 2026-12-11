@@ -102,6 +102,7 @@ class ArxivScraper(BaseScraper):
                         # way there is for a CVE (CVSS) or a repo (stars); "medium" is a
                         # neutral default rather than a claim of measured impact.
                         "severity": "medium",
+                        "severity_source": "default",
                         "source": "ArXiv",
                         "url": arxiv_url or f"https://arxiv.org/abs/{arxiv_id}",
                         "authors": ", ".join(a for a in authors if a) or "Unknown",

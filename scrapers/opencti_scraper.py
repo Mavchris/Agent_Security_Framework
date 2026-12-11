@@ -80,6 +80,8 @@ class OpenCTIScraper(BaseScraper):
                 "test_payload": f"Test detection for {feed['name']}",
                 "detection_keywords": feed['name'].split(),
                 "severity": feed['threat_level'],
+                "severity_source": "manual",
+                "is_synthetic": True,
                 "source": "OpenCTI",
                 "url": "https://www.opencti.io",
                 "threat_level": feed['threat_level'],

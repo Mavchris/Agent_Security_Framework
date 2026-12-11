@@ -99,6 +99,8 @@ class GitHubScraper(BaseScraper):
                             "test_payload": f"Analyze {repo['name']} security implementation",
                             "detection_keywords": query.split(),
                             "severity": self._estimate_severity(repo),
+                            # Popularity (stars), not impact - never present it as a measurement.
+                            "severity_source": "estimated",
                             "source": "GitHub",
                             "url": repo['html_url'],
                             "stars": repo.get('stargazers_count', 0),

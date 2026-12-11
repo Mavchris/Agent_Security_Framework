@@ -11,7 +11,9 @@ detection_keywords on each (the scanner skips threats without a
 payload), and created_at dates spread over the
 last ~60 days so 7-day and 90-day trend windows actually differ.
 
-Rows are synthetic (threat_id prefix CI-SEED-) and inserted with
+Rows are synthetic - threat_id prefix CI-SEED-, is_synthetic = 1,
+severity_source 'manual' (requires the Vague D1 schema: run
+pipeline.process.create_database() first, as CI does) - and inserted with
 INSERT OR IGNORE, so re-running is a no-op. Not meant for a real
 installation's database - run pipeline/process.py for real data.
 
@@ -72,8 +74,9 @@ def main():
             '''INSERT OR IGNORE INTO threats
                (threat_id, title, description, test_payload, detection_keywords,
                 threat_type, severity, source, url, collected_at, created_at,
-                ai_relevant)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)''',
+                ai_relevant, severity_source, published_at, published_precision,
+                is_synthetic)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 'manual', ?, 'day', 1)''',
             (
                 f'CI-SEED-{i:03d}',
                 f'Synthetic {ttype.replace("_", " ")} threat #{i}',
@@ -86,6 +89,7 @@ def main():
                 f'https://example.com/ci-seed/{i}',
                 ts,
                 ts,
+                ts[:10],
             ),
         )
         inserted += cur.rowcount

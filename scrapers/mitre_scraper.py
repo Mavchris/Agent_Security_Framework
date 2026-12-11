@@ -70,6 +70,8 @@ class MitreAttackScraper(BaseScraper):
                         "test_payload": f"Test detection for {technique_id}",
                         "detection_keywords": technique.get('x_mitre_detection', '').split()[:5] if technique.get('x_mitre_detection') else [technique_id],
                         "severity": self._get_severity(technique),
+                        # Number of platforms, not impact.
+                        "severity_source": "estimated",
                         "source": "MITRE ATT&CK",
                         "url": f"https://attack.mitre.org/techniques/{technique_id}/",
                         "tactic": self._get_tactic(technique),

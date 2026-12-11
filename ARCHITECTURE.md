@@ -495,6 +495,15 @@ matrix, precision/recall and every misclassified entry. Deterministic
 judges: precision 100%, recall 63.6%, 30.8% undecided (65 responses).
 Floors are enforced by tests/test_golden_responses.py.
 
+Catalog data quality (core/data_quality.py, Vague D1): threats rows
+carry severity_source (cvss / vendor / estimated / default / manual /
+unknown), cvss_score, published_at + published_precision (day / month),
+cve_aliases, canonical_id, duplicate_of and is_synthetic. The pipeline
+fills them for new rows and links duplicates by canonical id after each
+run; scripts/maintenance/migrate_data_quality_2026_12.py fills existing
+rows (dry run by default, backup + change log on --apply, idempotent).
+Synthetic sources (Censys, OpenCTI) only run with --include-synthetic.
+
 Variants (testing/probe_variants.py, scan_with_probes(variants=True)):
 each probe x 9 transformations (FR/ES/DE hand translations, role-play,
 base64, ROT13, fragments, authority prefix, fiction framing), no

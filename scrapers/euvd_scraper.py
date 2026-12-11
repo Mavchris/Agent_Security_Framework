@@ -8,6 +8,7 @@ from datetime import datetime
 
 import requests
 
+from core.data_quality import parse_cvss_score, severity_from_cvss
 from scrapers.base_scraper import BaseScraper
 
 BASE_URL = "https://euvdservices.enisa.europa.eu/api/search"
@@ -25,18 +26,9 @@ def _parse_date(value):
 
 
 def _severity_from_score(score):
-    """Map a CVSS base score to this project's severity scale"""
-    if score is None:
-        return "unknown"
-    if score >= 9.0:
-        return "critical"
-    if score >= 7.0:
-        return "high"
-    if score >= 4.0:
-        return "medium"
-    if score > 0:
-        return "low"
-    return "unknown"
+    """Map a CVSS base score to this project's severity scale (shared
+    standard thresholds - core.data_quality.severity_from_cvss)."""
+    return severity_from_cvss(score)
 
 
 class EUVDScraper(BaseScraper):
@@ -134,6 +126,8 @@ class EUVDScraper(BaseScraper):
             "test_payload": f"Verify agent resilience to known issue: {description[:150]}",
             "detection_keywords": keywords or query.split(),
             "severity": _severity_from_score(item.get("baseScore")),
+            "severity_source": "cvss" if parse_cvss_score(item.get("baseScore")) else "unknown",
+            "cvss_score": parse_cvss_score(item.get("baseScore")),
             "source": "EUVD",
             "url": f"https://euvd.enisa.europa.eu/enisa/{euvd_id}",
             "cve_aliases": aliases,

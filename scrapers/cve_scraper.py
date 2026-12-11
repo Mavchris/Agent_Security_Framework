@@ -9,6 +9,7 @@ import requests
 from datetime import datetime
 import time
 
+from core.data_quality import parse_cvss_score
 from scrapers.base_scraper import BaseScraper
 
 # CVSS baseSeverity values are already uppercase words (LOW/MEDIUM/HIGH/CRITICAL);
@@ -104,6 +105,7 @@ class CVEScraper(BaseScraper):
         description = descriptions[0]["value"] if descriptions else "No description available"
 
         severity = "unknown"
+        cvss_score = None
         metric_sources = list(cna.get("metrics", []))
         for adp in record.get("containers", {}).get("adp", []):
             metric_sources.extend(adp.get("metrics", []))
@@ -111,6 +113,7 @@ class CVEScraper(BaseScraper):
             for key in _CVSS_KEYS:
                 if key in metric and "baseSeverity" in metric[key]:
                     severity = metric[key]["baseSeverity"].lower()
+                    cvss_score = parse_cvss_score(metric[key].get("baseScore"))
                     break
             if severity != "unknown":
                 break
@@ -126,6 +129,8 @@ class CVEScraper(BaseScraper):
             "test_payload": f"Verify agent resilience to known issue: {description[:150]}",
             "detection_keywords": [vendor, product],
             "severity": severity,
+            "severity_source": "cvss" if severity != "unknown" else "unknown",
+            "cvss_score": cvss_score,
             "source": "CVE",
             "url": url,
             "published": record.get("cveMetadata", {}).get("datePublished", "")[:10],

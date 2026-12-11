@@ -135,6 +135,8 @@ class MISPScraper:
                         "test_payload": f"Test detection for {threat_source['campaign']}",
                         "detection_keywords": threat_source['campaign'].split(),
                         "severity": threat_source['severity'],
+                        "severity_source": "manual",
+                        "is_synthetic": True,
                         "source": "MISP",
                         "url": "https://www.misp-project.org",
                         "threat_actor": threat_source['threat_actor'],

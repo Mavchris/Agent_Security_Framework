@@ -227,6 +227,7 @@ data/*.db-wal
 data/*.db-shm
 data/*.bak
 data/raw_*.json
+data/nvd_state.json
 logs/
 audit.json
 vulnerability_assessment_*.json

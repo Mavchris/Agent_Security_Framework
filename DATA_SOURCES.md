@@ -7,22 +7,41 @@ All sources below make real network calls with no authentication required, excep
 | Source | Scraper | What it collects |
 |--------|---------|-------------------|
 | CVE | `scrapers/cve_scraper.py` | CVEs for AI/LLM vendors and products, via the CIRCL cve-search public API (`cve.circl.lu`) |
-| NVD | `scrapers/nvd_scraper.py` | NIST National Vulnerability Database entries |
+| NVD | `scrapers/nvd_scraper.py` | NIST National Vulnerability Database entries - **currently broken**: the request has no date or keyword filter and returns the same 200 oldest CVEs (CVE-1999-*) on every run (fix in progress) |
 | GitHub Security | `scrapers/github_scraper.py` | Public security advisories / exploit PoCs |
 | ArXiv | `scrapers/arxiv_scraper.py` | Research papers on AI/agent security, via the official ArXiv API |
 | MITRE ATT&CK | `scrapers/mitre_scraper.py` | Adversarial techniques |
-| OpenCTI | `scrapers/opencti_scraper.py` | Structured threat intelligence |
+| OpenCTI | `scrapers/opencti_scraper.py` | **Synthetic placeholder feeds** - not real intelligence. Only runs with `python pipeline/process.py --include-synthetic`; rows carry `is_synthetic = 1` |
 | **CIRCL Vulnerability-Lookup** | `scrapers/circl_vulnerability_lookup_scraper.py` | Recent vulnerabilities from **CNVD (China), FSTEC/BDU (Russia), JVN (Japan) and CERT-FR (France)**, via CIRCL's public aggregator (`vulnerability.circl.lu`). Extends coverage beyond the mostly Anglo-American sources above; entries are kept in their original language (Chinese/Russian/French) as the source of truth, with an optional machine translation to English alongside them (see [Translation of non-English sources](#translation-of-non-english-sources) below) — except JVN, which JVN itself already publishes in English. |
 | **EUVD** | `scrapers/euvd_scraper.py` | The EU Vulnerability Database, operated by ENISA (EU cybersecurity agency) under the NIS2 directive (`euvdservices.enisa.europa.eu`) |
 
 ## Not currently active
 
 - **MISP** (`scrapers/misp_scraper.py`) — the scraper file exists but is not imported or called by `pipeline/process.py`. No MISP data is currently in `data/threats.db`.
-- **Censys** (`scrapers/censys_scraper.py`) — the method the pipeline calls (`fetch_exposures`) generates synthetic placeholder entries and never contacts the real Censys API. A second method, `fetch_real_censys_data`, does call the real API but isn't wired into the pipeline, and the credentials currently in `config/.env.local` return `401 Unauthorized` when tested directly against it.
+- **Censys** (`scrapers/censys_scraper.py`) — the method the pipeline calls (`fetch_exposures`) generates synthetic placeholder entries and never contacts the real Censys API. It only runs with `--include-synthetic`, and its rows carry `is_synthetic = 1`. A second method, `fetch_real_censys_data`, does call the real API but isn't wired into the pipeline, and the credentials currently in `config/.env.local` return `401 Unauthorized` when tested directly against it.
 
-## Known limitation: cross-source deduplication is by exact ID only
+## Severity: what each value actually is
 
-Deduplication is a SQLite `UNIQUE` constraint on `threat_id` (see [Known Limitations](README.md#known-limitations)). Each scraper builds its own `threat_id` format (e.g. `NVD-CVE-2026-4182` vs `CVE-2026-4182` vs `CNVD-2026-32003`, which can all reference the *same* underlying CVE). This means the same vulnerability reported by multiple sources is stored as multiple separate rows rather than being merged — confirmed with CIRCL/EUVD, but this predates this vague (NVD and CVE already used incompatible ID schemes for the same CVE). No fix has been applied; it needs a design decision (e.g. deduplicate on an extracted canonical CVE ID when one exists) rather than a quick patch.
+`severity` is always on the scale critical / high / medium / low / unknown, but it doesn't mean the same thing for every source. `severity_source` says how it was produced (`core/data_quality.py`):
+
+| `severity_source` | Meaning | Sources |
+|---|---|---|
+| `cvss` | Derived from a CVSS rating; `cvss_score` holds the score when the source gives one (standard thresholds: 9.0 critical, 7.0 high, 4.0 medium, 0.1 low) | CVE, NVD, EUVD, JVN |
+| `vendor` | The publisher's own rating scale - a real measurement, but not CVSS | CNVD, FSTEC |
+| `estimated` | A heuristic unrelated to impact - **not a measurement** | GitHub (stars), MITRE ATT&CK (number of platforms) |
+| `default` | The same value for every record - **not a measurement** | ArXiv (`medium`) |
+| `manual` | Hand-set value of a synthetic source | Censys, OpenCTI, MISP, the 2026-03 seed rows |
+| `unknown` | No rating available | CERT-FR (always), records without CVSS |
+
+Measured at the 2026-12-10 audit (`scripts/maintenance/audit_data_quality.py`), 871 rows: measured (cvss + vendor) 37.7%, estimated 25.7%, unknown 18.8%, default 13.2%, manual 4.6%. Filtering or charting "critical" threats without looking at `severity_source` mixes measurements with popularity scores.
+
+## Publication dates
+
+`collected_at` is when the scraper fetched a record and `created_at` when it was inserted - neither is the threat's publication date. Since 2026-12, `published_at` stores the publication date the scrapers already produced (CVE, NVD, EUVD, ArXiv, CIRCL sources) and `published_precision` says how exact it is: `day`, or `month` for older ArXiv rows whose month was read from the arXiv identifier (YYMM). Rows collected before that, without a certain match in the raw dumps, keep `published_at = NULL`. GitHub, MITRE and the synthetic sources have no publication date.
+
+## Duplicates: linked by canonical CVE/GHSA id, never by title
+
+Rows are never merged or deleted. `canonical_id` holds the record's main public id - a CVE from the `threat_id` itself, a title starting with a CVE id, exactly one CVE among the record's aliases (EUVD publishes CVE/GHSA aliases, now stored in `cve_aliases`), otherwise a GHSA id. Descriptions are not searched (they often cite other, related CVEs), and titles are never compared: the audit found e.g. 12 FSTEC entries with the same generic title for 12 distinct vulnerabilities. Rows sharing a `canonical_id` point to one reference row through `duplicate_of` (reference: a row with a CVSS score first, then a CVSS-derived severity, then a vendor rating, then the oldest). Synthetic rows get no `canonical_id` and are never linked.
 
 Live per-source counts are available via the `/stats` API endpoint or the Catalog dashboard rather than hardcoded here, since they change every time the pipeline runs.
 

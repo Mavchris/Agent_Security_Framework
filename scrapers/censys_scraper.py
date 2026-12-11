@@ -77,6 +77,8 @@ class CensysScraper(BaseScraper):
                         "test_payload": f"Probe {query} for {exp_type}",
                         "detection_keywords": query.split(),
                         "severity": self._get_severity(exp_type),
+                        "severity_source": "manual",
+                        "is_synthetic": True,
                         "source": "Censys",
                         "url": "https://censys.io",
                         "exposure_type": exp_type,
@@ -182,6 +184,11 @@ class CensysScraper(BaseScraper):
                             "test_payload": f"Test connection to exposed {query} service",
                             "detection_keywords": [query],
                             "severity": "high",
+                            # Real host data (only reached if the API accepts the
+                            # credentials - today it returns 401), but the severity
+                            # is a fixed value, not a measurement.
+                            "severity_source": "manual",
+                            "is_synthetic": False,
                             "source": "Censys",
                             "url": f"https://censys.io/hosts/{host_data}",
                             "host": host_data,

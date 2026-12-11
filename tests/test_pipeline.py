@@ -113,6 +113,9 @@ class TestCreateDatabase(unittest.TestCase):
             'detection_keywords', 'threat_type', 'severity', 'source', 'url',
             'collected_at', 'created_at', 'ai_relevant', 'source_language',
             'title_translated', 'description_translated', 'translated_at',
+            # Vague D1 part 2 (core/data_quality.py NEW_COLUMNS): added, none removed.
+            'cvss_score', 'severity_source', 'published_at', 'published_precision',
+            'canonical_id', 'cve_aliases', 'duplicate_of', 'is_synthetic',
         }
         self.assertEqual(columns, expected)
 
