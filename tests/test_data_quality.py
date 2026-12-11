@@ -306,7 +306,7 @@ class TestPipelineOnly(unittest.TestCase):
                                        "GitHubScraper": [_make_threat("GitHub", 1)]}) as mocks:
                     run_pipeline(only=["NVD"], nvd_since="SINCE")
                 mocks["GitHubScraper"].assert_not_called()
-                mocks["NVDScraper"].return_value.fetch_cves.assert_called_once_with(max_results=500, since="SINCE")
+                mocks["NVDScraper"].return_value.fetch_cves.assert_called_once_with(max_results=2000, since="SINCE")
             conn = real_connect(db)
             self.assertEqual([r[0] for r in conn.execute("SELECT source FROM threats")], ["NVD"])
             conn.close()

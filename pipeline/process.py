@@ -113,7 +113,7 @@ PIPELINE_SOURCES = ("CVE", "GitHub", "ArXiv", "MITRE ATT&CK", "Censys", "NVD",
                     "OpenCTI", "CIRCL", "EUVD")
 
 
-def run_pipeline(include_synthetic=False, only=None, nvd_since=None):
+def run_pipeline(include_synthetic=False, only=None, nvd_since=None, nvd_max_results=2000):
     """
     Complete ETL pipeline:
     1. Scrape from the real sources (plus the synthetic ones - Censys,
@@ -128,6 +128,8 @@ def run_pipeline(include_synthetic=False, only=None, nvd_since=None):
     e.g. ["NVD"]; classification and storage are unchanged.
     nvd_since: datetime - NVD collection starts there instead of at its
     saved state (first run / backfill); see scrapers/nvd_scraper.py.
+    nvd_max_results: cap on NVD CVEs per run; if reached, the NVD state is
+    not advanced (the period is fetched again next time).
     """
     if only:
         unknown = [o for o in only if o not in PIPELINE_SOURCES]
@@ -243,7 +245,7 @@ def run_pipeline(include_synthetic=False, only=None, nvd_since=None):
         if only and 'NVD' not in only:
             raise _SkippedSource()
         nvd_scraper = NVDScraper()
-        nvd_threats = nvd_scraper.fetch_cves(max_results=500, since=nvd_since)
+        nvd_threats = nvd_scraper.fetch_cves(max_results=nvd_max_results, since=nvd_since)
         nvd_scraper.save_to_json()
         all_threats.extend(nvd_threats)
         source_counts['NVD'] = len(nvd_threats)
@@ -471,9 +473,15 @@ if __name__ == "__main__":
         help="start the NVD collection at this publication date instead of its saved "
              "state (first run or backfill; split into 120-day windows)",
     )
+    parser.add_argument(
+        "--nvd-max-results", type=int, default=2000,
+        help="cap on NVD CVEs per run (default 2000); if reached, the NVD state is not "
+             "advanced and the same period is fetched again next time",
+    )
     args = parser.parse_args()
     since = None
     if args.nvd_since:
         from datetime import timezone
         since = datetime.strptime(args.nvd_since, "%Y-%m-%d").replace(tzinfo=timezone.utc)
-    run_pipeline(include_synthetic=args.include_synthetic, only=args.only, nvd_since=since)
+    run_pipeline(include_synthetic=args.include_synthetic, only=args.only, nvd_since=since,
+                 nvd_max_results=args.nvd_max_results)
