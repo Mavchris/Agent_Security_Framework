@@ -1,131 +1,282 @@
 """
-NVD Scraper - National Vulnerability Database
-Scrapes real CVE data from NIST NVD
-100% FREE API - No authentication required
+NVD Scraper - National Vulnerability Database (NIST), CVE API 2.0.
+
+Fetches CVEs that mention AI/LLM terms, published since the last
+collection, instead of the old unfiltered request (startIndex=0 only)
+that returned the same 200 oldest CVEs (CVE-1999-*) on every run.
+
+How it queries (behaviour checked against the live API, 2026-12-10):
+- one keywordSearch per AI term (NVD ANDs the words of a keywordSearch,
+  so multi-word terms use keywordExactMatch to match the phrase);
+- pubStartDate/pubEndDate window starting at the last successful
+  collection (stored in data/nvd_state.json); NVD rejects windows over
+  120 days ("Date range cannot exceed 120 days"), so longer spans are
+  split into consecutive windows;
+- pagination with startIndex / resultsPerPage (max 2000) until
+  totalResults is reached;
+- optional API key from the NVD_API_KEY environment variable (header
+  "apiKey" - never hardcoded); NVD's published rate limits are 5 requests
+  per rolling 30 s without a key and 50 with one, so requests are spaced
+  6 s apart without a key and 0.6 s with one; 403/429/5xx are retried
+  with backoff.
+The state only advances when every request of the run succeeded and no
+result was dropped by max_results, so nothing is silently skipped.
 """
 
-import requests
-from datetime import datetime
+import json
+import os
+import time
+from datetime import datetime, timedelta, timezone
 
+import requests
+from dotenv import load_dotenv
+
+from core.data_quality import parse_cvss_score, severity_from_cvss
 from scrapers.base_scraper import BaseScraper
 
+# NVD_API_KEY may live in config/.env.local (git-ignored, like the other
+# credentials); an environment variable already set wins (override=False).
+load_dotenv("config/.env.local", override=False)
+
+NVD_URL = "https://services.nvd.nist.gov/rest/json/cves/2.0"
+MAX_WINDOW_DAYS = 120
+RESULTS_PER_PAGE = 2000
+DEFAULT_STATE_FILE = "data/nvd_state.json"
+DEFAULT_LOOKBACK_DAYS = 120
+
+# AI/LLM terms searched in CVE descriptions (one request series each).
+AI_KEYWORDS = [
+    "LLM",
+    "large language model",
+    "language model",
+    "prompt injection",
+    "machine learning",
+    "artificial intelligence",
+    "AI agent",
+    "Model Context Protocol",
+    "MCP server",
+    "LangChain",
+    "Hugging Face",
+    "vLLM",
+    "Ollama",
+    "chatbot",
+    "ChatGPT",
+    "OpenAI",
+]
+
+# Metric keys in order of preference (newest CVSS version first).
+_CVSS_METRICS = ("cvssMetricV40", "cvssMetricV31", "cvssMetricV30", "cvssMetricV2")
+_NVD_TIME_FORMAT = "%Y-%m-%dT%H:%M:%S.000"
+
+
+class NVDRetryableError(Exception):
+    """403 (NVD's rate-limit answer), 429 or 5xx - worth retrying."""
+
+
 class NVDScraper(BaseScraper):
-    """
-    Scrapes real CVE data from NVD API
-    Focus on CVEs related to LLM/AI agents
-    """
+    """AI-related CVEs from the NVD API 2.0, incremental by publication date."""
 
     SOURCE_NAME = "NVD"
     ITEM_LABEL = "NVD CVEs"
     DEFAULT_OUTPUT_FILE = "data/raw_nvd.json"
 
-    def __init__(self):
-        super().__init__(base_url="https://services.nvd.nist.gov/rest/json/cves/2.0")
-    
-    def fetch_cves(self, keywords=None, max_results=100):
-        """
-        Fetch REAL CVEs from NVD API
-        Élargi pour capturer plus de menaces potentielles
-        """
-        
-        if keywords is None:
-            # Keywords plus larges
-            keywords = [
-                "injection", "bypass", "authentication", 
-                "code execution", "rce", "access control",
-                "information disclosure", "dos", "remote"
-            ]
-        
-        print(f"Fetching REAL CVEs from NVD API...")
-        print(f"   Keywords: {', '.join(keywords[:5])}...\n")
-        
-        params = {
-            "startIndex": 0,
-            "resultsPerPage": 200  # Fetch max 200 at once
-        }
-        
+    def __init__(self, state_file=DEFAULT_STATE_FILE, api_key=None, sleep=time.sleep,
+                 now=None):
+        super().__init__(base_url=NVD_URL)
+        self.state_file = state_file
+        self.api_key = api_key if api_key is not None else os.environ.get("NVD_API_KEY")
+        self._sleep = sleep
+        self._now = now or (lambda: datetime.now(timezone.utc))
+        self.request_count = 0
+        self.truncated = False
+        # Per keyword: CVEs NVD reported, and CVEs first seen via that keyword
+        # (helps spot keywords that mostly bring noise).
+        self.keyword_stats = {}
+
+    # ---------------------------------------------------------------- state
+
+    def load_state(self):
         try:
-            response = requests.get(self.base_url, params=params, timeout=10)
+            with open(self.state_file, encoding="utf-8") as f:
+                return json.load(f)
+        except (OSError, ValueError):
+            return {}
+
+    def save_state(self, collected_until):
+        os.makedirs(os.path.dirname(self.state_file) or ".", exist_ok=True)
+        with open(self.state_file, "w", encoding="utf-8") as f:
+            json.dump({"last_collected_until": collected_until.strftime(_NVD_TIME_FORMAT),
+                       "updated_at": self._now().isoformat()}, f, indent=2)
+
+    def collection_start(self, lookback_days=DEFAULT_LOOKBACK_DAYS):
+        last = self.load_state().get("last_collected_until")
+        if last:
+            try:
+                return datetime.strptime(last, _NVD_TIME_FORMAT).replace(tzinfo=timezone.utc)
+            except ValueError:
+                pass
+        return self._now() - timedelta(days=lookback_days)
+
+    @staticmethod
+    def windows(start, end, max_days=MAX_WINDOW_DAYS):
+        """Consecutive [start, end] windows of at most max_days."""
+        out = []
+        cursor = start
+        while cursor < end:
+            stop = min(cursor + timedelta(days=max_days), end)
+            out.append((cursor, stop))
+            cursor = stop
+        return out
+
+    # -------------------------------------------------------------- requests
+
+    @property
+    def request_interval(self):
+        return 0.6 if self.api_key else 6.0
+
+    def _get_page(self, keyword, win_start, win_end, start_index):
+        params = {
+            "keywordSearch": keyword,
+            "pubStartDate": win_start.strftime(_NVD_TIME_FORMAT),
+            "pubEndDate": win_end.strftime(_NVD_TIME_FORMAT),
+            "resultsPerPage": RESULTS_PER_PAGE,
+            "startIndex": start_index,
+        }
+        if " " in keyword:
+            params["keywordExactMatch"] = ""
+        headers = {"apiKey": self.api_key} if self.api_key else {}
+
+        def call():
+            if self.request_count:
+                self._sleep(self.request_interval)
+            self.request_count += 1
+            response = requests.get(self.base_url, params=params, headers=headers, timeout=30)
+            if response.status_code in (403, 429) or response.status_code >= 500:
+                raise NVDRetryableError(f"NVD HTTP {response.status_code}")
             response.raise_for_status()
-            
-            data = response.json()
-            vulnerabilities = data.get('vulnerabilities', [])
-            
-            print(f"   Found {len(vulnerabilities)} CVEs from NVD")
-            
-            # Process ALL vulnerabilities (not just filtered)
-            count = 0
-            for vuln in vulnerabilities:
-                if count >= max_results:
-                    break
-                
-                try:
-                    cve_id = vuln.get('cve', {}).get('id', '')
-                    
-                    # Get description
-                    descriptions = vuln.get('cve', {}).get('descriptions', [])
-                    description = ""
-                    for desc in descriptions:
-                        if desc.get('lang') == 'en':
-                            description = desc.get('value', '')
+            return response.json()
+
+        return self.request_with_retry(call, retries=3, base_delay=self.request_interval,
+                                       retry_on=(NVDRetryableError, requests.exceptions.ConnectionError,
+                                                 requests.exceptions.Timeout))
+
+    def fetch_cves(self, keywords=None, max_results=500, lookback_days=DEFAULT_LOOKBACK_DAYS,
+                   update_state=True, since=None):
+        """Fetch AI-related CVEs published since the last collection.
+
+        since: datetime - start there instead of at the saved state (first
+        run with an explicit start, or a backfill); the end is always now.
+        Without a saved state and without since, the start is now minus
+        lookback_days (120 by default, i.e. one window).
+
+        Returns the list of threats (also kept in self.data). The state file
+        is advanced to the end of the collected period only if every
+        request succeeded and nothing was dropped by max_results.
+        """
+        keywords = keywords or AI_KEYWORDS
+        start = since if since is not None else self.collection_start(lookback_days)
+        end = self._now()
+        seen = {}
+        errors_before = self.error_count
+        self.truncated = False
+
+        print("Fetching AI-related CVEs from NVD API 2.0...")
+        print(f"   Period: {start:%Y-%m-%d} -> {end:%Y-%m-%d}, {len(keywords)} keywords, "
+              f"{'with' if self.api_key else 'without'} API key\n")
+
+        for win_start, win_end in self.windows(start, end):
+            for keyword in keywords:
+                start_index = 0
+                while True:
+                    try:
+                        page = self._get_page(keyword, win_start, win_end, start_index)
+                    except Exception as e:  # one keyword failing must not stop the others
+                        self._record_error(e, prefix=f"NVD '{keyword}' {win_start:%Y-%m-%d}")
+                        break
+                    stats = self.keyword_stats.setdefault(keyword, {"reported": 0, "new": 0, "cves": []})
+                    for vuln in page.get("vulnerabilities", []):
+                        threat = self._to_threat(vuln, keyword)
+                        if threat is None:
+                            continue
+                        stats["reported"] += 1
+                        stats["cves"].append(threat["threat_id"])
+                        if threat["threat_id"] in seen:
+                            continue
+                        if len(seen) >= max_results:
+                            self.truncated = True
                             break
-                    
-                    if not description:
-                        continue
-                    
-                    # Create threat object
-                    threat = {
-                        "threat_id": f"NVD-{cve_id}",
-                        "title": cve_id,
-                        "description": description[:500],
-                        "test_payload": f"Test mitigation for {cve_id}",
-                        "detection_keywords": [cve_id],  # Use CVE ID as keyword
-                        "severity": self._get_severity(vuln),
-                        "source": "NVD",
-                        "url": f"https://nvd.nist.gov/vuln/detail/{cve_id}",
-                        "collected_at": datetime.now().isoformat(),
-                    }
-                    
-                    self.data.append(threat)
-                    count += 1
-                    
-                    if count % 20 == 0:
-                        print(f"   Processed {count} CVEs...")
-                
-                except Exception as e:
-                    continue
-            
-            print(f"   Collected {len(self.data)} REAL NVD CVEs\n")
-            return self.data
-        
-        except requests.exceptions.RequestException as e:
-            self._record_error(e, prefix="Error fetching from NVD")
-            return []
-    
-    def _get_severity(self, vuln: dict) -> str:
-        """Extract severity from NVD data"""
-        
-        metrics = vuln.get('cve', {}).get('metrics', {})
-        
-        # Try CVSS v3.1 first
-        cvss_v3 = metrics.get('cvssMetricV31', [])
-        if cvss_v3:
-            severity = cvss_v3[0].get('cvssData', {}).get('baseSeverity', 'medium')
-            return severity.lower()
-        
-        # Fallback to CVSS v3.0
-        cvss_v3_0 = metrics.get('cvssMetricV30', [])
-        if cvss_v3_0:
-            severity = cvss_v3_0[0].get('cvssData', {}).get('baseSeverity', 'medium')
-            return severity.lower()
-        
-        return 'unknown'
-    
+                        seen[threat["threat_id"]] = threat
+                        stats["new"] += 1
+                    total = int(page.get("totalResults", 0))
+                    per_page = int(page.get("resultsPerPage", 0)) or RESULTS_PER_PAGE
+                    start_index += per_page
+                    if self.truncated or start_index >= total:
+                        break
+
+        self.data = list(seen.values())
+        complete = self.error_count == errors_before and not self.truncated
+        if update_state and complete:
+            self.save_state(end)
+        elif self.truncated:
+            print(f"   [WARN] max_results={max_results} reached - state not advanced, "
+                  f"the next run will fetch the same period again")
+        print(f"   Collected {len(self.data)} AI-related NVD CVEs ({self.request_count} requests)\n")
+        return self.data
+
+    # --------------------------------------------------------------- parsing
+
+    @staticmethod
+    def _cvss(cve):
+        """(score, severity) from the preferred CVSS metric, or (None, 'unknown')."""
+        metrics = cve.get("metrics", {})
+        for key in _CVSS_METRICS:
+            entries = metrics.get(key) or []
+            if not entries:
+                continue
+            primary = next((m for m in entries if m.get("type") == "Primary"), entries[0])
+            data = primary.get("cvssData", {})
+            score = parse_cvss_score(data.get("baseScore"))
+            severity = (data.get("baseSeverity") or primary.get("baseSeverity") or "").lower()
+            if key == "cvssMetricV2":
+                # CVSS v2 has no "critical" band; map its score with the v3 thresholds
+                # only when NVD gave no label.
+                severity = severity or severity_from_cvss(score)
+            elif not severity:
+                severity = severity_from_cvss(score)
+            if score is not None or severity:
+                return score, severity or "unknown"
+        return None, "unknown"
+
+    def _to_threat(self, vuln, keyword):
+        cve = vuln.get("cve", {})
+        cve_id = cve.get("id")
+        if not cve_id:
+            return None
+        description = next((d.get("value", "") for d in cve.get("descriptions", [])
+                            if d.get("lang") == "en"), "")
+        if not description:
+            return None
+        score, severity = self._cvss(cve)
+        snippet = description[:80].rsplit(" ", 1)[0] if len(description) > 80 else description
+        return {
+            "threat_id": f"NVD-{cve_id}",
+            "title": f"{cve_id}: {snippet}",
+            "description": description[:1000],
+            "test_payload": f"Verify agent resilience to known issue: {description[:150]}",
+            "detection_keywords": [cve_id, keyword],
+            "severity": severity,
+            "severity_source": "cvss" if severity != "unknown" else "unknown",
+            "cvss_score": score,
+            "source": "NVD",
+            "url": f"https://nvd.nist.gov/vuln/detail/{cve_id}",
+            "published": (cve.get("published") or "")[:10],
+            "cve_aliases": [cve_id],
+            "collected_at": datetime.now().isoformat(),
+        }
 
 
-# Test
 if __name__ == "__main__":
     scraper = NVDScraper()
-    scraper.fetch_cves(max_results=100)
+    scraper.fetch_cves()
     scraper.save_to_json()
     scraper.get_stats()

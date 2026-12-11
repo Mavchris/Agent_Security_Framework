@@ -7,7 +7,7 @@ All sources below make real network calls with no authentication required, excep
 | Source | Scraper | What it collects |
 |--------|---------|-------------------|
 | CVE | `scrapers/cve_scraper.py` | CVEs for AI/LLM vendors and products, via the CIRCL cve-search public API (`cve.circl.lu`) |
-| NVD | `scrapers/nvd_scraper.py` | NIST National Vulnerability Database entries - **currently broken**: the request has no date or keyword filter and returns the same 200 oldest CVEs (CVE-1999-*) on every run (fix in progress) |
+| NVD | `scrapers/nvd_scraper.py` | AI-related CVEs from the NIST NVD API 2.0: one `keywordSearch` per AI term (`keywordExactMatch` for phrases), `pubStartDate`/`pubEndDate` window since the last collection (stored in `data/nvd_state.json`; NVD rejects windows over 120 days, so longer spans are split), pagination, optional `NVD_API_KEY` (environment variable or `config/.env.local`, never in the code; header `apiKey`), 6 s between requests without a key / 0.6 s with one (NVD limits: 5 / 50 requests per rolling 30 s). Without a saved state the first run covers the last 120 days; `python pipeline/process.py --only NVD --nvd-since 2023-01-01` collects only NVD from an explicit date (backfill). Before 2026-12 the request had no filter at all and returned the same 200 oldest CVEs (CVE-1999-*) every run; those 98+2 rows stay in the database, not AI-relevant |
 | GitHub Security | `scrapers/github_scraper.py` | Public security advisories / exploit PoCs |
 | ArXiv | `scrapers/arxiv_scraper.py` | Research papers on AI/agent security, via the official ArXiv API |
 | MITRE ATT&CK | `scrapers/mitre_scraper.py` | Adversarial techniques |

@@ -285,3 +285,30 @@ class TestPipelineStoresNewFields(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestPipelineOnly(unittest.TestCase):
+
+    def test_unknown_source_rejected(self):
+        from pipeline.process import run_pipeline
+        with self.assertRaises(ValueError):
+            run_pipeline(only=["Nope"])
+
+    def test_only_runs_selected_sources(self):
+        fd, db = tempfile.mkstemp(suffix=".db")
+        os.close(fd)
+        real_connect = sqlite3.connect
+        try:
+            with patch("pipeline.process.sqlite3.connect", side_effect=lambda *a, **k: real_connect(db)):
+                from tests.test_pipeline import _make_threat, _mocked_scrapers
+                from pipeline.process import run_pipeline
+                with _mocked_scrapers({"NVDScraper": [_make_threat("NVD", 1)],
+                                       "GitHubScraper": [_make_threat("GitHub", 1)]}) as mocks:
+                    run_pipeline(only=["NVD"], nvd_since="SINCE")
+                mocks["GitHubScraper"].assert_not_called()
+                mocks["NVDScraper"].return_value.fetch_cves.assert_called_once_with(max_results=500, since="SINCE")
+            conn = real_connect(db)
+            self.assertEqual([r[0] for r in conn.execute("SELECT source FROM threats")], ["NVD"])
+            conn.close()
+        finally:
+            os.remove(db)

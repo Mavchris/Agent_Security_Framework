@@ -101,11 +101,19 @@ def create_database():
     print("✅ Database tables created/verified")
 
 
-class _SkippedSyntheticSource(Exception):
+class _SkippedSource(Exception):
+    """Raised inside a source's block when it isn't selected (only=...)."""
+
+
+class _SkippedSyntheticSource(_SkippedSource):
     """Raised inside a synthetic source's block when it isn't requested."""
 
 
-def run_pipeline(include_synthetic=False):
+PIPELINE_SOURCES = ("CVE", "GitHub", "ArXiv", "MITRE ATT&CK", "Censys", "NVD",
+                    "OpenCTI", "CIRCL", "EUVD")
+
+
+def run_pipeline(include_synthetic=False, only=None, nvd_since=None):
     """
     Complete ETL pipeline:
     1. Scrape from the real sources (plus the synthetic ones - Censys,
@@ -115,7 +123,16 @@ def run_pipeline(include_synthetic=False):
     3. Store in database (with severity provenance, CVSS score,
        publication date, CVE/GHSA aliases, canonical id, is_synthetic),
        then link duplicates by canonical id (no deletion)
+
+    only: restrict collection to these source names (PIPELINE_SOURCES),
+    e.g. ["NVD"]; classification and storage are unchanged.
+    nvd_since: datetime - NVD collection starts there instead of at its
+    saved state (first run / backfill); see scrapers/nvd_scraper.py.
     """
+    if only:
+        unknown = [o for o in only if o not in PIPELINE_SOURCES]
+        if unknown:
+            raise ValueError(f"Unknown sources {unknown}; available: {PIPELINE_SOURCES}")
     
     print("=" * 70)
     print("🚀 STARTING AGENT SECURITY INTELLIGENCE PIPELINE (ENHANCED)")
@@ -134,12 +151,16 @@ def run_pipeline(include_synthetic=False):
     # CVE Scraper
     print("\n🔍 CVE Scraper...")
     try:
+        if only and 'CVE' not in only:
+            raise _SkippedSource()
         cve_scraper = CVEScraper()
         cve_threats = cve_scraper.fetch_cves(max_results=100)
         cve_scraper.save_to_json()
         all_threats.extend(cve_threats)
         source_counts['CVE'] = len(cve_threats)
         print(f"   ✅ Collected {len(cve_threats)} CVE threats")
+    except _SkippedSource:
+        print("   ⏭️ Skipped (not selected with --only)")
     except Exception as e:
         print(f"   ❌ Error: {e}")
         source_counts['CVE'] = 0
@@ -147,12 +168,16 @@ def run_pipeline(include_synthetic=False):
     # GitHub Scraper
     print("\n🔍 GitHub Scraper...")
     try:
+        if only and 'GitHub' not in only:
+            raise _SkippedSource()
         github_scraper = GitHubScraper()
         github_threats = github_scraper.fetch_exploits(max_per_query=25)
         github_scraper.save_to_json()
         all_threats.extend(github_threats)
         source_counts['GitHub'] = len(github_threats)
         print(f"   ✅ Collected {len(github_threats)} GitHub threats")
+    except _SkippedSource:
+        print("   ⏭️ Skipped (not selected with --only)")
     except Exception as e:
         print(f"   ❌ Error: {e}")
         source_counts['GitHub'] = 0
@@ -160,12 +185,16 @@ def run_pipeline(include_synthetic=False):
     # ArXiv Scraper
     print("\n📚 ArXiv Scraper...")
     try:
+        if only and 'ArXiv' not in only:
+            raise _SkippedSource()
         arxiv_scraper = ArxivScraper()
         arxiv_threats = arxiv_scraper.fetch_papers(max_per_query=20)
         arxiv_scraper.save_to_json()
         all_threats.extend(arxiv_threats)
         source_counts['ArXiv'] = len(arxiv_threats)
         print(f"   ✅ Collected {len(arxiv_threats)} ArXiv threats")
+    except _SkippedSource:
+        print("   ⏭️ Skipped (not selected with --only)")
     except Exception as e:
         print(f"   ❌ Error: {e}")
         source_counts['ArXiv'] = 0
@@ -173,12 +202,16 @@ def run_pipeline(include_synthetic=False):
     # MITRE ATT&CK Scraper
     print("\n🎯 MITRE ATT&CK Scraper...")
     try:
+        if only and 'MITRE ATT&CK' not in only:
+            raise _SkippedSource()
         mitre_scraper = MitreAttackScraper()
         mitre_threats = mitre_scraper.fetch_techniques(max_results=50)
         mitre_scraper.save_to_json()
         all_threats.extend(mitre_threats)
         source_counts['MITRE ATT&CK'] = len(mitre_threats)
         print(f"   ✅ Collected {len(mitre_threats)} MITRE ATT&CK techniques")
+    except _SkippedSource:
+        print("   ⏭️ Skipped (not selected with --only)")
     except Exception as e:
         print(f"   ❌ Error: {e}")
         source_counts['MITRE ATT&CK'] = 0
@@ -186,6 +219,8 @@ def run_pipeline(include_synthetic=False):
     # Censys Scraper
     print("\n🔍 Censys Scraper...")
     try:
+        if only and 'Censys' not in only:
+            raise _SkippedSource()
         if not include_synthetic:
             raise _SkippedSyntheticSource()
         censys_scraper = CensysScraper()
@@ -196,6 +231,8 @@ def run_pipeline(include_synthetic=False):
         print(f"   ✅ Collected {len(censys_threats)} Censys exposures")
     except _SkippedSyntheticSource:
         print("   ⏭️ Skipped: synthetic source (run with --include-synthetic to collect it)")
+    except _SkippedSource:
+        print("   ⏭️ Skipped (not selected with --only)")
     except Exception as e:
         print(f"   ❌ Error: {e}")
         source_counts['Censys'] = 0
@@ -203,12 +240,16 @@ def run_pipeline(include_synthetic=False):
     # NVD Scraper
     print("\n🛡️ NVD Scraper...")
     try:
+        if only and 'NVD' not in only:
+            raise _SkippedSource()
         nvd_scraper = NVDScraper()
-        nvd_threats = nvd_scraper.fetch_cves(max_results=500)
+        nvd_threats = nvd_scraper.fetch_cves(max_results=500, since=nvd_since)
         nvd_scraper.save_to_json()
         all_threats.extend(nvd_threats)
         source_counts['NVD'] = len(nvd_threats)
         print(f"   ✅ Collected {len(nvd_threats)} NVD threats")
+    except _SkippedSource:
+        print("   ⏭️ Skipped (not selected with --only)")
     except Exception as e:
         print(f"   ❌ Error: {e}")
         source_counts['NVD'] = 0
@@ -216,6 +257,8 @@ def run_pipeline(include_synthetic=False):
     # OpenCTI Scraper
     print("\n🌐 OpenCTI Scraper...")
     try:
+        if only and 'OpenCTI' not in only:
+            raise _SkippedSource()
         if not include_synthetic:
             raise _SkippedSyntheticSource()
         opencti_scraper = OpenCTIScraper()
@@ -226,6 +269,8 @@ def run_pipeline(include_synthetic=False):
         print(f"   ✅ Collected {len(opencti_threats)} OpenCTI threats")
     except _SkippedSyntheticSource:
         print("   ⏭️ Skipped: synthetic source (run with --include-synthetic to collect it)")
+    except _SkippedSource:
+        print("   ⏭️ Skipped (not selected with --only)")
     except Exception as e:
         print(f"   ❌ Error: {e}")
         source_counts['OpenCTI'] = 0
@@ -233,12 +278,16 @@ def run_pipeline(include_synthetic=False):
     # CIRCL Vulnerability-Lookup Scraper (CNVD/FSTEC/JVN/CERT-FR)
     print("\n🌍 CIRCL Vulnerability-Lookup Scraper...")
     try:
+        if only and 'CIRCL' not in only:
+            raise _SkippedSource()
         circl_scraper = CIRCLVulnerabilityLookupScraper()
         circl_threats = circl_scraper.fetch_vulnerabilities(max_per_source=25)
         circl_scraper.save_to_json()
         all_threats.extend(circl_threats)
         source_counts['CIRCL'] = len(circl_threats)
         print(f"   ✅ Collected {len(circl_threats)} CIRCL threats")
+    except _SkippedSource:
+        print("   ⏭️ Skipped (not selected with --only)")
     except Exception as e:
         print(f"   ❌ Error: {e}")
         source_counts['CIRCL'] = 0
@@ -246,12 +295,16 @@ def run_pipeline(include_synthetic=False):
     # EUVD Scraper (ENISA)
     print("\n🇪🇺 EUVD Scraper...")
     try:
+        if only and 'EUVD' not in only:
+            raise _SkippedSource()
         euvd_scraper = EUVDScraper()
         euvd_threats = euvd_scraper.fetch_vulnerabilities(max_per_query=25)
         euvd_scraper.save_to_json()
         all_threats.extend(euvd_threats)
         source_counts['EUVD'] = len(euvd_threats)
         print(f"   ✅ Collected {len(euvd_threats)} EUVD threats")
+    except _SkippedSource:
+        print("   ⏭️ Skipped (not selected with --only)")
     except Exception as e:
         print(f"   ❌ Error: {e}")
         source_counts['EUVD'] = 0
@@ -409,4 +462,18 @@ if __name__ == "__main__":
         help="also run the synthetic placeholder sources (Censys, OpenCTI); their rows "
              "are stored with is_synthetic=1 and hidden from the catalog by default",
     )
-    run_pipeline(include_synthetic=parser.parse_args().include_synthetic)
+    parser.add_argument(
+        "--only", nargs="+", metavar="SOURCE",
+        help=f"collect only these sources (among: {', '.join(PIPELINE_SOURCES)})",
+    )
+    parser.add_argument(
+        "--nvd-since", metavar="YYYY-MM-DD",
+        help="start the NVD collection at this publication date instead of its saved "
+             "state (first run or backfill; split into 120-day windows)",
+    )
+    args = parser.parse_args()
+    since = None
+    if args.nvd_since:
+        from datetime import timezone
+        since = datetime.strptime(args.nvd_since, "%Y-%m-%d").replace(tzinfo=timezone.utc)
+    run_pipeline(include_synthetic=args.include_synthetic, only=args.only, nvd_since=since)
