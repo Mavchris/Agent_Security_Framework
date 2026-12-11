@@ -503,6 +503,12 @@ fills them for new rows and links duplicates by canonical id after each
 run; scripts/maintenance/migrate_data_quality_2026_12.py fills existing
 rows (dry run by default, backup + change log on --apply, idempotent).
 Synthetic sources (Censys, OpenCTI) only run with --include-synthetic.
+AI relevance (core/relevance.py): explicit AI term on word boundaries,
+AI-as-a-tool and credit sentences ignored, CVE source as the only trusted
+source signal; result + relevance_reason stored by the pipeline;
+scripts/maintenance/recompute_ai_relevance_2026_12.py re-applies it to
+existing rows (dry run by default); evaluate_relevance.py measures it on
+tests/fixtures/golden_threats.json (development set - rule tuned on it).
 
 Variants (testing/probe_variants.py, scan_with_probes(variants=True)):
 each probe x 9 transformations (FR/ES/DE hand translations, role-play,

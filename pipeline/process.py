@@ -31,6 +31,7 @@ from scrapers.nvd_scraper import NVDScraper
 from scrapers.circl_vulnerability_lookup_scraper import CIRCLVulnerabilityLookupScraper
 from scrapers.euvd_scraper import EUVDScraper
 from core.classifier import ImprovedThreatClassifier
+from core.relevance import assess_relevance
 from core.data_quality import (
     SYNTHETIC_SOURCES, canonical_id, ensure_columns, link_duplicates,
     normalize_severity, parse_aliases, parse_cvss_score, published_day,
@@ -328,7 +329,10 @@ def run_pipeline(include_synthetic=False, only=None, nvd_since=None, nvd_max_res
         # Use the improved classifier with dict input
         threat_type = classifier.classify(threat)
         threat['threat_type'] = threat_type
-        threat['ai_relevant'] = classifier.is_ai_relevant(threat, threat_type)
+        # AI relevance (core/relevance.py): explicit AI term on word boundaries,
+        # AI-as-a-tool / credit sentences ignored; a category match alone no
+        # longer counts. Off-topic threats are kept (quarantined), never dropped.
+        threat['ai_relevant'], threat['relevance_reason'] = assess_relevance(threat)
         classified_threats.append(threat)
     
     # Count by type
@@ -389,8 +393,8 @@ def run_pipeline(include_synthetic=False, only=None, nvd_since=None, nvd_max_res
              threat_type, severity, source, url, collected_at, ai_relevant,
              source_language, title_translated, description_translated, translated_at,
              severity_source, cvss_score, published_at, published_precision,
-             cve_aliases, canonical_id, is_synthetic)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+             cve_aliases, canonical_id, is_synthetic, relevance_reason)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ''', (
                 threat_id,
                 title,
@@ -414,6 +418,7 @@ def run_pipeline(include_synthetic=False, only=None, nvd_since=None, nvd_max_res
                 json.dumps(aliases) if aliases else None,
                 canonical,
                 is_synthetic,
+                threat.get('relevance_reason'),
             ))
             
             success += 1

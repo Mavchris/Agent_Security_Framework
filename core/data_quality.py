@@ -200,6 +200,7 @@ NEW_COLUMNS = [
     ("cve_aliases", "TEXT"),
     ("duplicate_of", "INTEGER"),
     ("is_synthetic", "BOOLEAN DEFAULT 0"),
+    ("relevance_reason", "TEXT"),  # Vague D1 part 3: why ai_relevant is what it is
 ]
 
 

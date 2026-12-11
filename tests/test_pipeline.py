@@ -116,6 +116,7 @@ class TestCreateDatabase(unittest.TestCase):
             # Vague D1 part 2 (core/data_quality.py NEW_COLUMNS): added, none removed.
             'cvss_score', 'severity_source', 'published_at', 'published_precision',
             'canonical_id', 'cve_aliases', 'duplicate_of', 'is_synthetic',
+            'relevance_reason',  # Vague D1 part 3
         }
         self.assertEqual(columns, expected)
 
