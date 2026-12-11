@@ -12,6 +12,7 @@ from pathlib import Path
 import sys
 import os
 import logging
+from core.paths import LOG_DIR, THREATS_DB, log_path
 
 # Force UTF-8 output: on Windows, sys.stdout/stderr default to the system
 # codepage (cp1252), which cannot encode the emoji used throughout this
@@ -22,14 +23,14 @@ sys.stderr.reconfigure(encoding='utf-8', errors='replace')
 
 # Create logs/ before the FileHandler below opens a file in it: logs/ is
 # gitignored, so on a fresh clone (or CI) it doesn't exist yet.
-Path('logs').mkdir(exist_ok=True)
+Path(LOG_DIR).mkdir(parents=True, exist_ok=True)
 
 # Setup logging
 logging.basicConfig(
     level=logging.INFO,
     format='%(asctime)s - %(levelname)s - %(message)s',
     handlers=[
-        logging.FileHandler('logs/orchestrator.log', encoding='utf-8'),
+        logging.FileHandler(log_path('orchestrator.log'), encoding='utf-8'),
         logging.StreamHandler()
     ]
 )
@@ -39,7 +40,7 @@ logger = logging.getLogger(__name__)
 class PipelineOrchestrator:
     """Orchestration automatique du pipeline de veille"""
     
-    def __init__(self, db_path='data/threats.db'):
+    def __init__(self, db_path=THREATS_DB):
         self.db_path = db_path
         self.last_run = None
         self.metrics = {
@@ -54,7 +55,7 @@ class PipelineOrchestrator:
     
     def load_metrics(self):
         """Charger les métriques de la dernière session"""
-        metrics_file = 'logs/orchestrator_metrics.json'
+        metrics_file = log_path('orchestrator_metrics.json')
         if os.path.exists(metrics_file):
             try:
                 with open(metrics_file, 'r') as f:
@@ -65,7 +66,7 @@ class PipelineOrchestrator:
     
     def save_metrics(self):
         """Sauvegarder les métriques"""
-        metrics_file = 'logs/orchestrator_metrics.json'
+        metrics_file = log_path('orchestrator_metrics.json')
         try:
             with open(metrics_file, 'w') as f:
                 json.dump(self.metrics, f, indent=2, default=str)
@@ -283,7 +284,7 @@ class PipelineOrchestrator:
             }
             
             # Sauvegarder
-            with open(f'logs/weekly_report_{datetime.now().strftime("%Y%m%d")}.json', 'w') as f:
+            with open(log_path(f'weekly_report_{datetime.now().strftime("%Y%m%d")}.json'), 'w') as f:
                 json.dump(report, f, indent=2)
             
             logger.info(f"  ✅ Rapport: {total} menaces ({critical} critiques, {high} hautes)")

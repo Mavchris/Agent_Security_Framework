@@ -20,12 +20,13 @@ from streamlit.testing.v1 import AppTest
 from api.app import app
 from core.auth import deactivate_key, generate_key
 from testing.attack_probes import get_probes
+from core.paths import AUTH_DB, THREATS_DB
 
 OPERATIONS_PAGE = str(
     Path(__file__).resolve().parent.parent / "dashboard" / "pages" / "operations.py"
 )
-THREATS_DB_PATH = "data/threats.db"
-AUTH_DB_PATH = "data/auth.db"
+THREATS_DB_PATH = THREATS_DB
+AUTH_DB_PATH = AUTH_DB
 
 
 class TestScanCrossPathConsistency(unittest.TestCase):

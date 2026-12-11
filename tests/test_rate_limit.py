@@ -22,10 +22,11 @@ from fastapi.testclient import TestClient
 import core.rate_limit as rate_limit
 from api.app import app
 from core.auth import deactivate_key, generate_key
+from core.paths import AUTH_DB, MONITORING_DB, THREATS_DB
 
-AUTH_DB_PATH = "data/auth.db"
-THREATS_DB_PATH = "data/threats.db"
-MONITORING_DB_PATH = "data/monitoring.db"
+AUTH_DB_PATH = AUTH_DB
+THREATS_DB_PATH = THREATS_DB
+MONITORING_DB_PATH = MONITORING_DB
 
 
 class TestCheckRateLimitUnit(unittest.TestCase):

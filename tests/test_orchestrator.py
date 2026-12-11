@@ -36,8 +36,9 @@ from unittest.mock import patch
 
 import orchestrator as orchestrator_module
 from orchestrator import PipelineOrchestrator, PipelineScheduler
+from core.paths import log_path
 
-METRICS_FILE = 'logs/orchestrator_metrics.json'
+METRICS_FILE = log_path('orchestrator_metrics.json')
 
 
 def _make_threats_db(path, rows=None):
@@ -95,7 +96,7 @@ class WeeklyReportFileMixin:
 
     def setUp(self):
         super().setUp()
-        self._report_path = f"logs/weekly_report_{datetime.now().strftime('%Y%m%d')}.json"
+        self._report_path = log_path(f"weekly_report_{datetime.now().strftime('%Y%m%d')}.json")
         self._report_existed = os.path.exists(self._report_path)
         if self._report_existed:
             with open(self._report_path, 'r', encoding='utf-8') as f:

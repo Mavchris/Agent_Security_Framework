@@ -13,6 +13,8 @@ from datetime import datetime
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from utils.style import SEVERITY_COLORS, badge, data_attribution_html, icon, load_theme  # noqa: E402
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))  # repo root, for core
+from core.paths import THREATS_DB  # noqa: E402
 
 # Page config
 st.set_page_config(
@@ -30,7 +32,7 @@ load_theme()
 @st.cache_resource
 def get_db_connection():
     """Get database connection"""
-    db_path = 'data/threats.db'
+    db_path = THREATS_DB
     conn = sqlite3.connect(db_path, check_same_thread=False, timeout=10)
     conn.row_factory = sqlite3.Row
     return conn

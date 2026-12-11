@@ -16,8 +16,9 @@ import json
 import sqlite3
 from datetime import datetime
 from typing import Any, Dict, List, Optional
+from core.paths import MONITORING_DB
 
-DB_PATH = 'data/monitoring.db'
+DB_PATH = MONITORING_DB
 
 
 def _get_connection(db_path: str = DB_PATH) -> sqlite3.Connection:

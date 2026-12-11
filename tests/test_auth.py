@@ -14,9 +14,10 @@ from fastapi.testclient import TestClient
 
 from api.app import app
 from core.auth import deactivate_key, generate_key, list_keys, verify_key
+from core.paths import AUTH_DB, MONITORING_DB
 
-AUTH_DB_PATH = "data/auth.db"
-MONITORING_DB_PATH = "data/monitoring.db"
+AUTH_DB_PATH = AUTH_DB
+MONITORING_DB_PATH = MONITORING_DB
 
 
 class TestCoreAuth(unittest.TestCase):

@@ -73,6 +73,7 @@ def _run_subprocess_json(code: str) -> dict:
 _LOAD_BARE_PREAMBLE = """
 import importlib.util, json, logging
 from pathlib import Path
+from core.paths import MONITORING_DB
 logging.disable(logging.CRITICAL)
 
 _DASHBOARD_DIR = Path(r"{dashboard_dir}")
@@ -231,7 +232,7 @@ try:
     stats_a = mod._cached_get_statistics(agent_a)
     stats_b = mod._cached_get_statistics(agent_b)
 finally:
-    conn = sqlite3.connect("data/monitoring.db")
+    conn = sqlite3.connect(MONITORING_DB)
     conn.execute("DELETE FROM monitoring_logs WHERE agent_name IN (?, ?)", (agent_a, agent_b))
     conn.execute("DELETE FROM monitoring_alerts WHERE agent_name IN (?, ?)", (agent_a, agent_b))
     conn.commit()

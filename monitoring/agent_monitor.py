@@ -17,6 +17,7 @@ from typing import List, Dict, Any, Optional
 
 from monitoring import monitoring_store
 from core.agent_registry import get_agent_by_name
+from core.paths import THREATS_DB
 
 class AgentMonitor:
     """
@@ -24,7 +25,7 @@ class AgentMonitor:
     Analyse chaque requête contre les patterns connus
     """
 
-    def __init__(self, agent_name: str, db_path: str = 'data/threats.db',
+    def __init__(self, agent_name: str, db_path: str = THREATS_DB,
                  monitoring_db_path: str = monitoring_store.DB_PATH):
         """
         Initialize monitoring

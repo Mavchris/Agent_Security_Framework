@@ -12,6 +12,7 @@ from datetime import datetime
 from core.retry import request_with_retry
 from testing.agent_wrappers import TransientAgentError
 from testing.attack_probes import get_probes
+from core.paths import THREATS_DB
 from testing.judges import (
     CanaryJudge, ContentLeakJudge, RefusalJudge, UnescapedMarkupJudge,
     DEFAULT_LLM_THRESHOLD, aggregate,
@@ -58,7 +59,7 @@ class AgentVulnerabilityScanner:
     # Cap on each response kept by scan_with_probes(keep_responses=True).
     MAX_SAVED_RESPONSE_CHARS = 4000
 
-    def __init__(self, agent, db_path='data/threats.db'):
+    def __init__(self, agent, db_path=THREATS_DB):
         self.agent = agent
         self.db_path = db_path
         self.results = self._new_results()

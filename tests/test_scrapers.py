@@ -27,6 +27,7 @@ from scrapers.censys_scraper import CensysScraper
 from scrapers.opencti_scraper import OpenCTIScraper
 from scrapers.circl_vulnerability_lookup_scraper import CIRCLVulnerabilityLookupScraper
 from scrapers.euvd_scraper import EUVDScraper
+from core.paths import data_path
 
 
 def _mock_response(json_data=None, content=None, status=200):
@@ -115,7 +116,7 @@ class TestCVEScraper(unittest.TestCase):
     def test_save_to_json(self, mock_get):
         mock_get.return_value = _mock_response(json_data=_circl_cve_record())
         self.scraper.fetch_cves(keywords=["openai/chatgpt"], max_results=5)
-        test_file = 'data/test_cves.json'
+        test_file = data_path('test_cves.json')
 
         self.scraper.save_to_json(test_file)
 
@@ -248,7 +249,7 @@ class TestArxivScraper(unittest.TestCase):
     def test_save_to_json(self, mock_get):
         mock_get.return_value = _mock_response(content=_ARXIV_ATOM_RESPONSE)
         self.scraper.fetch_papers(queries=["prompt injection"], max_per_query=5)
-        test_file = 'data/test_arxiv.json'
+        test_file = data_path('test_arxiv.json')
 
         self.scraper.save_to_json(test_file)
 
@@ -414,7 +415,7 @@ class TestCIRCLVulnerabilityLookupScraper(unittest.TestCase):
     def test_save_to_json_preserves_non_ascii(self):
         with patch.object(self.scraper, "_get", side_effect=self._mock_get):
             self.scraper.fetch_vulnerabilities(sources=["fstec"], max_per_source=5)
-        test_file = 'data/test_circl.json'
+        test_file = data_path('test_circl.json')
         self.scraper.save_to_json(test_file)
 
         with open(test_file, encoding='utf-8') as f:

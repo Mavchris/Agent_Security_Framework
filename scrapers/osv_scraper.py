@@ -56,6 +56,7 @@ import requests
 
 from core.data_quality import MAX_DESCRIPTION_CHARS, normalize_severity, severity_from_cvss
 from scrapers.base_scraper import BaseScraper
+from core.paths import LOG_DIR
 
 OSV_QUERY_URL = "https://api.osv.dev/v1/query"
 DEFAULT_PACKAGES_FILE = os.path.join(
@@ -106,7 +107,7 @@ class OSVScraper(BaseScraper):
     DEFAULT_OUTPUT_FILE = "data/raw_osv.json"
 
     def __init__(self, packages=None, since=None, pause=0.2, post=requests.post, nvd_dates=None,
-                 log_dir="logs"):
+                 log_dir=LOG_DIR):
         super().__init__(base_url=OSV_QUERY_URL)
         listed, default_since = load_package_list() if packages is None else (packages, "2023-01-01")
         self.packages = listed

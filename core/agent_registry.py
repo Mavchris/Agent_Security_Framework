@@ -14,8 +14,9 @@ config/.env.local (see SECURITY.md).
 import json
 import sqlite3
 from typing import Any, Dict, List, Optional
+from core.paths import THREATS_DB
 
-DB_PATH = 'data/threats.db'
+DB_PATH = THREATS_DB
 
 # Mirrors the CHECK constraint on registered_agents.agent_type
 # (scripts/maintenance/create_registered_agents_table.py) and what

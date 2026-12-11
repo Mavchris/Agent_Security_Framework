@@ -11,9 +11,10 @@ import unittest
 from pathlib import Path
 
 from streamlit.testing.v1 import AppTest
+from core.paths import THREATS_DB
 
 MAIN_PAGE = str(Path(__file__).resolve().parent.parent / "dashboard" / "main.py")
-DB_PATH = "data/threats.db"
+DB_PATH = THREATS_DB
 
 
 class TestMainPageStatistics(unittest.TestCase):

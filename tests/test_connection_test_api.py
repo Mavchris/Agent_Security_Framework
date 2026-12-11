@@ -15,9 +15,10 @@ from fastapi.testclient import TestClient
 from api.app import app
 from core.agent_registry import deactivate_agent, register_agent
 from core.auth import deactivate_key, generate_key
+from core.paths import AUTH_DB, THREATS_DB
 
-THREATS_DB_PATH = "data/threats.db"
-AUTH_DB_PATH = "data/auth.db"
+THREATS_DB_PATH = THREATS_DB
+AUTH_DB_PATH = AUTH_DB
 
 
 class TestConnectionEndpointRequiresApiKey(unittest.TestCase):

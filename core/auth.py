@@ -22,10 +22,11 @@ import secrets
 import sqlite3
 from datetime import datetime, timedelta
 from typing import Any, Dict, List, Optional
+from core.paths import AUTH_DB
 
 logger = logging.getLogger(__name__)
 
-DB_PATH = 'data/auth.db'
+DB_PATH = AUTH_DB
 
 CREATE_TABLE_SQL = """
 CREATE TABLE IF NOT EXISTS api_keys (

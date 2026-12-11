@@ -13,6 +13,8 @@ import streamlit as st
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from utils.style import data_attribution_html, icon, kpi_card, load_theme, mini_card  # noqa: E402
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # repo root, for core
+from core.paths import THREATS_DB, log_path  # noqa: E402
 
 # Page config
 st.set_page_config(
@@ -33,7 +35,7 @@ def get_db_connection():
     """DB connection, reused across reruns - queries below still run
     fresh on every page load, so these numbers can't go stale like the
     hardcoded ones this replaced."""
-    conn = sqlite3.connect('data/threats.db', check_same_thread=False)
+    conn = sqlite3.connect(THREATS_DB, check_same_thread=False)
     conn.row_factory = sqlite3.Row
     return conn
 
@@ -91,7 +93,7 @@ def get_last_update_info():
     orchestrator runs, so this is the number that answers "how fresh is
     this?"."""
     try:
-        with open('logs/orchestrator_metrics.json', 'r') as f:
+        with open(log_path('orchestrator_metrics.json'), 'r') as f:
             metrics = json.load(f)
         last_run = metrics.get('last_run_time')
         if last_run:

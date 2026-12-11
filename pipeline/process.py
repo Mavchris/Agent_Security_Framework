@@ -43,9 +43,10 @@ from core.data_quality import (
     arxiv_published_month,
 )
 from core.translation import translate_threat_fields
+from core.paths import THREATS_DB
 
 
-DEFAULT_DB_PATH = 'data/threats.db'
+DEFAULT_DB_PATH = THREATS_DB
 
 
 def create_database(db_path=DEFAULT_DB_PATH):

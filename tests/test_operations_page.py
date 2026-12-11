@@ -34,12 +34,13 @@ from core.auth import generate_key
 from testing.agent_scanner import AgentVulnerabilityScanner
 from testing.agent_wrappers import get_agent_wrapper
 from testing.attack_probes import get_probes
+from core.paths import AUTH_DB, THREATS_DB
 
 OPERATIONS_PAGE = str(
     Path(__file__).resolve().parent.parent / "dashboard" / "pages" / "operations.py"
 )
-DB_PATH = "data/threats.db"
-AUTH_DB_PATH = "data/auth.db"
+DB_PATH = THREATS_DB
+AUTH_DB_PATH = AUTH_DB
 
 
 def _authed_app_test():

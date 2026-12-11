@@ -16,6 +16,7 @@ from datetime import datetime, timedelta
 # Add parent to path
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from core.paths import THREATS_DB  # noqa: E402
 from utils.style import (  # noqa: E402
     apply_plotly_theme, badge, icon, info_banner, load_theme, mini_card, score_card,
     status_dot_html,
@@ -52,7 +53,7 @@ except ImportError as e:
 @st.cache_resource
 def get_db_connection():
     """Get database connection"""
-    db_path = 'data/threats.db'
+    db_path = THREATS_DB
     conn = sqlite3.connect(db_path, check_same_thread=False, timeout=10)
     conn.row_factory = sqlite3.Row
     return conn
@@ -633,7 +634,7 @@ with tab1:
             status_placeholder = st.empty()
 
             # Scan with progress
-            scanner = AgentVulnerabilityScanner(agent, db_path='data/threats.db')
+            scanner = AgentVulnerabilityScanner(agent, db_path=THREATS_DB)
             if scan_mode == SCAN_MODE_LEGACY:
                 results = scanner.scan_all_threats(verbose=False)
             else:

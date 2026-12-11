@@ -14,6 +14,8 @@ import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))  # repo root, for core
+from core.paths import THREATS_DB, log_path  # noqa: E402
 from utils.style import (  # noqa: E402
     ACCENT, SEVERITY_COLORS, apply_plotly_theme, data_attribution_html, kpi_card, mini_card, load_theme,
     status_dot_html,
@@ -34,7 +36,7 @@ load_theme()
 @st.cache_resource
 def get_db_connection():
     """Obtenir connexion BD"""
-    conn = sqlite3.connect('data/threats.db', check_same_thread=False)
+    conn = sqlite3.connect(THREATS_DB, check_same_thread=False)
     conn.row_factory = sqlite3.Row
     return conn
 
@@ -77,7 +79,7 @@ def get_threat_stats():
 def get_orchestrator_metrics():
     """Obtenir métriques orchestrateur"""
     try:
-        metrics_file = 'logs/orchestrator_metrics.json'
+        metrics_file = log_path('orchestrator_metrics.json')
         if os.path.exists(metrics_file):
             with open(metrics_file, 'r') as f:
                 return json.load(f)
@@ -130,7 +132,7 @@ def get_threat_trends(days=30):
 def get_pipeline_logs(lines=50):
     """Obtenir les logs du pipeline"""
     try:
-        log_file = 'logs/orchestrator.log'
+        log_file = log_path('orchestrator.log')
         if os.path.exists(log_file):
             with open(log_file, 'r', encoding='utf-8', errors='ignore') as f:
                 logs = f.readlines()[-lines:]
@@ -565,7 +567,7 @@ with tab4:
     # Télécharger logs complets
     if st.button("Télécharger les logs complets"):
         try:
-            with open('logs/orchestrator.log', 'r', encoding='utf-8', errors='ignore') as f:
+            with open(log_path('orchestrator.log'), 'r', encoding='utf-8', errors='ignore') as f:
                 log_content = f.read()
             st.download_button(
                 "Télécharger",

@@ -14,6 +14,7 @@ from pydantic import BaseModel, Field
 import sqlite3
 from typing import Any, Dict, List, Literal, Optional
 from datetime import datetime
+from core.paths import THREATS_DB
 
 logger = logging.getLogger(__name__)
 
@@ -48,7 +49,7 @@ async def unhandled_exception_handler(request: Request, exc: Exception):
 
 
 # Database path
-DB_PATH = 'data/threats.db'
+DB_PATH = THREATS_DB
 
 
 def get_db_connection():

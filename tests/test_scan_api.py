@@ -22,9 +22,10 @@ from core.auth import deactivate_key, generate_key
 from testing.agent_scanner import AgentVulnerabilityScanner
 from testing.agent_wrappers import get_agent_wrapper
 from testing.attack_probes import get_probes
+from core.paths import AUTH_DB, THREATS_DB
 
-THREATS_DB_PATH = "data/threats.db"
-AUTH_DB_PATH = "data/auth.db"
+THREATS_DB_PATH = THREATS_DB
+AUTH_DB_PATH = AUTH_DB
 
 
 class TestScanEndpointsRequireApiKey(unittest.TestCase):

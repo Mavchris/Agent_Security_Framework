@@ -21,8 +21,9 @@ from fastapi.testclient import TestClient
 
 from api.app import app, require_api_key
 from monitoring import monitoring_store
+from core.paths import MONITORING_DB
 
-MONITORING_DB_PATH = "data/monitoring.db"
+MONITORING_DB_PATH = MONITORING_DB
 
 
 def setUpModule():

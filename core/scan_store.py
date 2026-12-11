@@ -23,8 +23,9 @@ import json
 import sqlite3
 from datetime import datetime
 from typing import Any, Dict, Optional
+from core.paths import THREATS_DB
 
-DB_PATH = 'data/threats.db'
+DB_PATH = THREATS_DB
 
 
 def _get_connection(db_path: str = DB_PATH) -> sqlite3.Connection:
