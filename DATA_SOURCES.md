@@ -67,6 +67,7 @@ Back-filled on 2026-12-11, each with a backup, a dry run first and a change log,
 - `role_review`: relevance depends on the *role* of AI, to be arbitrated - the 4 ATLAS records listed above.
 - `no_cve_reference`: a national-database entry that cites no CVE, so it can never be linked to its NVD twin - BDU-2026-01839, BDU-2026-01840, CNVD-2026-31829, CNVD-2026-31990, CNVD-2026-50002.
 - `source_disabled`: the row's source no longer runs - the 51 MITRE ATT&CK rows.
+- `relevance_review`: marked AI-relevant but off-topic on reading (relevance false positive), found in the classification reference sample on 2026-12-12 - ARX-2512.24957v2, GH-821854120, GH-756297475, GH-873217205, MITRE-T1588.007 (log `logs/flag_relevance_review_20261212_185810.json`). Kept, not deleted, `ai_relevant` unchanged.
 
 **Not yet applied to the views**: on 2026-12-11 no view (dashboard pages, API, agent scanner) excludes synthetic rows (`is_synthetic = 1`) or `source_disabled` rows - they are still shown and counted. The filter to use is ready (`core.data_quality.DEFAULT_VIEW_SQL`) but not wired in.
 
@@ -110,3 +111,34 @@ The original-language `title`/`description` always remain the source of truth; t
 - **Chinese (CNVD): description only, not title.** Short CNVD titles lost security-critical detail in testing — e.g. "buffer overflow" disappearing entirely, filenames getting truncated mid-string. Descriptions stayed usable (translated but a bit clunky) even where titles didn't, so **CNVD titles are deliberately never translated** (`core/translation.py:FIELDS_TO_TRANSLATE`) rather than shipping a translation that silently drops the one detail that mattered. Treat a translated CNVD description as a rough pointer to go check the original, not a citable summary.
 
 None of this is a substitute for the original text, and none of it should be cited as if it were an official translation — it's a triage/comprehension aid for readers who don't read the source language.
+
+## Classification reference set (Vague D1 part 4)
+
+`tests/fixtures/golden_classification_dev.json` and `..._test.json`: 80 real, AI-relevant, unique rows (40 + 40), stratified by source and probable weakness family (seed 20261212) and split at random per source **before** any classification rule was written. Each row gives the expected `weakness_class` and `ai_category`.
+
+- **Who labelled**: labels proposed by Claude from the row text, then reviewed and corrected by the maintainer on 2026-12-12; all 80 are `reviewed`.
+- **What "held out" means here**: the rules are developed and tuned on the dev half only; the test half is never read by the rules nor used to tune them, and is measured once at the end. It is **not** blind for people: Claude labelled it and the maintainer reviewed it.
+- `weakness_class = not_applicable`: the row is not a flaw (ATLAS technique or case study, ATT&CK technique, paper, repository without a flaw). `unknown`: a flaw with no usable CWE.
+- AI-category rule for MCP / agent flaws: `not_ai_specific` unless the text says the model triggers it - except when the bypassed control exists specifically to bound the model (sandbox for generated code, allowlist of agent actions): the model trigger is then implicit, `LLM05` (generated code / output executed) or `LLM06` (agent actions not bounded).
+
+## Classification on two axes, level 1 (Vague D1 part 4)
+
+Rules only, no LLM (`core/classification_rules.py`; tables `config/cwe_weakness_map.json`, `config/atlas_category_map.json`, both reviewed by the maintainer on 2026-12-12). Each axis stores its value, its method (`native`, `cwe_map`, `keywords`, `combined`, `default`) and its confidence (`high`, `medium`, `low`); `classification_reason` says why, axis by axis.
+
+- `weakness_class`: `not_applicable` for what is not a flaw (paper, technique, ATLAS case study, repository naming no flaw); `supply_chain_malicious` for OpenSSF `MAL-*` records; otherwise the published CWE through the table (a specific CWE beats a generic one, the table's `_priority` breaks ties, CWE-434 capped at medium); with only generic CWEs or no CWE, keywords of the text (English, Chinese, Russian, Japanese, French); nothing -> `unknown`.
+- `ai_category`: ATLAS techniques from the table, ATLAS case studies from the categories of their procedure steps (stored in the table, release v2026.11); otherwise AI-mechanism keywords, some combined with the weakness (model deserialization or untrusted model loading -> LLM03, resource exhaustion on model serving -> LLM10, sandbox of a code-execution tool -> LLM05, exec allowlist -> LLM06); otherwise a flaw is `not_ai_specific` (low confidence) and anything else `unknown`. When several AI categories are found in one text, the order is LLM01 (injected content steering the model), LLM03, LLM04, LLM08, LLM05 (sandbox for generated code bypassed), LLM06 (guardrail on the agent's actions bypassed), then the others.
+- **`not_ai_specific` means "no AI-specific mechanism detected by these rules", not a proof that the flaw has nothing AI-specific.** It is the default for a flaw whose text names no AI mechanism, always with low confidence.
+- Consequence words ("remote code execution", "privilege escalation"... a short explicit list, `WEAK_WEAKNESS_KEYWORDS`) are used only with no CWE or only generic CWEs, when no mechanism is named, and always give low confidence.
+- Product (`product`, `vendor`, `product_source`, `scripts/maintenance/reload_product_2026_12.py`): `package` (GHSA/OSV, the stored affected package, written `Ecosystem/name`), `repo` (GitHub owner/repository), `cpe` (vulnerable CPEs of the NVD record, most frequent application), and, when NVD has no CPE yet, the fallback `cna`: first affected vendor/product of the CNA container from the CVE Services API (`https://cveawg.mitre.org/api/cve/<CVE>`, checked live on 2026-12-12). Written on 2026-12-12: 4696 rows (package 1964, cna 1349, cpe 1210, repo 173), backup `data/threats_before_product_20261212_223159.bak`, log `logs/product_reload_20261212_223159.json`; second pass 0 to write. No product: 65 rows (no CPE, no CNA product) and 68 EUVD rows without a single CVE alias. Values are kept as published: a CPE name and a CNA name of the same product are not merged.
+- **Measurement** (reference set: 80 rows, labels proposed by Claude then reviewed by the maintainer; rules tuned on the dev half only): dev 35/40 rows right on both axes; test, measured once with rules and labels frozen, **32/40 on both axes** (weakness 35/40, AI 37/40), i.e. 80 % with a 95 % confidence interval of roughly 65 to 90 % on 40 rows (`logs/golden_test_measure_20261212.json`). Label changes are listed in each fixture's `label_log`.
+- **Changed after the test measurement** (checkpoint 4, 2026-12-13; the 32/40 is not recomputed):
+  - One test label inconsistent with the definition, corrected after the measurement: GHSA-26jh-r8g2-6fpr `other` -> `unknown` (no usable CWE).
+  - Injected content only displayed without escaping (weakness `xss`, no action of the model named) -> LLM05, not LLM01; injected content that steers the model's actions stays LLM01. `classification_reason` lists every AI category detected (`detected: ...`), not only the one kept.
+  - LLM06 requires an allowlist / approval of the agent's commands, tools, actions or domains, not of users (GHSA-rmxw-jxxx-4cpc, a Matrix DM user allowlist, is no longer LLM06).
+- **Known limits** (test deviations left uncorrected):
+  - No CWE and no family keyword in the text -> `unknown`: EUVD-2026-60377 (SSRF described without the word), BDU-2026-01839 (path traversal, Russian wording not covered).
+  - The CWE table decides even when the text says otherwise: NVD-CVE-2026-77329 (DNS rebinding, CWE-346/350 -> `authn`, expected `csrf`); GHSA-5wj5-87vq-39xm on dev (CWE-288 + CWE-863, priority gives `authn`).
+  - A consequence or symptom word read as the mechanism: PYSEC-2025-201 (`memory_safety`, expected `other`).
+  - An agent guardrail described without "exec", tool or domain wording is missed: GHSA-qcc4-p59m-p54m (workspace/sandbox write boundary of agent tools, expected LLM06).
+  - Accepted on dev: GHSA-6xc5-4r68-67fc (SQL written by the LLM, the text never names the model).
+  - `not_ai_specific` is a default, not a finding (see above).
