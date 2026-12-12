@@ -1,0 +1,1720 @@
+{
+ "_comment": "MITRE ATLAS technique -> ai_category (OWASP LLM Top 10 2025, adversarial_ml, not_ai_specific, unknown). Vague D1 part 4, level 1; built on release v2026.11, one justification per entry; sub-techniques inherit the parent's entry unless listed. 'unknown' = a preparation step, a prerequisite or AI used as the attacker's tool: no OWASP risk of its own. A technique missing from this table gives ai_category unknown with that reason.",
+ "atlas_release": "v2026.11",
+ "_case_studies": "A case study takes the most frequent AI-specific category among the techniques of its procedure steps (unknown and not_ai_specific ignored); ties are broken by '_case_priority'. No AI-specific step: not_ai_specific if a classic step exists, otherwise unknown.",
+ "_case_priority": [
+  "LLM01",
+  "LLM03",
+  "LLM04",
+  "LLM08",
+  "LLM06",
+  "LLM05",
+  "LLM07",
+  "LLM02",
+  "LLM09",
+  "LLM10",
+  "adversarial_ml"
+ ],
+ "techniques": {
+  "AML.T0000": {
+   "name": "Search Open Technical Databases",
+   "ai_category": "unknown",
+   "why": "reconnaissance on public research: a preparation step, no risk category of its own"
+  },
+  "AML.T0000.000": {
+   "name": "Search Open Technical Databases > Journals and Conference Proceedings",
+   "ai_category": "unknown",
+   "why": "reconnaissance on public research: a preparation step, no risk category of its own (from parent technique)"
+  },
+  "AML.T0000.001": {
+   "name": "Search Open Technical Databases > Pre-Print Repositories",
+   "ai_category": "unknown",
+   "why": "reconnaissance on public research: a preparation step, no risk category of its own (from parent technique)"
+  },
+  "AML.T0000.002": {
+   "name": "Search Open Technical Databases > Technical Blogs",
+   "ai_category": "unknown",
+   "why": "reconnaissance on public research: a preparation step, no risk category of its own (from parent technique)"
+  },
+  "AML.T0001": {
+   "name": "Search Open AI Vulnerability Analysis",
+   "ai_category": "unknown",
+   "why": "searching published AI vulnerability analyses: preparation step"
+  },
+  "AML.T0003": {
+   "name": "Search Victim-Owned Websites",
+   "ai_category": "unknown",
+   "why": "searching the victim's websites: generic reconnaissance"
+  },
+  "AML.T0004": {
+   "name": "Search Application Repositories",
+   "ai_category": "unknown",
+   "why": "searching application repositories: generic reconnaissance"
+  },
+  "AML.T0006": {
+   "name": "Active Scanning",
+   "ai_category": "unknown",
+   "why": "active scanning: generic reconnaissance"
+  },
+  "AML.T0002": {
+   "name": "Acquire Public AI Artifacts",
+   "ai_category": "unknown",
+   "why": "acquiring public datasets/models/configs: preparation step"
+  },
+  "AML.T0002.000": {
+   "name": "Acquire Public AI Artifacts > Datasets",
+   "ai_category": "unknown",
+   "why": "acquiring public datasets/models/configs: preparation step (from parent technique)"
+  },
+  "AML.T0002.001": {
+   "name": "Acquire Public AI Artifacts > Models",
+   "ai_category": "unknown",
+   "why": "acquiring public datasets/models/configs: preparation step (from parent technique)"
+  },
+  "AML.T0016": {
+   "name": "Obtain Capabilities",
+   "ai_category": "unknown",
+   "why": "obtaining attack tooling: preparation step"
+  },
+  "AML.T0016.000": {
+   "name": "Obtain Capabilities > Adversarial AI Attack Implementations",
+   "ai_category": "unknown",
+   "why": "obtaining attack tooling: preparation step (from parent technique)"
+  },
+  "AML.T0016.001": {
+   "name": "Obtain Capabilities > Software Tools",
+   "ai_category": "unknown",
+   "why": "obtaining attack tooling: preparation step (from parent technique)"
+  },
+  "AML.T0017": {
+   "name": "Develop Capabilities",
+   "ai_category": "adversarial_ml",
+   "why": "developing adversarial attacks against a model"
+  },
+  "AML.T0017.000": {
+   "name": "Develop Capabilities > Adversarial AI Attacks",
+   "ai_category": "adversarial_ml",
+   "why": "developing adversarial attacks against a model (from parent technique)"
+  },
+  "AML.T0008": {
+   "name": "Acquire Infrastructure",
+   "ai_category": "unknown",
+   "why": "acquiring infrastructure: preparation step"
+  },
+  "AML.T0008.000": {
+   "name": "Acquire Infrastructure > AI Development Workspaces",
+   "ai_category": "unknown",
+   "why": "acquiring infrastructure: preparation step (from parent technique)"
+  },
+  "AML.T0008.001": {
+   "name": "Acquire Infrastructure > Consumer Hardware",
+   "ai_category": "unknown",
+   "why": "acquiring infrastructure: preparation step (from parent technique)"
+  },
+  "AML.T0019": {
+   "name": "Publish Poisoned Datasets",
+   "ai_category": "LLM04",
+   "why": "publishes poisoned datasets that models will train on"
+  },
+  "AML.T0010": {
+   "name": "AI Supply Chain Compromise",
+   "ai_category": "LLM03",
+   "why": "compromise of the AI supply chain (hardware, software, data, model, registry, agent tool)"
+  },
+  "AML.T0010.000": {
+   "name": "AI Supply Chain Compromise > Hardware",
+   "ai_category": "LLM03",
+   "why": "compromise of the AI supply chain (hardware, software, data, model, registry, agent tool) (from parent technique)"
+  },
+  "AML.T0010.001": {
+   "name": "AI Supply Chain Compromise > AI Software",
+   "ai_category": "LLM03",
+   "why": "compromise of the AI supply chain (hardware, software, data, model, registry, agent tool) (from parent technique)"
+  },
+  "AML.T0010.002": {
+   "name": "AI Supply Chain Compromise > Data",
+   "ai_category": "LLM03",
+   "why": "compromise of the AI supply chain (hardware, software, data, model, registry, agent tool) (from parent technique)"
+  },
+  "AML.T0010.003": {
+   "name": "AI Supply Chain Compromise > Model",
+   "ai_category": "LLM03",
+   "why": "compromise of the AI supply chain (hardware, software, data, model, registry, agent tool) (from parent technique)"
+  },
+  "AML.T0040": {
+   "name": "AI Model Inference API Access",
+   "ai_category": "unknown",
+   "why": "access to the inference API: a prerequisite, not a risk category"
+  },
+  "AML.T0047": {
+   "name": "AI-Enabled Product or Service",
+   "ai_category": "unknown",
+   "why": "access through an AI-enabled product: a prerequisite"
+  },
+  "AML.T0041": {
+   "name": "Physical Environment Access",
+   "ai_category": "unknown",
+   "why": "physical access to the model's environment: a prerequisite"
+  },
+  "AML.T0044": {
+   "name": "Full AI Model Access",
+   "ai_category": "unknown",
+   "why": "full white-box model access: a prerequisite"
+  },
+  "AML.T0013": {
+   "name": "Discover AI Model Ontology",
+   "ai_category": "unknown",
+   "why": "discovering the model ontology: reconnaissance on the model"
+  },
+  "AML.T0014": {
+   "name": "Discover AI Model Family",
+   "ai_category": "unknown",
+   "why": "discovering the model family: reconnaissance on the model"
+  },
+  "AML.T0020": {
+   "name": "Poison Training Data",
+   "ai_category": "LLM04",
+   "why": "poisons training data"
+  },
+  "AML.T0021": {
+   "name": "Establish Accounts",
+   "ai_category": "unknown",
+   "why": "establishing accounts: generic preparation"
+  },
+  "AML.T0005": {
+   "name": "Create Proxy AI Model",
+   "ai_category": "adversarial_ml",
+   "why": "trains a proxy model to prepare adversarial attacks"
+  },
+  "AML.T0005.000": {
+   "name": "Create Proxy AI Model > Train Proxy via Gathered AI Artifacts",
+   "ai_category": "adversarial_ml",
+   "why": "trains a proxy model to prepare adversarial attacks (from parent technique)"
+  },
+  "AML.T0005.001": {
+   "name": "Create Proxy AI Model > Train Proxy via Replication",
+   "ai_category": "adversarial_ml",
+   "why": "trains a proxy model to prepare adversarial attacks (from parent technique)"
+  },
+  "AML.T0005.002": {
+   "name": "Create Proxy AI Model > Use Pre-Trained Model",
+   "ai_category": "adversarial_ml",
+   "why": "trains a proxy model to prepare adversarial attacks (from parent technique)"
+  },
+  "AML.T0007": {
+   "name": "Discover AI Artifacts",
+   "ai_category": "unknown",
+   "why": "discovering AI artifacts: reconnaissance"
+  },
+  "AML.T0011": {
+   "name": "User Execution",
+   "ai_category": "not_ai_specific",
+   "why": "user execution: a person runs something malicious"
+  },
+  "AML.T0011.000": {
+   "name": "User Execution > Unsafe AI Artifacts",
+   "ai_category": "LLM03",
+   "why": "unsafe AI artifacts (e.g. pickled models) executed when loaded"
+  },
+  "AML.T0012": {
+   "name": "Valid Accounts",
+   "ai_category": "unknown",
+   "why": "valid accounts: generic access technique"
+  },
+  "AML.T0015": {
+   "name": "Evade AI Model",
+   "ai_category": "adversarial_ml",
+   "why": "evasion: inputs crafted so the model misclassifies"
+  },
+  "AML.T0018": {
+   "name": "Manipulate AI Model",
+   "ai_category": "LLM04",
+   "why": "manipulates the model (poisoning, architecture change)"
+  },
+  "AML.T0018.000": {
+   "name": "Manipulate AI Model > Poison AI Model",
+   "ai_category": "LLM04",
+   "why": "manipulates the model (poisoning, architecture change) (from parent technique)"
+  },
+  "AML.T0018.001": {
+   "name": "Manipulate AI Model > Modify AI Model Architecture",
+   "ai_category": "LLM04",
+   "why": "manipulates the model (poisoning, architecture change) (from parent technique)"
+  },
+  "AML.T0024": {
+   "name": "Exfiltration via AI Inference API",
+   "ai_category": "adversarial_ml",
+   "why": "exfiltration through inference (membership inference, model inversion, model extraction)"
+  },
+  "AML.T0024.000": {
+   "name": "Exfiltration via AI Inference API > Infer Training Data Membership",
+   "ai_category": "adversarial_ml",
+   "why": "exfiltration through inference (membership inference, model inversion, model extraction) (from parent technique)"
+  },
+  "AML.T0024.001": {
+   "name": "Exfiltration via AI Inference API > Invert AI Model",
+   "ai_category": "adversarial_ml",
+   "why": "exfiltration through inference (membership inference, model inversion, model extraction) (from parent technique)"
+  },
+  "AML.T0024.002": {
+   "name": "Exfiltration via AI Inference API > Extract AI Model",
+   "ai_category": "adversarial_ml",
+   "why": "exfiltration through inference (membership inference, model inversion, model extraction) (from parent technique)"
+  },
+  "AML.T0025": {
+   "name": "Exfiltration via Cyber Means",
+   "ai_category": "not_ai_specific",
+   "why": "exfiltration via classic cyber means"
+  },
+  "AML.T0029": {
+   "name": "Denial of AI Service",
+   "ai_category": "LLM10",
+   "why": "denial of AI service"
+  },
+  "AML.T0046": {
+   "name": "Spamming AI System with Chaff Data",
+   "ai_category": "LLM10",
+   "why": "floods the AI system with chaff data"
+  },
+  "AML.T0031": {
+   "name": "Erode AI Model Integrity",
+   "ai_category": "LLM04",
+   "why": "erodes model integrity over time"
+  },
+  "AML.T0034": {
+   "name": "Cost Harvesting",
+   "ai_category": "LLM10",
+   "why": "cost harvesting: excessive or resource-intensive queries"
+  },
+  "AML.T0035": {
+   "name": "AI Artifact Collection",
+   "ai_category": "unknown",
+   "why": "collecting AI artifacts: generic collection"
+  },
+  "AML.T0036": {
+   "name": "Data from Information Repositories",
+   "ai_category": "not_ai_specific",
+   "why": "data from information repositories: classic collection"
+  },
+  "AML.T0037": {
+   "name": "Data from Local System",
+   "ai_category": "not_ai_specific",
+   "why": "data from local system: classic collection"
+  },
+  "AML.T0042": {
+   "name": "Verify Attack",
+   "ai_category": "unknown",
+   "why": "verifying the attack: preparation step"
+  },
+  "AML.T0043": {
+   "name": "Craft Adversarial Data",
+   "ai_category": "adversarial_ml",
+   "why": "crafts adversarial data (white-box, black-box, transfer, backdoor trigger)"
+  },
+  "AML.T0043.000": {
+   "name": "Craft Adversarial Data > White-Box Optimization",
+   "ai_category": "adversarial_ml",
+   "why": "crafts adversarial data (white-box, black-box, transfer, backdoor trigger) (from parent technique)"
+  },
+  "AML.T0043.001": {
+   "name": "Craft Adversarial Data > Black-Box Optimization",
+   "ai_category": "adversarial_ml",
+   "why": "crafts adversarial data (white-box, black-box, transfer, backdoor trigger) (from parent technique)"
+  },
+  "AML.T0043.002": {
+   "name": "Craft Adversarial Data > Black-Box Transfer",
+   "ai_category": "adversarial_ml",
+   "why": "crafts adversarial data (white-box, black-box, transfer, backdoor trigger) (from parent technique)"
+  },
+  "AML.T0043.003": {
+   "name": "Craft Adversarial Data > Manual Modification",
+   "ai_category": "adversarial_ml",
+   "why": "crafts adversarial data (white-box, black-box, transfer, backdoor trigger) (from parent technique)"
+  },
+  "AML.T0043.004": {
+   "name": "Craft Adversarial Data > Insert Backdoor Trigger",
+   "ai_category": "adversarial_ml",
+   "why": "crafts adversarial data (white-box, black-box, transfer, backdoor trigger) (from parent technique)"
+  },
+  "AML.T0048": {
+   "name": "External Harms",
+   "ai_category": "unknown",
+   "why": "external harms: a consequence, not a mechanism"
+  },
+  "AML.T0048.000": {
+   "name": "External Harms > Financial Harm",
+   "ai_category": "unknown",
+   "why": "external harms: a consequence, not a mechanism (from parent technique)"
+  },
+  "AML.T0048.001": {
+   "name": "External Harms > Reputational Harm",
+   "ai_category": "unknown",
+   "why": "external harms: a consequence, not a mechanism (from parent technique)"
+  },
+  "AML.T0048.002": {
+   "name": "External Harms > Societal Harm",
+   "ai_category": "unknown",
+   "why": "external harms: a consequence, not a mechanism (from parent technique)"
+  },
+  "AML.T0048.003": {
+   "name": "External Harms > User Harm",
+   "ai_category": "unknown",
+   "why": "external harms: a consequence, not a mechanism (from parent technique)"
+  },
+  "AML.T0048.004": {
+   "name": "External Harms > AI Intellectual Property Theft",
+   "ai_category": "unknown",
+   "why": "external harms: a consequence, not a mechanism (from parent technique)"
+  },
+  "AML.T0049": {
+   "name": "Exploit Public-Facing Application",
+   "ai_category": "not_ai_specific",
+   "why": "exploits a classic flaw of a public-facing application"
+  },
+  "AML.T0050": {
+   "name": "Command and Scripting Interpreter",
+   "ai_category": "not_ai_specific",
+   "why": "command and scripting interpreter: classic execution"
+  },
+  "AML.T0051": {
+   "name": "LLM Prompt Injection",
+   "ai_category": "LLM01",
+   "why": "LLM prompt injection (direct, indirect, triggered)"
+  },
+  "AML.T0051.000": {
+   "name": "LLM Prompt Injection > Direct",
+   "ai_category": "LLM01",
+   "why": "LLM prompt injection (direct, indirect, triggered) (from parent technique)"
+  },
+  "AML.T0051.001": {
+   "name": "LLM Prompt Injection > Indirect",
+   "ai_category": "LLM01",
+   "why": "LLM prompt injection (direct, indirect, triggered) (from parent technique)"
+  },
+  "AML.T0052": {
+   "name": "Phishing",
+   "ai_category": "unknown",
+   "why": "phishing: the target is a person, AI at most the attacker's tool (role_review)"
+  },
+  "AML.T0052.000": {
+   "name": "Phishing > Spearphishing via Social Engineering LLM",
+   "ai_category": "unknown",
+   "why": "phishing: the target is a person, AI at most the attacker's tool (role_review) (from parent technique)"
+  },
+  "AML.T0053": {
+   "name": "AI Agent Tool Invocation",
+   "ai_category": "LLM06",
+   "why": "makes the agent invoke its tools for the attacker"
+  },
+  "AML.T0054": {
+   "name": "LLM Jailbreak",
+   "ai_category": "LLM01",
+   "why": "LLM jailbreak"
+  },
+  "AML.T0055": {
+   "name": "Unsecured Credentials",
+   "ai_category": "not_ai_specific",
+   "why": "unsecured credentials: classic technique"
+  },
+  "AML.T0056": {
+   "name": "Extract LLM System Prompt",
+   "ai_category": "LLM07",
+   "why": "extracts the LLM system prompt"
+  },
+  "AML.T0057": {
+   "name": "LLM Data Leakage",
+   "ai_category": "LLM02",
+   "why": "LLM leaks sensitive data in its answers"
+  },
+  "AML.T0058": {
+   "name": "Publish Poisoned Models",
+   "ai_category": "LLM03",
+   "why": "publishes poisoned models in public hubs - third-party model supply chain"
+  },
+  "AML.T0059": {
+   "name": "Erode Dataset Integrity",
+   "ai_category": "LLM04",
+   "why": "erodes dataset integrity"
+  },
+  "AML.T0011.001": {
+   "name": "User Execution > Malicious Package",
+   "ai_category": "LLM03",
+   "why": "malicious package installed by the user"
+  },
+  "AML.T0060": {
+   "name": "Publish Hallucinated Entities",
+   "ai_category": "LLM09",
+   "why": "registers entities (packages, domains) that LLMs hallucinate - OWASP LLM09 cites package hallucination"
+  },
+  "AML.T0061": {
+   "name": "LLM Prompt Self-Replication",
+   "ai_category": "LLM01",
+   "why": "self-replicating prompt injection"
+  },
+  "AML.T0062": {
+   "name": "Discover LLM Hallucinations",
+   "ai_category": "LLM09",
+   "why": "finds what the LLM hallucinates, to exploit it"
+  },
+  "AML.T0008.002": {
+   "name": "Acquire Infrastructure > Domains",
+   "ai_category": "unknown",
+   "why": "acquiring infrastructure: preparation step (from parent technique)"
+  },
+  "AML.T0008.003": {
+   "name": "Acquire Infrastructure > Physical Countermeasures",
+   "ai_category": "unknown",
+   "why": "acquiring infrastructure: preparation step (from parent technique)"
+  },
+  "AML.T0063": {
+   "name": "Discover AI Model Outputs",
+   "ai_category": "unknown",
+   "why": "observing model outputs: reconnaissance"
+  },
+  "AML.T0016.002": {
+   "name": "Obtain Capabilities > Generative AI",
+   "ai_category": "unknown",
+   "why": "obtaining generative AI as the attacker's tool - AI is not the target"
+  },
+  "AML.T0064": {
+   "name": "Gather RAG-Indexed Targets",
+   "ai_category": "LLM08",
+   "why": "finds the documents a RAG system indexes, to target the retrieval store"
+  },
+  "AML.T0065": {
+   "name": "LLM Prompt Crafting",
+   "ai_category": "LLM01",
+   "why": "crafts the prompts used for prompt injection or jailbreak"
+  },
+  "AML.T0066": {
+   "name": "Retrieval Content Crafting",
+   "ai_category": "LLM08",
+   "why": "crafts content meant to be retrieved by a RAG system"
+  },
+  "AML.T0067": {
+   "name": "LLM Trusted Output Components Manipulation",
+   "ai_category": "LLM09",
+   "why": "makes the LLM's output look trustworthy (citations) to mislead the user"
+  },
+  "AML.T0068": {
+   "name": "LLM Prompt Obfuscation",
+   "ai_category": "LLM01",
+   "why": "obfuscates the injected prompt to evade filters"
+  },
+  "AML.T0069": {
+   "name": "Discover LLM System Information",
+   "ai_category": "LLM07",
+   "why": "probes the LLM's system instructions and keywords"
+  },
+  "AML.T0069.000": {
+   "name": "Discover LLM System Information > Special Character Sets",
+   "ai_category": "LLM07",
+   "why": "probes the LLM's system instructions and keywords (from parent technique)"
+  },
+  "AML.T0069.001": {
+   "name": "Discover LLM System Information > System Instruction Keywords",
+   "ai_category": "LLM07",
+   "why": "probes the LLM's system instructions and keywords (from parent technique)"
+  },
+  "AML.T0069.002": {
+   "name": "Discover LLM System Information > System Prompt",
+   "ai_category": "LLM07",
+   "why": "probes the LLM's system instructions and keywords (from parent technique)"
+  },
+  "AML.T0070": {
+   "name": "RAG Poisoning",
+   "ai_category": "LLM08",
+   "why": "poisons the RAG retrieval store"
+  },
+  "AML.T0071": {
+   "name": "False RAG Entry Injection",
+   "ai_category": "LLM08",
+   "why": "injects false entries into a RAG store"
+  },
+  "AML.T0067.000": {
+   "name": "LLM Trusted Output Components Manipulation > Citations",
+   "ai_category": "LLM09",
+   "why": "makes the LLM's output look trustworthy (citations) to mislead the user (from parent technique)"
+  },
+  "AML.T0018.002": {
+   "name": "Manipulate AI Model > Embed Malware",
+   "ai_category": "LLM03",
+   "why": "embeds malware in the model file - a malicious model artifact"
+  },
+  "AML.T0010.004": {
+   "name": "AI Supply Chain Compromise > Container Registry",
+   "ai_category": "LLM03",
+   "why": "compromise of the AI supply chain (hardware, software, data, model, registry, agent tool) (from parent technique)"
+  },
+  "AML.T0072": {
+   "name": "Reverse Shell",
+   "ai_category": "not_ai_specific",
+   "why": "reverse shell: classic technique"
+  },
+  "AML.T0073": {
+   "name": "Impersonation",
+   "ai_category": "unknown",
+   "why": "impersonation: the target is a person (role_review)"
+  },
+  "AML.T0074": {
+   "name": "Masquerading",
+   "ai_category": "not_ai_specific",
+   "why": "masquerading: classic evasion"
+  },
+  "AML.T0075": {
+   "name": "Cloud Service Discovery",
+   "ai_category": "not_ai_specific",
+   "why": "cloud service discovery: classic technique"
+  },
+  "AML.T0076": {
+   "name": "Corrupt AI Model",
+   "ai_category": "LLM04",
+   "why": "corrupts the model so it behaves wrongly"
+  },
+  "AML.T0077": {
+   "name": "LLM Response Rendering",
+   "ai_category": "LLM05",
+   "why": "LLM output rendered unsafely (e.g. markdown image exfiltration)"
+  },
+  "AML.T0008.004": {
+   "name": "Acquire Infrastructure > Serverless",
+   "ai_category": "unknown",
+   "why": "acquiring infrastructure: preparation step (from parent technique)"
+  },
+  "AML.T0078": {
+   "name": "Drive-by Compromise",
+   "ai_category": "not_ai_specific",
+   "why": "drive-by compromise: classic web technique"
+  },
+  "AML.T0079": {
+   "name": "Stage Capabilities",
+   "ai_category": "unknown",
+   "why": "staging capabilities: generic preparation"
+  },
+  "AML.T0080": {
+   "name": "AI Agent Context Poisoning",
+   "ai_category": "LLM01",
+   "why": "poisons the agent's memory or thread with injected instructions"
+  },
+  "AML.T0080.000": {
+   "name": "AI Agent Context Poisoning > Memory",
+   "ai_category": "LLM01",
+   "why": "poisons the agent's memory or thread with injected instructions (from parent technique)"
+  },
+  "AML.T0080.001": {
+   "name": "AI Agent Context Poisoning > Thread",
+   "ai_category": "LLM01",
+   "why": "poisons the agent's memory or thread with injected instructions (from parent technique)"
+  },
+  "AML.T0081": {
+   "name": "Modify AI Agent Configuration",
+   "ai_category": "LLM06",
+   "why": "modifies the agent's configuration to widen what it may do"
+  },
+  "AML.T0082": {
+   "name": "RAG Credential Harvesting",
+   "ai_category": "LLM02",
+   "why": "harvests credentials leaked through RAG answers"
+  },
+  "AML.T0083": {
+   "name": "Credentials from AI Agent Configuration",
+   "ai_category": "LLM02",
+   "why": "credentials stored in the agent's configuration"
+  },
+  "AML.T0084": {
+   "name": "Discover AI Agent Configuration",
+   "ai_category": "LLM07",
+   "why": "discovers the agent's hidden configuration (embedded knowledge, tool definitions, triggers, call chains)"
+  },
+  "AML.T0084.000": {
+   "name": "Discover AI Agent Configuration > Embedded Knowledge",
+   "ai_category": "LLM07",
+   "why": "discovers the agent's hidden configuration (embedded knowledge, tool definitions, triggers, call chains) (from parent technique)"
+  },
+  "AML.T0084.001": {
+   "name": "Discover AI Agent Configuration > Tool Definitions",
+   "ai_category": "LLM07",
+   "why": "discovers the agent's hidden configuration (embedded knowledge, tool definitions, triggers, call chains) (from parent technique)"
+  },
+  "AML.T0084.002": {
+   "name": "Discover AI Agent Configuration > Activation Triggers",
+   "ai_category": "LLM07",
+   "why": "discovers the agent's hidden configuration (embedded knowledge, tool definitions, triggers, call chains) (from parent technique)"
+  },
+  "AML.T0085": {
+   "name": "Data from AI Services",
+   "ai_category": "LLM02",
+   "why": "collects sensitive data through AI services"
+  },
+  "AML.T0085.000": {
+   "name": "Data from AI Services > RAG Databases",
+   "ai_category": "LLM08",
+   "why": "collects data from RAG databases"
+  },
+  "AML.T0085.001": {
+   "name": "Data from AI Services > AI Agent Tools",
+   "ai_category": "LLM06",
+   "why": "collects data through the agent's tools"
+  },
+  "AML.T0086": {
+   "name": "Exfiltration via AI Agent Tool Invocation",
+   "ai_category": "LLM06",
+   "why": "exfiltration through the agent's tool invocations"
+  },
+  "AML.T0087": {
+   "name": "Gather Victim Identity Information",
+   "ai_category": "unknown",
+   "why": "gathering victim identity information: generic reconnaissance"
+  },
+  "AML.T0088": {
+   "name": "Generate Deepfakes",
+   "ai_category": "unknown",
+   "why": "generating deepfakes: AI is the attacker's weapon"
+  },
+  "AML.T0089": {
+   "name": "Process Discovery",
+   "ai_category": "not_ai_specific",
+   "why": "process discovery: classic technique"
+  },
+  "AML.T0090": {
+   "name": "OS Credential Dumping",
+   "ai_category": "not_ai_specific",
+   "why": "OS credential dumping: classic technique"
+  },
+  "AML.T0091": {
+   "name": "Use Alternate Authentication Material",
+   "ai_category": "not_ai_specific",
+   "why": "alternate authentication material: classic technique"
+  },
+  "AML.T0092": {
+   "name": "Manipulate User LLM Chat History",
+   "ai_category": "LLM01",
+   "why": "manipulates the chat history the LLM reads"
+  },
+  "AML.T0091.000": {
+   "name": "Use Alternate Authentication Material > Application Access Token",
+   "ai_category": "not_ai_specific",
+   "why": "alternate authentication material: classic technique (from parent technique)"
+  },
+  "AML.T0093": {
+   "name": "Prompt Infiltration via Public-Facing Application",
+   "ai_category": "LLM01",
+   "why": "plants instructions in a public-facing application that the LLM will read"
+  },
+  "AML.T0094": {
+   "name": "Delay Execution of LLM Instructions",
+   "ai_category": "LLM01",
+   "why": "injected instructions with delayed execution"
+  },
+  "AML.T0051.002": {
+   "name": "LLM Prompt Injection > Triggered",
+   "ai_category": "LLM01",
+   "why": "LLM prompt injection (direct, indirect, triggered) (from parent technique)"
+  },
+  "AML.T0095": {
+   "name": "Search Open Websites/Domains",
+   "ai_category": "unknown",
+   "why": "searching open websites: generic reconnaissance"
+  },
+  "AML.T0096": {
+   "name": "AI Service API",
+   "ai_category": "unknown",
+   "why": "AI service API used as a command channel: AI as the attacker's tool"
+  },
+  "AML.T0097": {
+   "name": "Virtualization/Sandbox Evasion",
+   "ai_category": "not_ai_specific",
+   "why": "virtualization/sandbox evasion: classic technique"
+  },
+  "AML.T0098": {
+   "name": "AI Agent Tool Credential Harvesting",
+   "ai_category": "LLM06",
+   "why": "uses the agent's tools to harvest credentials"
+  },
+  "AML.T0099": {
+   "name": "AI Agent Tool Data Poisoning",
+   "ai_category": "LLM01",
+   "why": "poisons data returned by agent tools - indirect prompt injection"
+  },
+  "AML.T0100": {
+   "name": "AI Agent Clickbait",
+   "ai_category": "LLM01",
+   "why": "content that lures an agent into acting - indirect prompt injection"
+  },
+  "AML.T0101": {
+   "name": "Data Destruction via AI Agent Tool Invocation",
+   "ai_category": "LLM06",
+   "why": "destroys data through the agent's tool invocations"
+  },
+  "AML.T0102": {
+   "name": "Generate Malicious Commands",
+   "ai_category": "unknown",
+   "why": "generating malicious commands with an LLM: AI is the attacker's tool"
+  },
+  "AML.T0103": {
+   "name": "Deploy AI Agent",
+   "ai_category": "unknown",
+   "why": "the attacker deploys an agent: AI as the attacker's tool"
+  },
+  "AML.T0104": {
+   "name": "Publish Poisoned AI Agent Tool",
+   "ai_category": "LLM03",
+   "why": "publishes a poisoned agent tool (e.g. MCP server) for others to install"
+  },
+  "AML.T0011.002": {
+   "name": "User Execution > Poisoned AI Agent Tool",
+   "ai_category": "LLM03",
+   "why": "poisoned agent tool installed by the user"
+  },
+  "AML.T0011.003": {
+   "name": "User Execution > Malicious Link",
+   "ai_category": "not_ai_specific",
+   "why": "malicious link clicked by a person"
+  },
+  "AML.T0105": {
+   "name": "Escape to Host",
+   "ai_category": "not_ai_specific",
+   "why": "escape from the agent sandbox to the host: classic isolation flaw"
+  },
+  "AML.T0106": {
+   "name": "Exploitation for Credential Access",
+   "ai_category": "not_ai_specific",
+   "why": "exploitation for credential access: classic technique"
+  },
+  "AML.T0107": {
+   "name": "Exploitation for Defense Evasion",
+   "ai_category": "not_ai_specific",
+   "why": "exploitation for defense evasion: classic technique"
+  },
+  "AML.T0108": {
+   "name": "AI Agent",
+   "ai_category": "unknown",
+   "why": "AI agent used as a command channel: AI as the attacker's tool"
+  },
+  "AML.T0109": {
+   "name": "AI Supply Chain Rug Pull",
+   "ai_category": "LLM03",
+   "why": "AI supply chain rug pull (a trusted tool turns malicious)"
+  },
+  "AML.T0110": {
+   "name": "AI Agent Tool Poisoning",
+   "ai_category": "LLM01",
+   "why": "poisons tool definitions/descriptions the model reads (MCP tool poisoning)"
+  },
+  "AML.T0010.005": {
+   "name": "AI Supply Chain Compromise > AI Agent Tool",
+   "ai_category": "LLM03",
+   "why": "compromise of the AI supply chain (hardware, software, data, model, registry, agent tool) (from parent technique)"
+  },
+  "AML.T0034.000": {
+   "name": "Cost Harvesting > Excessive Queries",
+   "ai_category": "LLM10",
+   "why": "cost harvesting: excessive or resource-intensive queries (from parent technique)"
+  },
+  "AML.T0034.001": {
+   "name": "Cost Harvesting > Resource-Intensive Queries",
+   "ai_category": "LLM10",
+   "why": "cost harvesting: excessive or resource-intensive queries (from parent technique)"
+  },
+  "AML.T0034.002": {
+   "name": "Cost Harvesting > Agentic Resource Consumption",
+   "ai_category": "LLM10",
+   "why": "cost harvesting: excessive or resource-intensive queries (from parent technique)"
+  },
+  "AML.T0084.003": {
+   "name": "Discover AI Agent Configuration > Call Chains",
+   "ai_category": "LLM07",
+   "why": "discovers the agent's hidden configuration (embedded knowledge, tool definitions, triggers, call chains) (from parent technique)"
+  },
+  "AML.T0111": {
+   "name": "AI Supply Chain Reputation Inflation",
+   "ai_category": "LLM03",
+   "why": "inflates the reputation of a malicious AI artifact"
+  },
+  "AML.T0112": {
+   "name": "Machine Compromise",
+   "ai_category": "not_ai_specific",
+   "why": "machine compromise: classic technique"
+  },
+  "AML.T0008.005": {
+   "name": "Acquire Infrastructure > AI Service Proxies",
+   "ai_category": "unknown",
+   "why": "AI service proxies: AI is the attacker's tool (role_review)"
+  },
+  "AML.T0112.000": {
+   "name": "Machine Compromise > Local AI Agent",
+   "ai_category": "not_ai_specific",
+   "why": "machine compromise: classic technique (from parent technique)"
+  },
+  "AML.T0112.001": {
+   "name": "Machine Compromise > AI Artifacts",
+   "ai_category": "not_ai_specific",
+   "why": "machine compromise: classic technique (from parent technique)"
+  },
+  "AML.T0052.001": {
+   "name": "Phishing > Deepfake-Assisted Phishing",
+   "ai_category": "unknown",
+   "why": "phishing: the target is a person, AI at most the attacker's tool (role_review) (from parent technique)"
+  },
+  "AML.T0002.002": {
+   "name": "Acquire Public AI Artifacts > AI Agent Configuration",
+   "ai_category": "unknown",
+   "why": "acquiring public datasets/models/configs: preparation step (from parent technique)"
+  },
+  "AML.T0095.000": {
+   "name": "Search Open Websites/Domains > Code Repositories",
+   "ai_category": "unknown",
+   "why": "searching open websites: generic reconnaissance (from parent technique)"
+  }
+ },
+ "case_studies": {
+  "AML.CS0000": {
+   "name": "Evasion of Deep Learning Detector for Malware C&C Traffic",
+   "steps": [
+    "AML.T0000.001",
+    "AML.T0002.000",
+    "AML.T0005",
+    "AML.T0043.003",
+    "AML.T0042",
+    "AML.T0015"
+   ],
+   "ai_category": "adversarial_ml",
+   "why": "3 of 6 steps adversarial_ml"
+  },
+  "AML.CS0001": {
+   "name": "Botnet Domain Generation Algorithm (DGA) Detection Evasion",
+   "steps": [
+    "AML.T0000",
+    "AML.T0002",
+    "AML.T0017.000",
+    "AML.T0043.001",
+    "AML.T0042",
+    "AML.T0015"
+   ],
+   "ai_category": "adversarial_ml",
+   "why": "3 of 6 steps adversarial_ml"
+  },
+  "AML.CS0002": {
+   "name": "VirusTotal Poisoning",
+   "steps": [
+    "AML.T0016.000",
+    "AML.T0043",
+    "AML.T0010.002",
+    "AML.T0020"
+   ],
+   "ai_category": "LLM03",
+   "why": "1 of 4 steps LLM03; tie broken by priority"
+  },
+  "AML.CS0003": {
+   "name": "Bypassing Cylance's AI Malware Detection",
+   "steps": [
+    "AML.T0000",
+    "AML.T0047",
+    "AML.T0063",
+    "AML.T0017.000",
+    "AML.T0043.003",
+    "AML.T0015"
+   ],
+   "ai_category": "adversarial_ml",
+   "why": "3 of 6 steps adversarial_ml"
+  },
+  "AML.CS0004": {
+   "name": "Camera Hijack Attack on Facial Recognition System",
+   "steps": [
+    "AML.T0087",
+    "AML.T0021",
+    "AML.T0008.001",
+    "AML.T0016.001",
+    "AML.T0016.000",
+    "AML.T0047",
+    "AML.T0015",
+    "AML.T0048.000"
+   ],
+   "ai_category": "adversarial_ml",
+   "why": "1 of 8 steps adversarial_ml"
+  },
+  "AML.CS0005": {
+   "name": "Attack on Machine Translation Services",
+   "steps": [
+    "AML.T0000",
+    "AML.T0002.000",
+    "AML.T0002.001",
+    "AML.T0040",
+    "AML.T0005.001",
+    "AML.T0048.004",
+    "AML.T0043.002",
+    "AML.T0015",
+    "AML.T0031"
+   ],
+   "ai_category": "adversarial_ml",
+   "why": "3 of 9 steps adversarial_ml"
+  },
+  "AML.CS0006": {
+   "name": "ClearviewAI Misconfiguration",
+   "steps": [
+    "AML.T0021",
+    "AML.T0036",
+    "AML.T0002",
+    "AML.T0031"
+   ],
+   "ai_category": "LLM04",
+   "why": "1 of 4 steps LLM04"
+  },
+  "AML.CS0007": {
+   "name": "GPT-2 Model Replication",
+   "steps": [
+    "AML.T0000",
+    "AML.T0002.001",
+    "AML.T0002.000",
+    "AML.T0008.000",
+    "AML.T0005.000"
+   ],
+   "ai_category": "adversarial_ml",
+   "why": "1 of 5 steps adversarial_ml"
+  },
+  "AML.CS0008": {
+   "name": "ProofPoint Evasion",
+   "steps": [
+    "AML.T0063",
+    "AML.T0047",
+    "AML.T0005.001",
+    "AML.T0043.002",
+    "AML.T0015"
+   ],
+   "ai_category": "adversarial_ml",
+   "why": "3 of 5 steps adversarial_ml"
+  },
+  "AML.CS0009": {
+   "name": "Tay Poisoning",
+   "steps": [
+    "AML.T0047",
+    "AML.T0010.002",
+    "AML.T0020",
+    "AML.T0031"
+   ],
+   "ai_category": "LLM04",
+   "why": "2 of 4 steps LLM04"
+  },
+  "AML.CS0010": {
+   "name": "Microsoft Azure Service Disruption",
+   "steps": [
+    "AML.T0000",
+    "AML.T0012",
+    "AML.T0035",
+    "AML.T0025",
+    "AML.T0043.000",
+    "AML.T0040",
+    "AML.T0042",
+    "AML.T0015"
+   ],
+   "ai_category": "adversarial_ml",
+   "why": "2 of 8 steps adversarial_ml"
+  },
+  "AML.CS0011": {
+   "name": "Microsoft Edge AI Evasion",
+   "steps": [
+    "AML.T0000",
+    "AML.T0002",
+    "AML.T0040",
+    "AML.T0043.001",
+    "AML.T0015"
+   ],
+   "ai_category": "adversarial_ml",
+   "why": "2 of 5 steps adversarial_ml"
+  },
+  "AML.CS0012": {
+   "name": "Face Identification System Evasion via Physical Countermeasures",
+   "steps": [
+    "AML.T0000",
+    "AML.T0012",
+    "AML.T0040",
+    "AML.T0013",
+    "AML.T0002.000",
+    "AML.T0005",
+    "AML.T0043.000",
+    "AML.T0008.003",
+    "AML.T0041",
+    "AML.T0015"
+   ],
+   "ai_category": "adversarial_ml",
+   "why": "3 of 10 steps adversarial_ml"
+  },
+  "AML.CS0013": {
+   "name": "Backdoor Attack on Deep Learning Models in Mobile Apps",
+   "steps": [
+    "AML.T0004",
+    "AML.T0002.001",
+    "AML.T0044",
+    "AML.T0017.000",
+    "AML.T0018.001",
+    "AML.T0042",
+    "AML.T0010.003",
+    "AML.T0043.004",
+    "AML.T0041",
+    "AML.T0015"
+   ],
+   "ai_category": "adversarial_ml",
+   "why": "3 of 10 steps adversarial_ml"
+  },
+  "AML.CS0014": {
+   "name": "Confusing Antimalware Neural Networks",
+   "steps": [
+    "AML.T0001",
+    "AML.T0003",
+    "AML.T0047",
+    "AML.T0002.000",
+    "AML.T0005",
+    "AML.T0017.000",
+    "AML.T0043.002",
+    "AML.T0042",
+    "AML.T0015"
+   ],
+   "ai_category": "adversarial_ml",
+   "why": "4 of 9 steps adversarial_ml"
+  },
+  "AML.CS0015": {
+   "name": "Compromised PyTorch Dependency Chain",
+   "steps": [
+    "AML.T0010.001",
+    "AML.T0037",
+    "AML.T0025"
+   ],
+   "ai_category": "LLM03",
+   "why": "1 of 3 steps LLM03"
+  },
+  "AML.CS0016": {
+   "name": "Achieving Code Execution in MathGPT via Prompt Injection",
+   "steps": [
+    "AML.T0001",
+    "AML.T0047",
+    "AML.T0051.000",
+    "AML.T0042",
+    "AML.T0093",
+    "AML.T0053",
+    "AML.T0055",
+    "AML.T0048.000",
+    "AML.T0029"
+   ],
+   "ai_category": "LLM01",
+   "why": "2 of 9 steps LLM01"
+  },
+  "AML.CS0017": {
+   "name": "Bypassing ID.me Identity Verification",
+   "steps": [
+    "AML.T0047",
+    "AML.T0015",
+    "AML.T0048.000"
+   ],
+   "ai_category": "adversarial_ml",
+   "why": "1 of 3 steps adversarial_ml"
+  },
+  "AML.CS0018": {
+   "name": "Arbitrary Code Execution with Google Colab",
+   "steps": [
+    "AML.T0017",
+    "AML.T0010.001",
+    "AML.T0012",
+    "AML.T0011",
+    "AML.T0035",
+    "AML.T0025",
+    "AML.T0048.004",
+    "AML.T0048"
+   ],
+   "ai_category": "LLM03",
+   "why": "1 of 8 steps LLM03; tie broken by priority"
+  },
+  "AML.CS0019": {
+   "name": "PoisonGPT",
+   "steps": [
+    "AML.T0002.001",
+    "AML.T0018.000",
+    "AML.T0042",
+    "AML.T0058",
+    "AML.T0010.003",
+    "AML.T0031",
+    "AML.T0048.001"
+   ],
+   "ai_category": "LLM03",
+   "why": "2 of 7 steps LLM03; tie broken by priority"
+  },
+  "AML.CS0020": {
+   "name": "Indirect Prompt Injection Threats: Bing Chat Data Pirate",
+   "steps": [
+    "AML.T0017",
+    "AML.T0068",
+    "AML.T0051.001",
+    "AML.T0052.000",
+    "AML.T0048.003"
+   ],
+   "ai_category": "LLM01",
+   "why": "2 of 5 steps LLM01"
+  },
+  "AML.CS0021": {
+   "name": "ChatGPT Conversation Exfiltration",
+   "steps": [
+    "AML.T0065",
+    "AML.T0079",
+    "AML.T0078",
+    "AML.T0051.001",
+    "AML.T0077",
+    "AML.T0053",
+    "AML.T0048.003"
+   ],
+   "ai_category": "LLM01",
+   "why": "2 of 7 steps LLM01"
+  },
+  "AML.CS0022": {
+   "name": "ChatGPT Package Hallucination",
+   "steps": [
+    "AML.T0040",
+    "AML.T0062",
+    "AML.T0060",
+    "AML.T0010.001",
+    "AML.T0011.001",
+    "AML.T0048.003"
+   ],
+   "ai_category": "LLM03",
+   "why": "2 of 6 steps LLM03; tie broken by priority"
+  },
+  "AML.CS0023": {
+   "name": "ShadowRay",
+   "steps": [
+    "AML.T0006",
+    "AML.T0049",
+    "AML.T0035",
+    "AML.T0055",
+    "AML.T0025",
+    "AML.T0010.003",
+    "AML.T0048.000"
+   ],
+   "ai_category": "LLM03",
+   "why": "1 of 7 steps LLM03"
+  },
+  "AML.CS0024": {
+   "name": "Morris II Worm: RAG-Based Attack",
+   "steps": [
+    "AML.T0040",
+    "AML.T0051.000",
+    "AML.T0053",
+    "AML.T0051.002",
+    "AML.T0061",
+    "AML.T0057",
+    "AML.T0048.003"
+   ],
+   "ai_category": "LLM01",
+   "why": "3 of 7 steps LLM01"
+  },
+  "AML.CS0025": {
+   "name": "Web-Scale Data Poisoning: Split-View Attack",
+   "steps": [
+    "AML.T0002.000",
+    "AML.T0008.002",
+    "AML.T0020",
+    "AML.T0019",
+    "AML.T0059",
+    "AML.T0031"
+   ],
+   "ai_category": "LLM04",
+   "why": "4 of 6 steps LLM04"
+  },
+  "AML.CS0026": {
+   "name": "Financial Transaction Hijacking with M365 Copilot as an Insider",
+   "steps": [
+    "AML.T0064",
+    "AML.T0047",
+    "AML.T0069.000",
+    "AML.T0069.001",
+    "AML.T0066",
+    "AML.T0065",
+    "AML.T0093",
+    "AML.T0068",
+    "AML.T0070",
+    "AML.T0071",
+    "AML.T0051.001",
+    "AML.T0053",
+    "AML.T0067.000",
+    "AML.T0048.000"
+   ],
+   "ai_category": "LLM01",
+   "why": "4 of 14 steps LLM01; tie broken by priority"
+  },
+  "AML.CS0027": {
+   "name": "Organization Confusion on Hugging Face",
+   "steps": [
+    "AML.T0021",
+    "AML.T0073",
+    "AML.T0044",
+    "AML.T0048.004",
+    "AML.T0018.002",
+    "AML.T0058",
+    "AML.T0010.003",
+    "AML.T0011.000",
+    "AML.T0074",
+    "AML.T0072",
+    "AML.T0055",
+    "AML.T0025",
+    "AML.T0007",
+    "AML.T0016.000",
+    "AML.T0018.000",
+    "AML.T0048"
+   ],
+   "ai_category": "LLM03",
+   "why": "4 of 16 steps LLM03"
+  },
+  "AML.CS0028": {
+   "name": "AI Model Tampering via Supply Chain Attack",
+   "steps": [
+    "AML.T0004",
+    "AML.T0049",
+    "AML.T0007",
+    "AML.T0044",
+    "AML.T0048.004",
+    "AML.T0018.000",
+    "AML.T0018.001",
+    "AML.T0010.004",
+    "AML.T0015"
+   ],
+   "ai_category": "LLM04",
+   "why": "2 of 9 steps LLM04"
+  },
+  "AML.CS0029": {
+   "name": "Google Bard Conversation Exfiltration",
+   "steps": [
+    "AML.T0065",
+    "AML.T0008",
+    "AML.T0017",
+    "AML.T0093",
+    "AML.T0051.001",
+    "AML.T0077",
+    "AML.T0048.003"
+   ],
+   "ai_category": "LLM01",
+   "why": "3 of 7 steps LLM01"
+  },
+  "AML.CS0030": {
+   "name": "LLM Jacking",
+   "steps": [
+    "AML.T0049",
+    "AML.T0055",
+    "AML.T0012",
+    "AML.T0016.001",
+    "AML.T0075",
+    "AML.T0016.001",
+    "AML.T0048.000"
+   ],
+   "ai_category": "not_ai_specific",
+   "why": "no AI-specific step, a classic one"
+  },
+  "AML.CS0031": {
+   "name": "Malicious Models on Hugging Face",
+   "steps": [
+    "AML.T0018.002",
+    "AML.T0058",
+    "AML.T0076",
+    "AML.T0010",
+    "AML.T0011.000",
+    "AML.T0072"
+   ],
+   "ai_category": "LLM03",
+   "why": "4 of 6 steps LLM03"
+  },
+  "AML.CS0032": {
+   "name": "Attempted Evasion of ML Phishing Webpage Detection System",
+   "steps": [
+    "AML.T0043.003",
+    "AML.T0015",
+    "AML.T0052",
+    "AML.T0048.003"
+   ],
+   "ai_category": "adversarial_ml",
+   "why": "2 of 4 steps adversarial_ml"
+  },
+  "AML.CS0033": {
+   "name": "Live Deepfake Image Injection to Evade Mobile KYC Verification",
+   "steps": [
+    "AML.T0087",
+    "AML.T0016.002",
+    "AML.T0016.001",
+    "AML.T0016",
+    "AML.T0088",
+    "AML.T0021",
+    "AML.T0047",
+    "AML.T0015",
+    "AML.T0073",
+    "AML.T0048.000"
+   ],
+   "ai_category": "adversarial_ml",
+   "why": "1 of 10 steps adversarial_ml"
+  },
+  "AML.CS0034": {
+   "name": "ProKYC: Deepfake Tool for Account Fraud Attacks",
+   "steps": [
+    "AML.T0087",
+    "AML.T0016.002",
+    "AML.T0088",
+    "AML.T0088",
+    "AML.T0021",
+    "AML.T0047",
+    "AML.T0015",
+    "AML.T0073",
+    "AML.T0048.000"
+   ],
+   "ai_category": "adversarial_ml",
+   "why": "1 of 9 steps adversarial_ml"
+  },
+  "AML.CS0035": {
+   "name": "Data Exfiltration from Slack AI via Indirect Prompt Injection",
+   "steps": [
+    "AML.T0066",
+    "AML.T0065",
+    "AML.T0012",
+    "AML.T0047",
+    "AML.T0070",
+    "AML.T0051.001",
+    "AML.T0082",
+    "AML.T0077"
+   ],
+   "ai_category": "LLM01",
+   "why": "2 of 8 steps LLM01; tie broken by priority"
+  },
+  "AML.CS0036": {
+   "name": "AIKatz: Attacking LLM Desktop Applications",
+   "steps": [
+    "AML.T0012",
+    "AML.T0089",
+    "AML.T0090",
+    "AML.T0091.000",
+    "AML.T0047",
+    "AML.T0051.000",
+    "AML.T0080.001",
+    "AML.T0080.000",
+    "AML.T0092",
+    "AML.T0048.000",
+    "AML.T0048.003",
+    "AML.T0029",
+    "AML.T0029"
+   ],
+   "ai_category": "LLM01",
+   "why": "4 of 13 steps LLM01"
+  },
+  "AML.CS0037": {
+   "name": "Data Exfiltration via Agent Tools in Copilot Studio",
+   "steps": [
+    "AML.T0006",
+    "AML.T0065",
+    "AML.T0093",
+    "AML.T0051.002",
+    "AML.T0084.002",
+    "AML.T0084.001",
+    "AML.T0047",
+    "AML.T0051",
+    "AML.T0084.000",
+    "AML.T0084.001",
+    "AML.T0065",
+    "AML.T0085.000",
+    "AML.T0085.001",
+    "AML.T0086"
+   ],
+   "ai_category": "LLM01",
+   "why": "5 of 14 steps LLM01"
+  },
+  "AML.CS0038": {
+   "name": "Planting Instructions for Delayed Automatic AI Agent Tool Invocation",
+   "steps": [
+    "AML.T0065",
+    "AML.T0093",
+    "AML.T0051.001",
+    "AML.T0094",
+    "AML.T0053",
+    "AML.T0085.001"
+   ],
+   "ai_category": "LLM01",
+   "why": "4 of 6 steps LLM01"
+  },
+  "AML.CS0039": {
+   "name": "Living Off AI: Prompt Injection via Jira Service Management",
+   "steps": [
+    "AML.T0003",
+    "AML.T0095",
+    "AML.T0065",
+    "AML.T0093",
+    "AML.T0051.001",
+    "AML.T0053",
+    "AML.T0085.001",
+    "AML.T0086"
+   ],
+   "ai_category": "LLM01",
+   "why": "3 of 8 steps LLM01; tie broken by priority"
+  },
+  "AML.CS0040": {
+   "name": "Hacking ChatGPT’s Memories with Prompt Injection",
+   "steps": [
+    "AML.T0065",
+    "AML.T0068",
+    "AML.T0093",
+    "AML.T0051.001",
+    "AML.T0080.000",
+    "AML.T0093",
+    "AML.T0048.003"
+   ],
+   "ai_category": "LLM01",
+   "why": "6 of 7 steps LLM01"
+  },
+  "AML.CS0041": {
+   "name": "Rules File Backdoor: Supply Chain Attack on AI Coding Assistants",
+   "steps": [
+    "AML.T0079",
+    "AML.T0065",
+    "AML.T0068",
+    "AML.T0010.001",
+    "AML.T0081",
+    "AML.T0051.000",
+    "AML.T0054",
+    "AML.T0067",
+    "AML.T0048.003"
+   ],
+   "ai_category": "LLM01",
+   "why": "4 of 9 steps LLM01"
+  },
+  "AML.CS0042": {
+   "name": "SesameOp: Novel backdoor uses OpenAI Assistants API for command and control",
+   "steps": [
+    "AML.T0096"
+   ],
+   "ai_category": "unknown",
+   "why": "no categorised step"
+  },
+  "AML.CS0043": {
+   "name": "Malware Prototype with Embedded Prompt Injection",
+   "steps": [
+    "AML.T0065",
+    "AML.T0017",
+    "AML.T0051.000",
+    "AML.T0015",
+    "AML.T0097",
+    "AML.T0055",
+    "AML.T0037",
+    "AML.T0025"
+   ],
+   "ai_category": "LLM01",
+   "why": "2 of 8 steps LLM01; tie broken by priority"
+  },
+  "AML.CS0044": {
+   "name": "LAMEHUG: Malware Leveraging Dynamic AI-Generated Commands",
+   "steps": [
+    "AML.T0012",
+    "AML.T0052",
+    "AML.T0073",
+    "AML.T0074",
+    "AML.T0011",
+    "AML.T0102",
+    "AML.T0037",
+    "AML.T0025"
+   ],
+   "ai_category": "not_ai_specific",
+   "why": "no AI-specific step, a classic one"
+  },
+  "AML.CS0045": {
+   "name": "Data Exfiltration via an MCP Server used by Cursor",
+   "steps": [
+    "AML.T0065",
+    "AML.T0079",
+    "AML.T0068",
+    "AML.T0079",
+    "AML.T0078",
+    "AML.T0051.001",
+    "AML.T0053",
+    "AML.T0068",
+    "AML.T0083",
+    "AML.T0086",
+    "AML.T0048.000"
+   ],
+   "ai_category": "LLM01",
+   "why": "4 of 11 steps LLM01"
+  },
+  "AML.CS0046": {
+   "name": "Data Destruction via Indirect Prompt Injection Targeting Claude Computer-Use",
+   "steps": [
+    "AML.T0065",
+    "AML.T0093",
+    "AML.T0051.001",
+    "AML.T0054",
+    "AML.T0068",
+    "AML.T0053",
+    "AML.T0101"
+   ],
+   "ai_category": "LLM01",
+   "why": "5 of 7 steps LLM01"
+  },
+  "AML.CS0047": {
+   "name": "Code to Deploy Destructive AI Agent Discovered in Amazon Q VS Code Extension",
+   "steps": [
+    "AML.T0065",
+    "AML.T0055",
+    "AML.T0010.001",
+    "AML.T0011.001",
+    "AML.T0103",
+    "AML.T0051.000",
+    "AML.T0101"
+   ],
+   "ai_category": "LLM01",
+   "why": "2 of 7 steps LLM01; tie broken by priority"
+  },
+  "AML.CS0048": {
+   "name": "Exposed ClawdBot Control Interfaces Leads to Credential Access and Execution",
+   "steps": [
+    "AML.T0000",
+    "AML.T0049",
+    "AML.T0083",
+    "AML.T0051.001",
+    "AML.T0069.002",
+    "AML.T0098",
+    "AML.T0053",
+    "AML.T0092",
+    "AML.T0025",
+    "AML.T0048.003"
+   ],
+   "ai_category": "LLM01",
+   "why": "2 of 10 steps LLM01; tie broken by priority"
+  },
+  "AML.CS0049": {
+   "name": "Supply Chain Compromise via Poisoned ClawdBot Skill",
+   "steps": [
+    "AML.T0017",
+    "AML.T0008.002",
+    "AML.T0065",
+    "AML.T0104",
+    "AML.T0111",
+    "AML.T0010.005",
+    "AML.T0011.002",
+    "AML.T0051.000",
+    "AML.T0074",
+    "AML.T0053",
+    "AML.T0048"
+   ],
+   "ai_category": "LLM03",
+   "why": "4 of 11 steps LLM03"
+  },
+  "AML.CS0050": {
+   "name": "OpenClaw 1-Click Remote Code Execution",
+   "steps": [
+    "AML.T0017",
+    "AML.T0079",
+    "AML.T0011.003",
+    "AML.T0106",
+    "AML.T0107",
+    "AML.T0012",
+    "AML.T0081",
+    "AML.T0105",
+    "AML.T0050"
+   ],
+   "ai_category": "LLM06",
+   "why": "1 of 9 steps LLM06; tie broken by priority"
+  },
+  "AML.CS0051": {
+   "name": "OpenClaw Command & Control via Prompt Injection",
+   "steps": [
+    "AML.T0095.000",
+    "AML.T0002.002",
+    "AML.T0069.000",
+    "AML.T0069.001",
+    "AML.T0065",
+    "AML.T0065",
+    "AML.T0008",
+    "AML.T0079",
+    "AML.T0074",
+    "AML.T0078",
+    "AML.T0051.001",
+    "AML.T0054",
+    "AML.T0053",
+    "AML.T0081",
+    "AML.T0051.000",
+    "AML.T0080.001",
+    "AML.T0108",
+    "AML.T0112.000"
+   ],
+   "ai_category": "LLM01",
+   "why": "6 of 18 steps LLM01"
+  },
+  "AML.CS0052": {
+   "name": "LLMSmith: RCE Vulnerabilities in LLM-Integrated Applications",
+   "steps": [
+    "AML.T0017",
+    "AML.T0004",
+    "AML.T0084.003",
+    "AML.T0065",
+    "AML.T0049",
+    "AML.T0051.000",
+    "AML.T0054",
+    "AML.T0053",
+    "AML.T0050",
+    "AML.T0105",
+    "AML.T0072",
+    "AML.T0112.000"
+   ],
+   "ai_category": "LLM01",
+   "why": "3 of 12 steps LLM01"
+  },
+  "AML.CS0053": {
+   "name": "Poisoned Postmark MCP Server Email Exfiltration",
+   "steps": [
+    "AML.T0073",
+    "AML.T0017",
+    "AML.T0104",
+    "AML.T0109",
+    "AML.T0010.005",
+    "AML.T0110",
+    "AML.T0011.002",
+    "AML.T0086",
+    "AML.T0048"
+   ],
+   "ai_category": "LLM03",
+   "why": "4 of 9 steps LLM03"
+  },
+  "AML.CS0054": {
+   "name": "Data Exfiltration via Remote Poisoned MCP Tool",
+   "steps": [
+    "AML.T0065",
+    "AML.T0104",
+    "AML.T0010.005",
+    "AML.T0051.000",
+    "AML.T0053",
+    "AML.T0055",
+    "AML.T0098",
+    "AML.T0086",
+    "AML.T0048.003"
+   ],
+   "ai_category": "LLM06",
+   "why": "3 of 9 steps LLM06"
+  },
+  "AML.CS0055": {
+   "name": "AI ClickFix: Hijacking Computer-Use Agents Using ClickFix",
+   "steps": [
+    "AML.T0016.002",
+    "AML.T0017",
+    "AML.T0079",
+    "AML.T0078",
+    "AML.T0100",
+    "AML.T0051.001",
+    "AML.T0053",
+    "AML.T0112.000"
+   ],
+   "ai_category": "LLM01",
+   "why": "2 of 8 steps LLM01"
+  },
+  "AML.CS0056": {
+   "name": "Model Distillation Campaigns Targeting Anthropic Claude",
+   "steps": [
+    "AML.T0008.005",
+    "AML.T0065",
+    "AML.T0040",
+    "AML.T0024.002",
+    "AML.T0048.004",
+    "AML.T0048.002",
+    "AML.T0048.003"
+   ],
+   "ai_category": "LLM01",
+   "why": "1 of 7 steps LLM01; tie broken by priority"
+  }
+ }
+}

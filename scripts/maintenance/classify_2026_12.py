@@ -1,0 +1,132 @@
+"""
+Vague D1 part 4 - write weakness_class / ai_category (level 1 rules, no LLM)
+on real rows, with method, confidence and reason (core.classification_rules).
+
+Offline: reads only the database and the two tables in config/. Product /
+vendor are filled by reload_product_2026_12.py, not here.
+
+DRY-RUN BY DEFAULT: read-only (not even the schema); prints the counts per
+class / category / method / confidence and N rows drawn at random (--sample,
+--seed) for reading. --apply: backup (data/threats_before_classify_<ts>.bak),
+then the 7 classification columns only, only where the classification is
+empty (weakness_class AND ai_category NULL) and never on a manual
+classification (weakness_method / ai_method 'manual') - idempotent; change log in logs/. Synthetic rows are never touched.
+
+    python scripts/maintenance/classify_2026_12.py [--apply] [--sample 20] [--seed 20261212]
+                                                   [--relevant-only] [--product-log logs/product_reload_<ts>.json]
+"""
+
+import argparse
+import json
+import os
+import random
+import shutil
+import sqlite3
+import sys
+from collections import Counter
+from datetime import datetime
+
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+sys.path.insert(0, ROOT)
+
+from core.classification_rules import classify  # noqa: E402
+from core.data_quality import ensure_columns  # noqa: E402
+
+# Only an empty classification is written; a manual one is never overwritten.
+EMPTY = ("weakness_class IS NULL AND ai_category IS NULL AND COALESCE(weakness_method, '') != 'manual' "
+         "AND COALESCE(ai_method, '') != 'manual'")
+COLUMNS = ("weakness_class", "weakness_method", "weakness_confidence", "ai_category", "ai_method",
+           "ai_confidence", "classification_reason")
+
+
+def run(db_path, apply=False, relevant_only=False, sample=20, seed=20261212, log_dir=None):
+    ro = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
+    ro.row_factory = sqlite3.Row
+    has_col = "weakness_class" in {r[1] for r in ro.execute("PRAGMA table_info(threats)")}
+    where = "COALESCE(is_synthetic, 0) = 0" + (" AND " + EMPTY if has_col else "") \
+        + (" AND ai_relevant = 1 AND duplicate_of IS NULL" if relevant_only else "")
+    rows = [dict(r) for r in ro.execute(f"SELECT * FROM threats WHERE {where} ORDER BY id")]
+    ro.close()
+    results = []
+    for r in rows:
+        c = classify(r)
+        results.append({"id": r["id"], "threat_id": r["threat_id"], "source": r["source"],
+                        "item_type": r.get("item_type"), "ai_relevant": r.get("ai_relevant"),
+                        "title": (r.get("title") or "")[:120], "product": r.get("product"), **c})
+    rel = [x for x in results if x["ai_relevant"] == 1]
+    report = {"db": db_path, "mode": "apply" if apply else "dry-run", "selected": len(results),
+              "counts": {k: dict(Counter(x[k] for x in results).most_common())
+                         for k in ("weakness_class", "weakness_method", "weakness_confidence",
+                                   "ai_category", "ai_method", "ai_confidence")},
+              "counts_ai_relevant": {k: dict(Counter(x[k] for x in rel).most_common())
+                                     for k in ("weakness_class", "ai_category")},
+              "sample_seed": seed}
+    rnd = random.Random(seed)
+    report["sample"] = rnd.sample(results, min(sample, len(results)))
+    stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+    if apply and results:
+        backup = os.path.join(os.path.dirname(os.path.abspath(db_path)), f"threats_before_classify_{stamp}.bak")
+        shutil.copy2(db_path, backup)
+        report["backup"] = backup
+        conn = sqlite3.connect(db_path)
+        ensure_columns(conn)
+        conn.executemany(f"UPDATE threats SET {', '.join(c + ' = ?' for c in COLUMNS)} "
+                         f"WHERE id = ? AND {EMPTY}",
+                         [tuple(x[c] for c in COLUMNS) + (x["id"],) for x in results])
+        report["written"] = conn.total_changes
+        conn.commit()
+        conn.close()
+    report["status"] = "applied" if apply else "dry-run"
+    if log_dir:
+        os.makedirs(log_dir, exist_ok=True)
+        report["log"] = _unique(os.path.join(log_dir, f"classify_{stamp}.json"))
+        with open(report["log"], "w", encoding="utf-8") as f:
+            json.dump({**report, "results": results}, f, indent=1, ensure_ascii=False)
+    return report
+
+
+def _unique(path):
+    """Never overwrite a log: two runs in the same second get _2, _3..."""
+    base, n = path[:-len(".json")], 2
+    while os.path.exists(path):
+        path, n = f"{base}_{n}.json", n + 1
+    return path
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--db", default=os.path.join(ROOT, "data", "threats.db"))
+    ap.add_argument("--apply", action="store_true")
+    ap.add_argument("--relevant-only", action="store_true")
+    ap.add_argument("--sample", type=int, default=20)
+    ap.add_argument("--seed", type=int, default=20261212)
+    ap.add_argument("--product-log", help="product_reload log: show the product it found for the sampled rows")
+    args = ap.parse_args()
+    rep = run(args.db, apply=args.apply, relevant_only=args.relevant_only, sample=args.sample, seed=args.seed,
+              log_dir=os.path.join(ROOT, "logs"))
+    prod = {}
+    if args.product_log:
+        with open(args.product_log, encoding="utf-8") as f:
+            prod = {r["threat_id"]: r for r in json.load(f).get("results", [])}
+    print(f"CLASSIFY - {rep['mode'].upper()} - selected {rep['selected']}")
+    for k, v in rep["counts"].items():
+        print(f"  {k:20} {v}")
+    print("  among AI-relevant rows:")
+    for k, v in rep["counts_ai_relevant"].items():
+        print(f"  {k:20} {v}")
+    print(f"Sample ({len(rep['sample'])}, seed {rep['sample_seed']}):")
+    for s in rep["sample"]:
+        p = prod.get(s["threat_id"], {})
+        product = s["product"] or (f"{p.get('vendor')} / {p.get('product')} ({p.get('product_source')})"
+                                   if p.get("status") == "ok" else p.get("status", "-"))
+        print(f"- {s['threat_id']} [{s['source']}/{s['item_type']}] rel={s['ai_relevant']} | {s['title']}")
+        print(f"    W {s['weakness_class']} ({s['weakness_method']}, {s['weakness_confidence']})"
+              f"  A {s['ai_category']} ({s['ai_method']}, {s['ai_confidence']})  P {product}")
+        print(f"    {s['classification_reason']}")
+    if rep.get("backup"):
+        print(f"Backup: {rep['backup']}")
+    print(f"Log: {rep.get('log')}")
+
+
+if __name__ == "__main__":
+    main()

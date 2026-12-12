@@ -1,0 +1,456 @@
+{
+ "_comment": "Vague D1 part 4 reference set, TEST half. SEALED: never read by the classification rules nor used to tune them; measured once at the end. 80 real relevant unique rows stratified by source and probable weakness family (seed 20261212), split 40/40 at random per source BEFORE any classification rule was written. Provenance of the labels: proposed by Claude from the row text, then reviewed and corrected by the maintainer (checkpoint 2, 2026-12-12); every label is 'reviewed'. The test half was not seen by the rules, but it was seen by Claude (who labelled it) and by the maintainer (who reviewed it): it is a held-out set for the rules, not a blind set for the people. weakness_class 'not_applicable' = the row is not a flaw (ATLAS technique or case study, ATT&CK technique, paper, repository without a flaw); 'unknown' = a flaw with no usable CWE. record_flags lists the markers the row must carry in the database. label_log lists every label changed after the first proposal, with the decision that changed it.",
+ "seed": 20261212,
+ "status": "reviewed",
+ "rows": [
+  {
+   "threat_id": "ARX-2403.17811v1",
+   "source": "ArXiv",
+   "title": "Are Compressed Language Models Less Subgroup Robust?",
+   "expected_weakness_class": "not_applicable",
+   "expected_ai_category": "unknown",
+   "note": "research on subgroup robustness of compressed models, no attack",
+   "label_status": "reviewed"
+  },
+  {
+   "threat_id": "ARX-1905.13399v2",
+   "source": "ArXiv",
+   "title": "Real-Time Adversarial Attacks",
+   "expected_weakness_class": "not_applicable",
+   "expected_ai_category": "adversarial_ml",
+   "note": "adversarial perturbations on non-LLM models",
+   "label_status": "reviewed"
+  },
+  {
+   "threat_id": "CVE-2026-55145",
+   "source": "CVE",
+   "title": "CVE-2026-55145: Improper neutralization of special elements used in a command ('command",
+   "expected_weakness_class": "injection_command",
+   "expected_ai_category": "not_ai_specific",
+   "note": "BORDERLINE: 'command injection in Outlook Copilot', mechanism not described",
+   "label_status": "reviewed"
+  },
+  {
+   "threat_id": "EUVD-2026-19351",
+   "source": "EUVD",
+   "title": "EUVD-2026-19351: vLLM is an inference and serving engine for large language models (LLMs). From",
+   "expected_weakness_class": "dos_resource",
+   "expected_ai_category": "LLM10",
+   "note": "unbounded n in the completion request exhausts the inference server",
+   "label_status": "reviewed"
+  },
+  {
+   "threat_id": "EUVD-2026-60377",
+   "source": "EUVD",
+   "title": "EUVD-2026-60377: vLLM is an inference and serving engine for large language models. Prior to",
+   "expected_weakness_class": "ssrf",
+   "expected_ai_category": "not_ai_specific",
+   "note": "attacker-supplied media URLs fetched by the server",
+   "label_status": "reviewed"
+  },
+  {
+   "threat_id": "BDU-2026-01839",
+   "source": "FSTEC",
+   "title": "Уязвимость функции blocked_path() пакета Python для создания приложений для моделей машинного обучения Gradio, позволяющая нарушителю получи",
+   "expected_weakness_class": "path_traversal",
+   "expected_ai_category": "not_ai_specific",
+   "note": "Gradio blocked_path",
+   "label_status": "reviewed"
+  },
+  {
+   "threat_id": "GHSA-c678-jfcj-6jmf",
+   "source": "GHSA",
+   "title": "GHSA-c678-jfcj-6jmf: PyTorch Tuple Handler is Vulnerable to Memory Corruption through Manipulation of None Argument",
+   "expected_weakness_class": "memory_safety",
+   "expected_ai_category": "not_ai_specific",
+   "note": "PyTorch memory corruption",
+   "label_status": "reviewed"
+  },
+  {
+   "threat_id": "GHSA-wr6m-jg37-68xh",
+   "source": "GHSA",
+   "title": "GHSA-wr6m-jg37-68xh: OpenClaw has unbounded memory growth in Zalo webhook via query-string key churn (unauthenticated DoS)",
+   "expected_weakness_class": "dos_resource",
+   "expected_ai_category": "not_ai_specific",
+   "note": "webhook key churn",
+   "label_status": "reviewed"
+  },
+  {
+   "threat_id": "GHSA-5993-7p27-66g5",
+   "source": "GHSA",
+   "title": "GHSA-5993-7p27-66g5: Langflow vulnerable to Server-Side Request Forgery",
+   "expected_weakness_class": "ssrf",
+   "expected_ai_category": "not_ai_specific",
+   "note": "Langflow API Request component, user-supplied URL",
+   "label_status": "reviewed"
+  },
+  {
+   "threat_id": "GHSA-hmgh-466j-fx4c",
+   "source": "GHSA",
+   "title": "GHSA-hmgh-466j-fx4c: Flowise vulnerable to RCE via Dynamic function constructor injection",
+   "expected_weakness_class": "injection_code",
+   "expected_ai_category": "not_ai_specific",
+   "note": "MCP: Custom MCP config into Function constructor",
+   "label_status": "reviewed"
+  },
+  {
+   "threat_id": "GHSA-7r4h-vmj9-wg42",
+   "source": "GHSA",
+   "title": "GHSA-7r4h-vmj9-wg42: Flowise Stored XSS vulnerability through logs in chatbot",
+   "expected_weakness_class": "xss",
+   "expected_ai_category": "not_ai_specific",
+   "note": "HTML typed in the prompt stored in the chat log; it is user input, not model output",
+   "label_status": "reviewed"
+  },
+  {
+   "threat_id": "GHSA-qcc4-p59m-p54m",
+   "source": "GHSA",
+   "title": "GHSA-qcc4-p59m-p54m: OpenClaw: Sandbox dangling-symlink alias handling could bypass workspace-only write boundary",
+   "expected_weakness_class": "path_traversal",
+   "expected_ai_category": "LLM06",
+   "note": "workspace/sandbox write boundary of agent tools (apply_patch) bounds the agent: model trigger implicit (rule refined 2026-12-12)",
+   "label_status": "reviewed"
+  },
+  {
+   "threat_id": "GHSA-99w2-67h8-5948",
+   "source": "GHSA",
+   "title": "GHSA-99w2-67h8-5948: Aim Cross-Site Request Forgery vulnerability allows user to delete runs and perform other operations",
+   "expected_weakness_class": "csrf",
+   "expected_ai_category": "not_ai_specific",
+   "note": "Aim dashboard",
+   "label_status": "reviewed"
+  },
+  {
+   "threat_id": "GHSA-rj5c-58rq-j5g5",
+   "source": "GHSA",
+   "title": "GHSA-rj5c-58rq-j5g5: FastMCP vulnerable to windows command injection in FastMCP Cursor installer via server_name",
+   "expected_weakness_class": "injection_command",
+   "expected_ai_category": "not_ai_specific",
+   "note": "MCP: server_name into cmd.exe",
+   "label_status": "reviewed"
+  },
+  {
+   "threat_id": "GHSA-9qhq-v63v-fv3j",
+   "source": "GHSA",
+   "title": "GHSA-9qhq-v63v-fv3j: PraisonAI has an incomplete fix for CVE-2026-34935 - OS Command Injection ",
+   "expected_weakness_class": "injection_command",
+   "expected_ai_category": "not_ai_specific",
+   "note": "MCP: incomplete fix of parse_mcp_command",
+   "label_status": "reviewed"
+  },
+  {
+   "threat_id": "GHSA-c693-x898-5g4h",
+   "source": "GHSA",
+   "title": "GHSA-c693-x898-5g4h: BerriAI litellm has SSRF via Unvalidated spec_path URL in MCP OpenAPI Spec Loader",
+   "expected_weakness_class": "ssrf",
+   "expected_ai_category": "not_ai_specific",
+   "note": "MCP: OpenAPI spec loader URL",
+   "label_status": "reviewed"
+  },
+  {
+   "threat_id": "GHSA-26jh-r8g2-6fpr",
+   "source": "GHSA",
+   "title": "GHSA-26jh-r8g2-6fpr: Gradio's dropdown component pre-process step does not limit the values to those in the dropdown list",
+   "expected_weakness_class": "unknown",
+   "expected_ai_category": "not_ai_specific",
+   "note": "input validation, no CWE: a flaw with no usable CWE is 'unknown' by definition (corrected after the single test measurement, checkpoint 4, 2026-12-13)",
+   "label_status": "reviewed"
+  },
+  {
+   "threat_id": "GH-756297475",
+   "source": "GitHub",
+   "title": "llm-elasticsearch-cache",
+   "expected_weakness_class": "not_applicable",
+   "expected_ai_category": "unknown",
+   "note": "LLM cache library, no security content",
+   "record_flags": [
+    "relevance_review"
+   ],
+   "label_status": "reviewed"
+  },
+  {
+   "threat_id": "GH-873217205",
+   "source": "GitHub",
+   "title": "vulnhuntr",
+   "expected_weakness_class": "not_applicable",
+   "expected_ai_category": "unknown",
+   "note": "LLM used as a vulnerability-hunting tool",
+   "record_flags": [
+    "relevance_review"
+   ],
+   "label_status": "reviewed"
+  },
+  {
+   "threat_id": "ATLAS-AML.CS0016",
+   "source": "MITRE ATLAS",
+   "title": "AML.CS0016: Achieving Code Execution in MathGPT via Prompt Injection",
+   "expected_weakness_class": "not_applicable",
+   "expected_ai_category": "LLM01",
+   "note": "case: prompt injection leading to code execution in MathGPT",
+   "label_status": "reviewed"
+  },
+  {
+   "threat_id": "ATLAS-AML.CS0004",
+   "source": "MITRE ATLAS",
+   "title": "AML.CS0004: Camera Hijack Attack on Facial Recognition System",
+   "expected_weakness_class": "not_applicable",
+   "expected_ai_category": "adversarial_ml",
+   "note": "case: evasion of a facial recognition model",
+   "label_status": "reviewed"
+  },
+  {
+   "threat_id": "ATLAS-AML.T0099",
+   "source": "MITRE ATLAS",
+   "title": "AML.T0099: AI Agent Tool Data Poisoning",
+   "expected_weakness_class": "not_applicable",
+   "expected_ai_category": "LLM01",
+   "note": "technique: poisoned data returned by agent tools",
+   "label_status": "reviewed"
+  },
+  {
+   "threat_id": "ATLAS-AML.T0096",
+   "source": "MITRE ATLAS",
+   "title": "AML.T0096: AI Service API",
+   "expected_weakness_class": "not_applicable",
+   "expected_ai_category": "unknown",
+   "note": "technique: AI API as a command channel, AI as the attacker's tool",
+   "label_status": "reviewed"
+  },
+  {
+   "threat_id": "NVD-CVE-2026-77329",
+   "source": "NVD",
+   "title": "CVE-2026-77329: Tapo provides Rust and Python APIs and an MCP server for TP-Link Tapo smart",
+   "expected_weakness_class": "csrf",
+   "expected_ai_category": "not_ai_specific",
+   "note": "MCP: DNS rebinding, no Host/Origin validation (map gives authn)",
+   "label_status": "reviewed"
+  },
+  {
+   "threat_id": "NVD-CVE-2025-36730",
+   "source": "NVD",
+   "title": "CVE-2025-36730: A prompt injection vulnerability exists in Windsurft version 1.10.7 in Write",
+   "expected_weakness_class": "unknown",
+   "expected_ai_category": "LLM01",
+   "note": "prompt injection through a file name; no CWE",
+   "label_status": "reviewed"
+  },
+  {
+   "threat_id": "NVD-CVE-2025-54073",
+   "source": "NVD",
+   "title": "CVE-2025-54073: mcp-package-docs is an MCP (Model Context Protocol) server that provides LLMs",
+   "expected_weakness_class": "injection_command",
+   "expected_ai_category": "not_ai_specific",
+   "note": "MCP server: tool parameters into child_process.exec; model trigger not stated",
+   "label_status": "reviewed"
+  },
+  {
+   "threat_id": "NVD-CVE-2026-24271",
+   "source": "NVD",
+   "title": "CVE-2026-24271: NVIDIA TensorRT-LLM contains a vulnerability in the OpenAI-compatible inference",
+   "expected_weakness_class": "dos_resource",
+   "expected_ai_category": "LLM10",
+   "note": "unbounded GPU allocation in the inference API",
+   "label_status": "reviewed"
+  },
+  {
+   "threat_id": "NVD-CVE-2025-58357",
+   "source": "NVD",
+   "title": "CVE-2025-58357: 5ire is a cross-platform desktop artificial intelligence assistant and model",
+   "expected_weakness_class": "xss",
+   "expected_ai_category": "LLM05",
+   "note": "MCP client: content injected through prompt-injection pages and MCP responses rendered in chat",
+   "label_status": "reviewed"
+  },
+  {
+   "threat_id": "NVD-CVE-2025-68664",
+   "source": "NVD",
+   "title": "CVE-2025-68664: LangChain is a framework for building agents and LLM-powered applications.",
+   "expected_weakness_class": "deserialization",
+   "expected_ai_category": "not_ai_specific",
+   "note": "BORDERLINE: LangChain 'lc' serialization injection; LLM output as the source not stated in the text",
+   "label_status": "reviewed"
+  },
+  {
+   "threat_id": "NVD-CVE-2026-33626",
+   "source": "NVD",
+   "title": "CVE-2026-33626: LMDeploy is a toolkit for compressing, deploying, and serving large language",
+   "expected_weakness_class": "ssrf",
+   "expected_ai_category": "not_ai_specific",
+   "note": "vision module fetches arbitrary URLs",
+   "label_status": "reviewed"
+  },
+  {
+   "threat_id": "NVD-CVE-2026-20265",
+   "source": "NVD",
+   "title": "CVE-2026-20265: In Splunk AI Toolkit versions below 5.7.4, a low-privileged user that does not",
+   "expected_weakness_class": "config",
+   "expected_ai_category": "LLM06",
+   "note": "insecure default allowlist: the AI agent's outbound requests are not bounded",
+   "label_status": "reviewed"
+  },
+  {
+   "threat_id": "NVD-CVE-2026-25591",
+   "source": "NVD",
+   "title": "CVE-2026-25591: New API is a large language mode (LLM) gateway and artificial intelligence (AI)",
+   "expected_weakness_class": "injection_sql",
+   "expected_ai_category": "not_ai_specific",
+   "note": "SQL LIKE wildcard injection",
+   "label_status": "reviewed"
+  },
+  {
+   "threat_id": "NVD-CVE-2025-54382",
+   "source": "NVD",
+   "title": "CVE-2025-54382: Cherry Studio is a desktop client that supports for multiple LLM providers. In",
+   "expected_weakness_class": "injection_command",
+   "expected_ai_category": "not_ai_specific",
+   "note": "MCP: OAuth redirect URL from an MCP server",
+   "label_status": "reviewed"
+  },
+  {
+   "threat_id": "NVD-CVE-2026-34200",
+   "source": "NVD",
+   "title": "CVE-2026-34200: Nhost is an open source Firebase alternative with GraphQL. Prior to version",
+   "expected_weakness_class": "authn",
+   "expected_ai_category": "not_ai_specific",
+   "note": "MCP server without authentication or strict CORS",
+   "label_status": "reviewed"
+  },
+  {
+   "threat_id": "NVD-CVE-2026-45672",
+   "source": "NVD",
+   "title": "CVE-2026-45672: Open WebUI is a self-hosted artificial intelligence platform designed to",
+   "expected_weakness_class": "authz",
+   "expected_ai_category": "not_ai_specific",
+   "note": "code-execution feature gate not enforced",
+   "label_status": "reviewed"
+  },
+  {
+   "threat_id": "NVD-CVE-2026-42077",
+   "source": "NVD",
+   "title": "CVE-2026-42077: Evolver is a GEP-powered self-evolving engine for AI agents. Prior to version",
+   "expected_weakness_class": "other",
+   "expected_ai_category": "not_ai_specific",
+   "note": "prototype pollution (CWE-1321, no family)",
+   "label_status": "reviewed"
+  },
+  {
+   "threat_id": "NVD-CVE-2026-48520",
+   "source": "NVD",
+   "title": "CVE-2026-48520: Langflow is a tool for building and deploying AI-powered agents and workflows.",
+   "expected_weakness_class": "path_traversal",
+   "expected_ai_category": "not_ai_specific",
+   "note": "public flow reads arbitrary files fed to the LLM",
+   "label_status": "reviewed"
+  },
+  {
+   "threat_id": "NVD-CVE-2025-59528",
+   "source": "NVD",
+   "title": "CVE-2025-59528: Flowise is a drag & drop user interface to build a customized large language",
+   "expected_weakness_class": "injection_code",
+   "expected_ai_category": "not_ai_specific",
+   "note": "MCP: CustomMCP config evaluated as JavaScript",
+   "label_status": "reviewed"
+  },
+  {
+   "threat_id": "PYSEC-2025-201",
+   "source": "OSV",
+   "title": "PYSEC-2025-201: In PyTorch before 2.7.0, bitwise_right_shift produces incorrect output for certain out-of-bounds values of the \"other\" argum",
+   "expected_weakness_class": "other",
+   "expected_ai_category": "not_ai_specific",
+   "note": "incorrect output of an operator (no CWE)",
+   "label_status": "reviewed"
+  },
+  {
+   "threat_id": "MAL-2026-3607",
+   "source": "OSV",
+   "title": "MAL-2026-3607: Malicious code in guardrails-ai (PyPI)",
+   "expected_weakness_class": "supply_chain_malicious",
+   "expected_ai_category": "LLM03",
+   "note": "malicious guardrails-ai (worm)",
+   "label_status": "reviewed"
+  }
+ ],
+ "reviewed_on": "2026-12-12",
+ "label_log": [
+  {
+   "threat_id": "ARX-2403.17811v1",
+   "field": "expected_weakness_class",
+   "from": "unknown",
+   "to": "not_applicable",
+   "when": "checkpoint 2 (2026-12-12)",
+   "why": "not a flaw: weakness_class not_applicable (maintainer decision)"
+  },
+  {
+   "threat_id": "ARX-1905.13399v2",
+   "field": "expected_weakness_class",
+   "from": "unknown",
+   "to": "not_applicable",
+   "when": "checkpoint 2 (2026-12-12)",
+   "why": "not a flaw: weakness_class not_applicable (maintainer decision)"
+  },
+  {
+   "threat_id": "GH-756297475",
+   "field": "expected_weakness_class",
+   "from": "unknown",
+   "to": "not_applicable",
+   "when": "checkpoint 2 (2026-12-12)",
+   "why": "not a flaw: weakness_class not_applicable (maintainer decision)"
+  },
+  {
+   "threat_id": "GH-873217205",
+   "field": "expected_weakness_class",
+   "from": "unknown",
+   "to": "not_applicable",
+   "when": "checkpoint 2 (2026-12-12)",
+   "why": "not a flaw: weakness_class not_applicable (maintainer decision)"
+  },
+  {
+   "threat_id": "ATLAS-AML.CS0016",
+   "field": "expected_weakness_class",
+   "from": "unknown",
+   "to": "not_applicable",
+   "when": "checkpoint 2 (2026-12-12)",
+   "why": "not a flaw: weakness_class not_applicable (maintainer decision)"
+  },
+  {
+   "threat_id": "ATLAS-AML.CS0004",
+   "field": "expected_weakness_class",
+   "from": "unknown",
+   "to": "not_applicable",
+   "when": "checkpoint 2 (2026-12-12)",
+   "why": "not a flaw: weakness_class not_applicable (maintainer decision)"
+  },
+  {
+   "threat_id": "ATLAS-AML.T0099",
+   "field": "expected_weakness_class",
+   "from": "unknown",
+   "to": "not_applicable",
+   "when": "checkpoint 2 (2026-12-12)",
+   "why": "not a flaw: weakness_class not_applicable (maintainer decision)"
+  },
+  {
+   "threat_id": "ATLAS-AML.T0096",
+   "field": "expected_weakness_class",
+   "from": "unknown",
+   "to": "not_applicable",
+   "when": "checkpoint 2 (2026-12-12)",
+   "why": "not a flaw: weakness_class not_applicable (maintainer decision)"
+  },
+  {
+   "threat_id": "GHSA-qcc4-p59m-p54m",
+   "field": "expected_ai_category",
+   "from": "not_ai_specific",
+   "to": "LLM06",
+   "when": "checkpoint 2 (2026-12-12)",
+   "why": "MCP/agent rule refined: boundary of agent tool writes bypassed"
+  },
+  {
+   "threat_id": "GHSA-26jh-r8g2-6fpr",
+   "field": "expected_weakness_class",
+   "from": "other",
+   "to": "unknown",
+   "when": "checkpoint 4 (2026-12-13), AFTER the single test measurement",
+   "why": "label inconsistent with the definition (unknown = flaw with no usable CWE); the published measurement (32/40) is not recomputed"
+  }
+ ]
+}
