@@ -32,7 +32,7 @@ import requests
 from dotenv import load_dotenv
 
 from core.data_quality import parse_cvss_score, severity_from_cvss
-from core.data_quality import MAX_DESCRIPTION_CHARS
+from core.data_quality import MAX_DESCRIPTION_CHARS, real_cwe_ids
 from scrapers.base_scraper import BaseScraper
 
 # NVD_API_KEY may live in config/.env.local (git-ignored, like the other
@@ -283,6 +283,11 @@ class NVDScraper(BaseScraper):
         if not description:
             return None
         score, severity = self._cvss(cve)
+        cwes = real_cwe_ids(d.get("value") for w in cve.get("weaknesses", []) for d in w.get("description", []))
+        # Vulnerable configurations as published; kept in the raw dump only
+        # (product/vendor are derived from them in Vague D1 part 4).
+        cpes = [m.get("criteria") for cf in cve.get("configurations", []) for n in cf.get("nodes", [])
+                for m in n.get("cpeMatch", []) if m.get("vulnerable") and m.get("criteria")]
         snippet = description[:80].rsplit(" ", 1)[0] if len(description) > 80 else description
         return {
             "threat_id": f"NVD-{cve_id}",
@@ -297,6 +302,8 @@ class NVDScraper(BaseScraper):
             "url": f"https://nvd.nist.gov/vuln/detail/{cve_id}",
             "published": (cve.get("published") or "")[:10],
             "cve_aliases": [cve_id],
+            "cwe_ids": cwes,
+            "cpes": cpes,
             "collected_at": datetime.now().isoformat(),
         }
 

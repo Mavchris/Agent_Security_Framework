@@ -27,7 +27,7 @@ GHSA = {"id": "GHSA-aaaa-bbbb-cccc", "summary": "LLMMathChain allows code execut
         "details": "Prompt injection leads to exec.", "aliases": ["CVE-2023-29374", "PYSEC-2023-18"],
         "published": "2023-04-05T00:00:00Z", "modified": "2024-01-01T00:00:00Z",
         "severity": [{"type": "CVSS_V3", "score": V31}],
-        "database_specific": {"severity": "CRITICAL"},
+        "database_specific": {"severity": "CRITICAL", "cwe_ids": ["CWE-94", "CWE-74"]},
         "affected": [_aff("langchain"), _aff("langchain-core")]}
 PYSEC = {"id": "PYSEC-2023-18", "summary": "same", "aliases": ["CVE-2023-29374", "GHSA-aaaa-bbbb-cccc"],
          "published": "2023-04-05T00:00:00Z", "affected": [_aff("langchain")]}
@@ -75,6 +75,10 @@ class TestOSVScraper(unittest.TestCase):
         self.assertEqual(g["source"], "GHSA")
         self.assertEqual(g["url"], "https://github.com/advisories/GHSA-aaaa-bbbb-cccc")
         self.assertIn("CVE-2023-29374", g["cve_aliases"])
+
+    def test_cwe_ids_are_kept(self):
+        self.assertEqual(self.rows["GHSA-aaaa-bbbb-cccc"]["cwe_ids"], ["CWE-74", "CWE-94"])
+        self.assertEqual(self.rows["GHSA-llll-llll-llll"]["cwe_ids"], [])   # looked up, none published
 
     def test_label_only_is_vendor(self):
         r = self.rows["GHSA-llll-llll-llll"]

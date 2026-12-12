@@ -124,6 +124,9 @@ class TestCreateDatabase(unittest.TestCase):
             'record_flags',  # Vague D1bis: row markers
             'cvss_vector', 'severity_label',  # Vague D1bis: OSV/GHSA severity as published
             'item_type',  # Vague D1bis
+            # Vague D1 part 4: two-axis classification
+            'cwe_ids', 'weakness_class', 'ai_category', 'product', 'vendor', 'product_source',
+            'weakness_method', 'weakness_confidence', 'ai_method', 'ai_confidence', 'classification_reason',
         }
         self.assertEqual(columns, expected)
 
@@ -319,6 +322,14 @@ class TestRunPipeline(unittest.TestCase):
         self.assertEqual(g[3:6], ('CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:N', 'HIGH', 'cvss_computed'))
         self.assertEqual(g[6], 1)
         self.assertIn('listed AI package PyPI/langchain', g[7])
+
+    def test_cwe_ids_are_stored_as_json(self):
+        nvd = _make_threat('NVD', 1, threat_id='NVD-CVE-2026-2222', cwe_ids=['CWE-89'])
+        old = _make_threat('NVD', 2, threat_id='NVD-CVE-2026-3333')          # scraper without CWE support
+        with _mocked_scrapers({'NVDScraper': [nvd, old]}):
+            run_pipeline()
+        self.assertEqual(dict(self._query("SELECT threat_id, cwe_ids FROM threats")),
+                         {'NVD-CVE-2026-2222': '["CWE-89"]', 'NVD-CVE-2026-3333': None})
 
     def test_test_limit_is_passed_to_atlas(self):
         with _mocked_scrapers() as mocks:

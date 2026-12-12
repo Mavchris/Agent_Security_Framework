@@ -512,8 +512,8 @@ def run_pipeline(include_synthetic=False, only=None, nvd_since=None, nvd_max_res
              source_language, title_translated, description_translated, translated_at,
              severity_source, cvss_score, published_at, published_precision,
              cve_aliases, canonical_id, is_synthetic, relevance_reason,
-             cvss_vector, severity_label, item_type)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+             cvss_vector, severity_label, item_type, cwe_ids)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ''' + on_conflict, (
                 threat_id,
                 title,
@@ -541,6 +541,7 @@ def run_pipeline(include_synthetic=False, only=None, nvd_since=None, nvd_max_res
                 threat.get('cvss_vector'),
                 threat.get('severity_label'),
                 threat.get('item_type') or item_type_for(source, threat_id),
+                json.dumps(threat['cwe_ids']) if threat.get('cwe_ids') is not None else None,
             ))
 
             if existed:

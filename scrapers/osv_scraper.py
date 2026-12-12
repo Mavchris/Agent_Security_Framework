@@ -54,7 +54,7 @@ import time
 
 import requests
 
-from core.data_quality import MAX_DESCRIPTION_CHARS, normalize_severity, severity_from_cvss
+from core.data_quality import MAX_DESCRIPTION_CHARS, normalize_severity, real_cwe_ids, severity_from_cvss
 from scrapers.base_scraper import BaseScraper
 from core.paths import LOG_DIR
 
@@ -272,4 +272,5 @@ class OSVScraper(BaseScraper):
             "modified": rec.get("modified"),
             "item_type": "incident" if malicious else "vulnerability",
             "cve_aliases": aliases,
+            "cwe_ids": real_cwe_ids((rec.get("database_specific") or {}).get("cwe_ids")),
         }

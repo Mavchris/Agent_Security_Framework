@@ -241,7 +241,41 @@ NEW_COLUMNS = [
     # What kind of item a row is (ITEM_TYPES) - filters and severity
     # statistics depend on it: only vulnerabilities carry a CVSS-like severity.
     ("item_type", "TEXT"),
+    # Vague D1 part 4 (classification on two axes, level 1 - no LLM):
+    # CWE ids as published (JSON list, NVD-CWE-noinfo/Other dropped; [] =
+    # looked up, none published), the weakness family and the AI mechanism,
+    # the affected product, and per-axis provenance with one shared reason.
+    ("cwe_ids", "TEXT"),
+    ("weakness_class", "TEXT"),
+    ("ai_category", "TEXT"),
+    ("product", "TEXT"),
+    ("vendor", "TEXT"),
+    ("product_source", "TEXT"),
+    ("weakness_method", "TEXT"),
+    ("weakness_confidence", "TEXT"),
+    ("ai_method", "TEXT"),
+    ("ai_confidence", "TEXT"),
+    ("classification_reason", "TEXT"),
 ]
+
+WEAKNESS_CLASSES = ("injection_code", "injection_command", "injection_sql", "xss", "ssrf", "path_traversal",
+                    "deserialization", "authn", "authz", "info_disclosure", "memory_safety", "dos_resource",
+                    "crypto", "config", "supply_chain_malicious", "csrf", "race_condition", "other",
+                    # not_applicable: the row is not a flaw (ATLAS/ATT&CK technique or case
+                    # study, paper, repository); unknown: a flaw with no usable CWE.
+                    "not_applicable", "unknown")
+AI_CATEGORIES = tuple(f"LLM{i:02d}" for i in range(1, 11)) + ("adversarial_ml", "not_ai_specific", "unknown")
+CLASSIFICATION_METHODS = ("native", "cwe_map", "keywords", "combined", "manual", "default")
+CLASSIFICATION_CONFIDENCES = ("high", "medium", "low")
+PRODUCT_SOURCES = ("cpe", "cna", "package", "repo")
+
+
+def real_cwe_ids(values) -> list:
+    """Sorted, de-duplicated 'CWE-<n>' ids; NVD placeholders such as
+    NVD-CWE-noinfo / NVD-CWE-Other are not weaknesses and are dropped."""
+    import re
+    return sorted({v.strip() for v in values or [] if isinstance(v, str) and re.fullmatch(r"CWE-\d+", v.strip())},
+                  key=lambda c: int(c[4:]))
 
 ITEM_TYPES = ("vulnerability", "research", "tool", "technique", "incident", "placeholder")
 _PLACEHOLDER_SOURCES = ("Censys", "OpenCTI", "MISP")
@@ -276,8 +310,10 @@ def item_type_for(source, threat_id=None) -> Optional[str]:
 #                        tool rather than the target: known limit, to review;
 #   no_cve_reference   - relevant row with no CVE to link it to another source;
 #   source_disabled    - the source is no longer collected (rows kept,
-#                        excluded from the default views).
-RECORD_FLAGS = ("source_unavailable", "role_review", "no_cve_reference", "source_disabled")
+#                        excluded from the default views);
+#   relevance_review   - marked AI-relevant but found off-topic on reading
+#                        (relevance false positive): to review, not deleted.
+RECORD_FLAGS = ("source_unavailable", "role_review", "no_cve_reference", "source_disabled", "relevance_review")
 
 
 # Sources no longer collected (their rows stay, marked source_disabled).

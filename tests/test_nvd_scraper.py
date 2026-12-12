@@ -59,6 +59,20 @@ class TestNVDScraper(unittest.TestCase):
         for (a1, b1), (a2, b2) in zip(wins, wins[1:]):
             self.assertEqual(b1, a2)
 
+    def test_cwe_and_cpe_kept(self):
+        vuln = _nvd_vuln("CVE-2026-1234")
+        vuln["cve"]["weaknesses"] = [
+            {"source": "nvd@nist.gov", "description": [{"lang": "en", "value": "CWE-89"}]},
+            {"source": "cna", "description": [{"lang": "en", "value": "NVD-CWE-noinfo"},
+                                              {"lang": "en", "value": "CWE-20"}]}]
+        vuln["cve"]["configurations"] = [{"nodes": [{"cpeMatch": [
+            {"vulnerable": True, "criteria": "cpe:2.3:a:langflow:langflow:*:*:*:*:*:*:*:*"},
+            {"vulnerable": False, "criteria": "cpe:2.3:o:linux:linux_kernel:-:*:*:*:*:*:*:*"}]}]}]
+        t = self._scraper()._to_threat(vuln, "LLM")
+        self.assertEqual(t["cwe_ids"], ["CWE-20", "CWE-89"])
+        self.assertEqual(t["cpes"], ["cpe:2.3:a:langflow:langflow:*:*:*:*:*:*:*:*"])
+        self.assertEqual(self._scraper()._to_threat(_nvd_vuln("CVE-2026-1"), "LLM")["cwe_ids"], [])
+
     @patch("scrapers.nvd_scraper.requests.get")
     def test_query_params_keyword_and_window(self, mock_get):
         mock_get.return_value = _page([_nvd_vuln("CVE-2026-1")])
