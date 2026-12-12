@@ -206,11 +206,12 @@ marimo/_static/
 marimo/_lsp/
 __marimo__/
 
-# cle censys
-.env.local
+# Secrets: every .env file, in any folder (config/.env.local included),
+# except the committed template .env.example
 .env
-*.envconfig/.env.local
-.env
+.env.*
+*.env
+!.env.example
 
 # Internal Claude Code briefs - never commit to public repo
 *_CLAUDE_CODE.md
