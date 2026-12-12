@@ -316,6 +316,24 @@ class TestClassifyScript(_TempDB):
         self.assertNotIn("CVE-2024-1001", got)
         self.assertEqual(self.mod.run(self.db, log_dir=self.logs)["selected"], 0)
 
+    def test_refresh_rewrites_only_changed_non_manual_rows(self):
+        self.mod.run(self.db, apply=True, log_dir=self.logs)
+        conn = sqlite3.connect(self.db)
+        # a stale value from older rules, and a manual one that must survive
+        conn.execute("UPDATE threats SET weakness_class = 'other' WHERE threat_id = 'NVD-CVE-2026-0001'")
+        conn.execute("UPDATE threats SET weakness_class = 'xss', weakness_method = 'manual' WHERE threat_id = 'GH-1'")
+        conn.commit()
+        conn.close()
+        rep = self.mod.run(self.db, log_dir=self.logs, refresh=True)
+        self.assertEqual(rep["selected"], 1)
+        self.assertEqual(self.q("SELECT weakness_class FROM threats WHERE threat_id='NVD-CVE-2026-0001'"), [("other",)])
+        rep = self.mod.run(self.db, apply=True, log_dir=self.logs, refresh=True)
+        self.assertEqual(rep["written"], 1)
+        self.assertEqual(self.q("SELECT weakness_class FROM threats WHERE threat_id='NVD-CVE-2026-0001'"),
+                         [("injection_sql",)])
+        self.assertEqual(self.q("SELECT weakness_class FROM threats WHERE threat_id='GH-1'"), [("xss",)])
+        self.assertEqual(self.mod.run(self.db, apply=True, log_dir=self.logs, refresh=True)["selected"], 0)
+
     def test_two_runs_in_the_same_second_keep_both_logs(self):
         first = self.mod.run(self.db, apply=True, log_dir=self.logs)["log"]
         second = self.mod.run(self.db, apply=True, log_dir=self.logs)["log"]

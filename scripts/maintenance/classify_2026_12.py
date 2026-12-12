@@ -12,8 +12,13 @@ then the 7 classification columns only, only where the classification is
 empty (weakness_class AND ai_category NULL) and never on a manual
 classification (weakness_method / ai_method 'manual') - idempotent; change log in logs/. Synthetic rows are never touched.
 
+--refresh: after a change of the rules or tables, recompute the rows that
+are already classified (never a manual one, never an empty one) and write
+only the rows whose classification changes; the log keeps before/after.
+
     python scripts/maintenance/classify_2026_12.py [--apply] [--sample 20] [--seed 20261212]
-                                                   [--relevant-only] [--product-log logs/product_reload_<ts>.json]
+                                                   [--relevant-only] [--refresh]
+                                                   [--product-log logs/product_reload_<ts>.json]
 """
 
 import argparse
@@ -35,26 +40,36 @@ from core.data_quality import ensure_columns  # noqa: E402
 # Only an empty classification is written; a manual one is never overwritten.
 EMPTY = ("weakness_class IS NULL AND ai_category IS NULL AND COALESCE(weakness_method, '') != 'manual' "
          "AND COALESCE(ai_method, '') != 'manual'")
+# --refresh: rows already classified by the rules (never manual, never empty).
+CLASSIFIED = ("weakness_class IS NOT NULL AND ai_category IS NOT NULL AND COALESCE(weakness_method, '') != 'manual' "
+              "AND COALESCE(ai_method, '') != 'manual'")
 COLUMNS = ("weakness_class", "weakness_method", "weakness_confidence", "ai_category", "ai_method",
            "ai_confidence", "classification_reason")
 
 
-def run(db_path, apply=False, relevant_only=False, sample=20, seed=20261212, log_dir=None):
+def run(db_path, apply=False, relevant_only=False, sample=20, seed=20261212, log_dir=None, refresh=False):
     ro = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
     ro.row_factory = sqlite3.Row
     has_col = "weakness_class" in {r[1] for r in ro.execute("PRAGMA table_info(threats)")}
-    where = "COALESCE(is_synthetic, 0) = 0" + (" AND " + EMPTY if has_col else "") \
+    guard = CLASSIFIED if refresh else EMPTY
+    if refresh and not has_col:
+        raise ValueError("--refresh needs classified rows")
+    where = "COALESCE(is_synthetic, 0) = 0" + (" AND " + guard if has_col else "") \
         + (" AND ai_relevant = 1 AND duplicate_of IS NULL" if relevant_only else "")
     rows = [dict(r) for r in ro.execute(f"SELECT * FROM threats WHERE {where} ORDER BY id")]
     ro.close()
     results = []
     for r in rows:
         c = classify(r)
+        if refresh and all(r.get(k) == c[k] for k in COLUMNS):
+            continue
         results.append({"id": r["id"], "threat_id": r["threat_id"], "source": r["source"],
                         "item_type": r.get("item_type"), "ai_relevant": r.get("ai_relevant"),
-                        "title": (r.get("title") or "")[:120], "product": r.get("product"), **c})
+                        "title": (r.get("title") or "")[:120], "product": r.get("product"), **c,
+                        **({"before": {k: r.get(k) for k in COLUMNS}} if refresh else {})})
     rel = [x for x in results if x["ai_relevant"] == 1]
-    report = {"db": db_path, "mode": "apply" if apply else "dry-run", "selected": len(results),
+    report = {"db": db_path, "mode": ("refresh-" if refresh else "") + ("apply" if apply else "dry-run"),
+              "selected": len(results), "examined": len(rows),
               "counts": {k: dict(Counter(x[k] for x in results).most_common())
                          for k in ("weakness_class", "weakness_method", "weakness_confidence",
                                    "ai_category", "ai_method", "ai_confidence")},
@@ -71,7 +86,7 @@ def run(db_path, apply=False, relevant_only=False, sample=20, seed=20261212, log
         conn = sqlite3.connect(db_path)
         ensure_columns(conn)
         conn.executemany(f"UPDATE threats SET {', '.join(c + ' = ?' for c in COLUMNS)} "
-                         f"WHERE id = ? AND {EMPTY}",
+                         f"WHERE id = ? AND {guard}",
                          [tuple(x[c] for c in COLUMNS) + (x["id"],) for x in results])
         report["written"] = conn.total_changes
         conn.commit()
@@ -98,17 +113,19 @@ def main():
     ap.add_argument("--db", default=os.path.join(ROOT, "data", "threats.db"))
     ap.add_argument("--apply", action="store_true")
     ap.add_argument("--relevant-only", action="store_true")
+    ap.add_argument("--refresh", action="store_true")
     ap.add_argument("--sample", type=int, default=20)
     ap.add_argument("--seed", type=int, default=20261212)
     ap.add_argument("--product-log", help="product_reload log: show the product it found for the sampled rows")
     args = ap.parse_args()
     rep = run(args.db, apply=args.apply, relevant_only=args.relevant_only, sample=args.sample, seed=args.seed,
-              log_dir=os.path.join(ROOT, "logs"))
+              log_dir=os.path.join(ROOT, "logs"), refresh=args.refresh)
     prod = {}
     if args.product_log:
         with open(args.product_log, encoding="utf-8") as f:
             prod = {r["threat_id"]: r for r in json.load(f).get("results", [])}
-    print(f"CLASSIFY - {rep['mode'].upper()} - selected {rep['selected']}")
+    print(f"CLASSIFY - {rep['mode'].upper()} - examined {rep['examined']}, selected {rep['selected']}, "
+          f"written {rep.get('written', 0)}")
     for k, v in rep["counts"].items():
         print(f"  {k:20} {v}")
     print("  among AI-relevant rows:")

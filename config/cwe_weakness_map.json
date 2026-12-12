@@ -1,5 +1,5 @@
 {
- "_comment": "CWE -> weakness_class (Vague D1 part 4, level 1). One entry per CWE seen in the data on 2026-12-12 (281) plus a few neighbours; a CWE absent from this table gives weakness_class 'other', confidence low, with that reason. 'generic': true marks CWEs that say little about the flaw - they never win over a specific CWE of the same row and give low confidence. With several CWEs, the class that comes first in '_priority' wins. Names from the MITRE CWE catalog (views 1000 and 699). 'confidence' on an entry caps the confidence it gives (default high, low when generic). Reviewed by the maintainer 2026-12-12.",
+ "_comment": "CWE -> weakness_class (Vague D1 part 4, level 1). One entry per CWE seen in the data on 2026-12-12 (281) plus a few neighbours; a CWE absent from this table gives weakness_class 'other', confidence low, with that reason. 'generic': true marks CWEs that say little about the flaw - they never win over a specific CWE of the same row and give low confidence. With several CWEs, the class that comes first in '_priority' wins. Names from the MITRE CWE catalog (views 1000 and 699). 'confidence' on an entry caps the confidence it gives (default high, low when generic). Reviewed by the maintainer 2026-12-12. Changed after the test measurement (2026-12-13): CWE-1321, CWE-1236 -> injection_code; CWE-378, CWE-379 -> authz.",
  "_priority": [
   "supply_chain_malicious",
   "deserialization",
@@ -630,18 +630,18 @@
   },
   "CWE-377": {
    "class": "other",
-   "name": "?",
-   "why": "no family fits: kept as other on purpose"
+   "name": "Insecure Temporary File",
+   "why": "covers predictable names as well as permissions: no single family, kept as other on purpose"
   },
   "CWE-378": {
-   "class": "other",
+   "class": "authz",
    "name": "Creation of Temporary File With Insecure Permissions",
-   "why": "no family fits: kept as other on purpose"
+   "why": "temporary file with insecure permissions: same family as CWE-732 / CWE-276 (maintainer decision 2026-12-13, after the test measurement)"
   },
   "CWE-379": {
-   "class": "other",
+   "class": "authz",
    "name": "Creation of Temporary File in Directory with Insecure Permissions",
-   "why": "no family fits: kept as other on purpose"
+   "why": "temporary file with insecure permissions: same family as CWE-732 / CWE-276 (maintainer decision 2026-12-13, after the test measurement)"
   },
   "CWE-384": {
    "class": "authn",
@@ -1346,9 +1346,9 @@
    "why": "Exposure of Sensitive Information Through Metadata"
   },
   "CWE-1236": {
-   "class": "other",
+   "class": "injection_code",
    "name": "Improper Neutralization of Formula Elements in a CSV File",
-   "why": "no family fits: kept as other on purpose"
+   "why": "CSV formula injection: attacker content is executed as a formula by the spreadsheet (maintainer decision 2026-12-13, after the test measurement)"
   },
   "CWE-1254": {
    "class": "other",
@@ -1401,9 +1401,9 @@
    "why": "Debug Messages Revealing Unnecessary Information"
   },
   "CWE-1321": {
-   "class": "other",
+   "class": "injection_code",
    "name": "Improperly Controlled Modification of Object Prototype Attributes",
-   "why": "no family fits: kept as other on purpose"
+   "why": "prototype pollution: attacker-controlled keys alter object prototypes and steer the code that runs (maintainer decision 2026-12-13, after the test measurement)"
   },
   "CWE-1322": {
    "class": "dos_resource",
