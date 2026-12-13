@@ -153,6 +153,18 @@ _UPSERT_COLUMNS = ("title", "description", "test_payload", "detection_keywords",
 
 def run_pipeline(include_synthetic=False, only=None, nvd_since=None, nvd_max_results=2000,
                  db_path=DEFAULT_DB_PATH, test_limit=None, include_disabled=False):
+    """Takes the shared database write lock (core.write_lock) for the whole
+    run - collection included - then runs _run_pipeline. If another process
+    holds it, raises WriteLockBusy before anything is collected or written."""
+    from core.write_lock import write_lock
+    with write_lock("pipeline", db_path):
+        return _run_pipeline(include_synthetic=include_synthetic, only=only, nvd_since=nvd_since,
+                             nvd_max_results=nvd_max_results, db_path=db_path, test_limit=test_limit,
+                             include_disabled=include_disabled)
+
+
+def _run_pipeline(include_synthetic=False, only=None, nvd_since=None, nvd_max_results=2000,
+                  db_path=DEFAULT_DB_PATH, test_limit=None, include_disabled=False):
     """
     Complete ETL pipeline:
     1. Scrape from the real sources (plus the synthetic ones - Censys,
@@ -636,6 +648,11 @@ if __name__ == "__main__":
     if args.nvd_since:
         from datetime import timezone
         since = datetime.strptime(args.nvd_since, "%Y-%m-%d").replace(tzinfo=timezone.utc)
-    run_pipeline(include_synthetic=args.include_synthetic, only=args.only, nvd_since=since,
-                 nvd_max_results=args.nvd_max_results, db_path=args.db,
-                 test_limit=args.test_limit, include_disabled=args.include_disabled)
+    from core.write_lock import EXIT_LOCKED, WriteLockBusy
+    try:
+        run_pipeline(include_synthetic=args.include_synthetic, only=args.only, nvd_since=since,
+                     nvd_max_results=args.nvd_max_results, db_path=args.db,
+                     test_limit=args.test_limit, include_disabled=args.include_disabled)
+    except WriteLockBusy as e:
+        print(f"STOPPED: {e}", file=sys.stderr)
+        sys.exit(EXIT_LOCKED)

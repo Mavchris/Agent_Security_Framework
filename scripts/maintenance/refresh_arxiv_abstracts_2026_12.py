@@ -149,4 +149,7 @@ def main(argv=None):
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    import os as _os, sys as _sys  # noqa: E401 - shared write lock (core.write_lock)
+    _sys.path.insert(0, _os.path.dirname(_os.path.dirname(_os.path.dirname(_os.path.abspath(__file__)))))
+    from core.write_lock import EXIT_LOCKED, locked_main  # noqa: E402
+    _sys.exit(locked_main(main, "refresh_arxiv_abstracts_2026_12", only_with="--apply"))

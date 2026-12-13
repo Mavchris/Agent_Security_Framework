@@ -110,8 +110,11 @@ class PipelineOrchestrator:
             threats_before = self.get_threat_count()
             logger.info(f"Menaces avant: {threats_before}")
 
-            # Exécuter pipeline
-            run_pipeline()
+            # Exécuter pipeline, sous le verrou d'écriture partagé
+            # (core.write_lock; run_pipeline le reprend, réentrant).
+            from core.write_lock import write_lock
+            with write_lock("orchestrator: daily pipeline", self.db_path):
+                run_pipeline()
 
             threats_after = self.get_threat_count()
             logger.info(f"Menaces après: {threats_after}")
@@ -138,7 +141,11 @@ class PipelineOrchestrator:
             logger.info("✅ Pipeline quotidien réussi!")
             
         except Exception as e:
-            logger.error(f"❌ Erreur pipeline quotidien: {e}")
+            from core.write_lock import WriteLockBusy
+            if isinstance(e, WriteLockBusy):
+                logger.error(f"⛔ Pipeline quotidien non lancé (verrou d'écriture pris): {e}")
+            else:
+                logger.error(f"❌ Erreur pipeline quotidien: {e}")
             self.metrics['failed_runs'] += 1
         
         finally:
@@ -223,6 +230,13 @@ class PipelineOrchestrator:
         logger.info("🧹 Déduplication menaces...")
 
         conn = None
+        from core.write_lock import write_lock
+        try:
+            lock = write_lock("orchestrator: deduplicate", self.db_path)
+            lock.__enter__()
+        except Exception as e:
+            logger.error(f"  Déduplication non lancée (verrou d'écriture pris): {e}")
+            return False
         try:
             conn = sqlite3.connect(self.db_path)
             cursor = conn.cursor()
@@ -249,7 +263,8 @@ class PipelineOrchestrator:
             # on the success path, leaking the connection on a query error.
             if conn is not None:
                 conn.close()
-    
+            lock.__exit__(None, None, None)
+
     def generate_weekly_report(self):
         """Générer rapport hebdomadaire. Returns True on success, False
         on a DB/file error - surfaced to run_weekly_pipeline() instead

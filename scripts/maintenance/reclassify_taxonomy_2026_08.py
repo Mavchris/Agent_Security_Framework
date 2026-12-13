@@ -78,4 +78,8 @@ def main():
 
 if __name__ == '__main__':
     sys.stdout.reconfigure(encoding='utf-8', errors='replace')
-    main()
+    import os as _os, sys as _sys  # noqa: E401 - shared write lock (core.write_lock)
+    _sys.path.insert(0, _os.path.dirname(_os.path.dirname(_os.path.dirname(_os.path.abspath(__file__)))))
+    from core.write_lock import EXIT_LOCKED, locked_main  # noqa: E402
+    _rc = locked_main(main, "reclassify_taxonomy_2026_08")
+    _sys.exit(EXIT_LOCKED if _rc == EXIT_LOCKED else 0)
