@@ -144,6 +144,22 @@ Rules only, no LLM (`core/classification_rules.py`; tables `config/cwe_weakness_
   - Accepted on dev: GHSA-6xc5-4r68-67fc (SQL written by the LLM, the text never names the model).
   - `not_ai_specific` is a default, not a finding (see above).
 
+## Agent category: OWASP Top 10 for Agentic Applications 2026 (not yet applied)
+
+A third axis for the rows that concern an AI agent: `asi_category`, with `asi_method` (`ai_map` = derived from the AI axis, `keywords`, `default`, `manual`), `asi_confidence` and `asi_reason`. Rules in `core/agent_rules.py`, script `scripts/maintenance/classify_asi_2026_12.py` (dry-run by default; `--apply` fills empty values only, never a manual one, backup and log). Rules only, no LLM. Decisions of the maintainer, 2026-12-13.
+
+**Source and licence.** The ids ASI01-ASI10 and their names come from the OWASP Top 10 for Agentic Applications 2026, OWASP GenAI Security Project, https://genai.owasp.org/top-10-for-agentic-applications-2026/ (published 2025-12-09). The site states that its content is under the Creative Commons Attribution-ShareAlike 4.0 licence (CC BY-SA 4.0) unless otherwise specified; the licence statement of the PDF itself could not be checked. This project stores only the ids, the official names and the URL, plus one-line definitions written by us (`core.agent_rules.ASI_DEFINITIONS`), not the OWASP text. "OWASP" is a trademark of the OWASP Foundation. The OWASP MCP Top 10 (https://owasp.org/www-project-mcp-top-10/) is not used: it is a beta, "living" document, under CC BY-NC-SA 4.0.
+
+**Agent row.** The product is in `config/agent_products.json` (versioned list, one reason per product: products whose purpose is to act with tools, commands or actions; chat front-ends, model servers, workflow engines with an AI node and RAG libraries are not listed), OR the text carries a strong signal: MCP, tool / function calling, a named agent framework, an action / tool / command of an agent. The word "agent" alone is not enough.
+
+**Values.**
+- `not_applicable`: not an agent row.
+- ASI01-ASI07, ASI09, from the AI axis and the text, agent rows only: LLM01 -> ASI01 (goal hijack), or ASI02 when it makes the agent use its tools, or ASI06 when it is written into memory / RAG; LLM06 (kept or only detected on the AI axis) -> ASI02; LLM01 whose flaw is in the tools of the MCP server / agent -> ASI02 (EUVD-2026-52406, Amazon MQ MCP Server connection tools); LLM03 or a malicious package -> ASI04; LLM05 sandbox of a code tool, or LLM01/LLM05 with code or command injection -> ASI05; LLM04 / LLM08 -> ASI06; ASI03 when the flaw (authz, authn, info_disclosure, config) is about the agent's own identity, tokens, delegation or permissions - not about the users who may talk to it; ASI07 (A2A, agent-to-agent) and ASI09 (LLM09, deceptive approval prompt) from keywords.
+- Tie-break: ASI05 > ASI04 > ASI06 > ASI02 > ASI03 > ASI01, then ASI07, ASI09. `asi_reason` lists every ASI category detected.
+- A classic flaw in an agent platform (AI axis `not_ai_specific`) gets no ASI category, except ASI03 as above: it is `not_agent_specific`.
+- `unknown`: an agent row whose signal is ambiguous (AI axis unknown, LLM02, LLM07, LLM10, adversarial_ml, displayed-only LLM05).
+- ASI08 (Cascading Failures) and ASI10 (Rogue Agents) are never assigned: they describe the behaviour of agents at run time, which a vulnerability record does not show. They belong to the scanner and to the monitoring.
+
 ## Database write lock
 
 Since 2026-12-13 one file lock, `data/.asif_write.lock` (next to the database; git-ignored), is taken before any write to the database by the pipeline (`run_pipeline`, the whole run, collection included), the orchestrator (daily pipeline, deduplication) and every maintenance script that writes (with `--apply` for the scripts that have a dry run). It holds the pid, host, holder and start time (`core/write_lock.py`).

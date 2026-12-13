@@ -127,6 +127,7 @@ class TestCreateDatabase(unittest.TestCase):
             # Vague D1 part 4: two-axis classification
             'cwe_ids', 'weakness_class', 'ai_category', 'product', 'vendor', 'product_source',
             'weakness_method', 'weakness_confidence', 'ai_method', 'ai_confidence', 'classification_reason',
+            'asi_category', 'asi_method', 'asi_confidence', 'asi_reason',  # agent category (core.agent_rules)
         }
         self.assertEqual(columns, expected)
 

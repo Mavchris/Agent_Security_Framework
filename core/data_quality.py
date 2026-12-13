@@ -256,6 +256,13 @@ NEW_COLUMNS = [
     ("ai_method", "TEXT"),
     ("ai_confidence", "TEXT"),
     ("classification_reason", "TEXT"),
+    # Agent category (OWASP Top 10 for Agentic Applications 2026,
+    # core.agent_rules): ASI01..ASI10, not_agent_specific, not_applicable,
+    # unknown; method (ai_map, keywords, default, manual), confidence, reason.
+    ("asi_category", "TEXT"),
+    ("asi_method", "TEXT"),
+    ("asi_confidence", "TEXT"),
+    ("asi_reason", "TEXT"),
 ]
 
 WEAKNESS_CLASSES = ("injection_code", "injection_command", "injection_sql", "xss", "ssrf", "path_traversal",
