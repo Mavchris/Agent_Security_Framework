@@ -68,7 +68,9 @@ def get_threat_count():
     try:
         conn = get_db_connection()
         cursor = conn.cursor()
-        cursor.execute('SELECT COUNT(*) FROM threats')
+        # Same rows as the scanner loads (core.views default view).
+        from core.views import default_view
+        cursor.execute(f'SELECT COUNT(*) FROM threats WHERE {default_view().where}')
         return cursor.fetchone()[0]
     except Exception as e:
         st.error(f"Error: {e}")

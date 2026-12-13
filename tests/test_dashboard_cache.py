@@ -125,7 +125,10 @@ mod = load_bare("pages/intelligence.py")
 fd, db_path = tempfile.mkstemp(suffix=".db")
 os.close(fd)
 conn = sqlite3.connect(db_path)
-conn.execute("CREATE TABLE threats (id INTEGER PRIMARY KEY, created_at TIMESTAMP)")
+# Columns of the default view (core.views): every row real, relevant, unique.
+conn.execute("CREATE TABLE threats (id INTEGER PRIMARY KEY, created_at TIMESTAMP, source TEXT DEFAULT 'NVD', "
+             "ai_relevant INTEGER DEFAULT 1, is_synthetic INTEGER DEFAULT 0, duplicate_of INTEGER, "
+             "record_flags TEXT)")
 now = datetime.now(timezone.utc)
 for days_ago in (1, 3, 30, 60):
     ts = (now - timedelta(days=days_ago)).strftime("%Y-%m-%d %H:%M:%S")

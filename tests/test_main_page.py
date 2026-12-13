@@ -27,14 +27,18 @@ class TestMainPageStatistics(unittest.TestCase):
         self.assertEqual([str(e) for e in self.at.exception], [])
 
     def test_kpi_cards_match_real_database_counts(self):
+        # Threat figures: the default view, through core.stats - the
+        # functions scripts/audit_counts.py prints (Vague D1 part 5).
+        from core.stats import connect_ro, overview
+        ro = connect_ro(DB_PATH)
+        ov = overview(ro)
+        ro.close()
+        expected_total = ov["tiles"]["total"]
+        expected_vulns = ov["tiles"]["vulnerabilities"]
+        expected_ai = ov["tiles"]["vulnerabilities_ai_specific"]
+        expected_sources = len(ov["by_source"])
         conn = sqlite3.connect(DB_PATH)
         cursor = conn.cursor()
-        cursor.execute("SELECT COUNT(*) FROM threats")
-        expected_total = cursor.fetchone()[0]
-        cursor.execute("SELECT COUNT(DISTINCT threat_type) FROM threats")
-        expected_types = cursor.fetchone()[0]
-        cursor.execute("SELECT COUNT(DISTINCT source) FROM threats")
-        expected_sources = cursor.fetchone()[0]
         cursor.execute("SELECT COUNT(*) FROM registered_agents WHERE is_active = 1")
         expected_agents = cursor.fetchone()[0]
         conn.close()
@@ -46,9 +50,10 @@ class TestMainPageStatistics(unittest.TestCase):
                 value = m.value.split('class="kpi-value">', 1)[1].split("<", 1)[0]
                 kpi_cards[label] = value
 
-        self.assertEqual(kpi_cards.get("Total Threats"), str(expected_total))
-        self.assertEqual(kpi_cards.get("Threat Categories"), str(expected_types))
-        self.assertEqual(kpi_cards.get("Intelligence Sources"), str(expected_sources))
+        self.assertEqual(kpi_cards.get("Threats"), str(expected_total))
+        self.assertEqual(kpi_cards.get("of which vulnerabilities"), str(expected_vulns))
+        self.assertEqual(kpi_cards.get("AI-specific vulnerabilities"), str(expected_ai))
+        self.assertEqual(kpi_cards.get("Sources"), str(expected_sources))
         self.assertEqual(kpi_cards.get("Registered Agents"), str(expected_agents))
 
     def test_documentation_links_point_to_github_not_broken_relative_paths(self):

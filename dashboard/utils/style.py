@@ -25,6 +25,7 @@ SEVERITY_COLORS = {
     "high": "#EA580C",
     "medium": "#D97706",
     "low": "#16A34A",
+    "none": "#B6BFCC",      # CVSS 0.0 "None" (no impact) - not a missing value
     "unknown": "#A0A0A8",
 }
 
@@ -228,7 +229,12 @@ DATA_ATTRIBUTION = (
     "Malicious-package reports: <a href='https://github.com/ossf/malicious-packages'>OpenSSF</a> (Apache-2.0). "
     "Also <a href='https://atlas.mitre.org'>MITRE ATLAS</a> (Apache-2.0) and the "
     "<a href='https://www.cisa.gov/known-exploited-vulnerabilities-catalog'>CISA KEV catalog</a> (CC0); "
-    "no endorsement by these publishers is implied."
+    "categories of the <a href='https://genai.owasp.org/'>OWASP GenAI Security Project</a> "
+    "(Top 10 for LLM Applications 2025, Top 10 for Agentic Applications 2026; CC BY-SA 4.0); "
+    "the <a href='https://euvd.enisa.europa.eu/'>EU Vulnerability Database</a> (ENISA); "
+    "<a href='https://arxiv.org/'>arXiv</a> - thank you to arXiv for use of its open access interoperability. "
+    "This product uses data from the NVD API but is not endorsed or certified by the NVD. "
+    "No endorsement by these publishers is implied."
 )
 
 

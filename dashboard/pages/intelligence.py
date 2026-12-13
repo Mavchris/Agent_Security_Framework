@@ -15,7 +15,9 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))  # repo root, for core
+from core import stats as core_stats  # noqa: E402
 from core.paths import THREATS_DB, log_path  # noqa: E402
+from utils.view import DEFAULT_FLAGS, sidebar_view, view_flags_of, view_of  # noqa: E402
 from utils.style import (  # noqa: E402
     ACCENT, SEVERITY_COLORS, apply_plotly_theme, data_attribution_html, kpi_card, mini_card, load_theme,
     status_dot_html,
@@ -28,6 +30,9 @@ st.set_page_config(
 )
 
 load_theme()
+# Default view (core.views), shared with the API and scripts/audit_counts.py.
+VIEW = sidebar_view()
+FLAGS = view_flags_of(VIEW)
 
 # ============================================
 # FONCTIONS
@@ -35,13 +40,11 @@ load_theme()
 
 @st.cache_resource
 def get_db_connection():
-    """Obtenir connexion BD"""
-    conn = sqlite3.connect(THREATS_DB, check_same_thread=False)
-    conn.row_factory = sqlite3.Row
-    return conn
+    """Read-only connection (mode=ro): this page never writes."""
+    return core_stats.connect_ro(THREATS_DB)
 
 @st.cache_data(ttl=300)
-def get_threat_stats():
+def get_threat_stats(flags=DEFAULT_FLAGS):
     """Obtenir statistiques menaces - cached 5min: only changes on an
     orchestrator run (daily/weekly), so a 5-minute window is well within
     the real freshness need while cutting repeated full-table scans on
@@ -50,21 +53,12 @@ def get_threat_stats():
         conn = get_db_connection()
         cursor = conn.cursor()
 
-        # Total
-        cursor.execute('SELECT COUNT(*) FROM threats')
-        total = cursor.fetchone()[0]
-
-        # Par sévérité
-        cursor.execute('SELECT severity, COUNT(*) FROM threats GROUP BY severity')
-        by_severity = dict(cursor.fetchall())
-
-        # Par type
-        cursor.execute('SELECT threat_type, COUNT(*) FROM threats GROUP BY threat_type')
-        by_type = dict(cursor.fetchall())
-
-        # Par source
-        cursor.execute('SELECT source, COUNT(*) FROM threats GROUP BY source')
-        by_source = dict(cursor.fetchall())
+        # Same functions as scripts/audit_counts.py (core.stats), same view.
+        view = view_of(flags)
+        total = core_stats.total(conn, view)
+        by_severity = {r["value"]: r["count"] for r in core_stats.breakdown(conn, "severity", view)}
+        by_type = {r["value"]: r["count"] for r in core_stats.breakdown(conn, "threat_type", view)}
+        by_source = {r["value"]: r["count"] for r in core_stats.breakdown(conn, "source", view)}
 
         return {
             'total': total,
@@ -88,7 +82,7 @@ def get_orchestrator_metrics():
     return None
 
 @st.cache_data(ttl=300)
-def get_latest_threats(limit=10):
+def get_latest_threats(limit=10, flags=DEFAULT_FLAGS):
     """Obtenir les menaces les plus récentes - cached 5min, keyed by
     limit (Streamlit hashes function arguments into the cache key)."""
     try:
@@ -97,6 +91,7 @@ def get_latest_threats(limit=10):
         cursor.execute('''
             SELECT threat_id, title, threat_type, severity, source, created_at
             FROM threats
+            WHERE ''' + view_of(flags).where + '''
             ORDER BY created_at DESC
             LIMIT ?
         ''', (limit,))
@@ -107,7 +102,7 @@ def get_latest_threats(limit=10):
         return []
 
 @st.cache_data(ttl=300)
-def get_threat_trends(days=30):
+def get_threat_trends(days=30, flags=DEFAULT_FLAGS):
     """Obtenir les tendances menaces - cached 5min, keyed by days (the
     slider driving this genuinely varies it - each distinct value gets
     its own cache entry, verified in tests/test_dashboard_cache.py)."""
@@ -119,6 +114,7 @@ def get_threat_trends(days=30):
             SELECT DATE(created_at) as date, COUNT(*) as count
             FROM threats
             WHERE created_at >= datetime('now', '-' || ? || ' days')
+              AND ''' + view_of(flags).where + '''
             GROUP BY DATE(created_at)
             ORDER BY date
         ''', (days,))
@@ -169,7 +165,7 @@ tab1, tab2, tab3, tab4 = st.tabs([
 # ============================================
 
 with tab1:
-    stats = get_threat_stats()
+    stats = get_threat_stats(FLAGS)
 
     if stats:
         # ========== SECTION 1 : KPI Cards ==========
@@ -351,7 +347,7 @@ with tab1:
 
         days = st.slider("Analyser sur X jours", 7, 90, 30)
 
-        trends = get_threat_trends(days=days)
+        trends = get_threat_trends(days, FLAGS)
 
         if not trends.empty:
             fig_trends = px.line(
@@ -390,7 +386,7 @@ with tab1:
 with tab2:
     st.markdown("<div class='asif-section-title'>Menaces Récentes</div>", unsafe_allow_html=True)
 
-    latest = get_latest_threats(limit=100)
+    latest = get_latest_threats(100, FLAGS)
 
     if latest:
         # Filtres

@@ -1,6 +1,6 @@
 """
 Dashboard 2: Detailed Threat Catalog
-Browse, filter, and search all 219 threats
+Browse, filter, and search the threats of the current view (default view: core.views)
 """
 
 import streamlit as st
@@ -15,6 +15,8 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from utils.style import SEVERITY_COLORS, badge, data_attribution_html, icon, load_theme  # noqa: E402
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))  # repo root, for core
 from core.paths import THREATS_DB  # noqa: E402
+from core.stats import connect_ro  # noqa: E402
+from utils.view import DEFAULT_FLAGS, sidebar_view, view_flags_of, view_of  # noqa: E402
 
 # Page config
 st.set_page_config(
@@ -24,6 +26,9 @@ st.set_page_config(
 )
 
 load_theme()
+# Default view (core.views), shared with the API and scripts/audit_counts.py.
+VIEW = sidebar_view()
+FLAGS = view_flags_of(VIEW)
 
 # ============================================
 # DATABASE FUNCTIONS
@@ -31,14 +36,11 @@ load_theme()
 
 @st.cache_resource
 def get_db_connection():
-    """Get database connection"""
-    db_path = THREATS_DB
-    conn = sqlite3.connect(db_path, check_same_thread=False, timeout=10)
-    conn.row_factory = sqlite3.Row
-    return conn
+    """Read-only connection (mode=ro): this page never writes."""
+    return connect_ro(THREATS_DB)
 
 @st.cache_data(ttl=300)
-def get_all_threats():
+def get_all_threats(flags=DEFAULT_FLAGS):
     """Get all threats - cached 5min: re-run on every keystroke in the
     search box otherwise (Streamlit reruns the whole script per
     interaction); the underlying data only changes on an orchestrator
@@ -46,7 +48,7 @@ def get_all_threats():
     try:
         conn = get_db_connection()
         cursor = conn.cursor()
-        cursor.execute('SELECT * FROM threats ORDER BY id DESC')
+        cursor.execute(f'SELECT * FROM threats WHERE {view_of(flags).where} ORDER BY id DESC')
         threats = [dict(row) for row in cursor.fetchall()]
         return threats
     except Exception as e:
@@ -54,20 +56,22 @@ def get_all_threats():
         return []
 
 @st.cache_data(ttl=300)
-def get_filter_options():
+def get_filter_options(flags=DEFAULT_FLAGS):
     """Get unique values for filters - cached 5min, same reasoning as
     get_all_threats() above."""
     try:
         conn = get_db_connection()
         cursor = conn.cursor()
 
-        cursor.execute('SELECT DISTINCT threat_type FROM threats ORDER BY threat_type')
+        where = view_of(flags).where
+        cursor.execute(f'SELECT DISTINCT threat_type FROM threats WHERE {where} ORDER BY threat_type')
         types = [row[0] for row in cursor.fetchall()]
 
-        cursor.execute('SELECT DISTINCT source FROM threats ORDER BY source')
+        cursor.execute(f'SELECT DISTINCT source FROM threats WHERE {where} ORDER BY source')
         sources = [row[0] for row in cursor.fetchall()]
 
-        cursor.execute('SELECT DISTINCT severity FROM threats WHERE severity != "unknown" ORDER BY severity')
+        cursor.execute(f"SELECT DISTINCT severity FROM threats WHERE {where} AND severity != 'unknown' "
+                       "ORDER BY severity")
         severities = [row[0] for row in cursor.fetchall()]
 
         return types, sources, severities
@@ -79,8 +83,8 @@ def get_filter_options():
 # LOAD DATA
 # ============================================
 
-threats = get_all_threats()
-threat_types, sources, severities = get_filter_options()
+threats = get_all_threats(FLAGS)
+threat_types, sources, severities = get_filter_options(FLAGS)
 
 # ============================================
 # HEADER

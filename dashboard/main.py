@@ -14,7 +14,9 @@ import streamlit as st
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from utils.style import data_attribution_html, icon, kpi_card, load_theme, mini_card  # noqa: E402
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # repo root, for core
+from core import stats as core_stats  # noqa: E402
 from core.paths import THREATS_DB, log_path  # noqa: E402
+from utils.view import DEFAULT_FLAGS, sidebar_view, view_flags_of, view_of  # noqa: E402
 
 # Page config
 st.set_page_config(
@@ -25,6 +27,9 @@ st.set_page_config(
 )
 
 load_theme()
+# Default view (core.views), shared with the API and scripts/audit_counts.py.
+VIEW = sidebar_view()
+FLAGS = view_flags_of(VIEW)
 
 # ============================================
 # LIVE DATA
@@ -40,8 +45,14 @@ def get_db_connection():
     return conn
 
 
+@st.cache_resource
+def get_ro_connection():
+    """Read-only connection (mode=ro) for the threat figures."""
+    return core_stats.connect_ro(THREATS_DB)
+
+
 @st.cache_data(ttl=30)
-def get_platform_stats():
+def get_platform_stats(flags=DEFAULT_FLAGS):
     """Real counts from data/threats.db. Cached for 30s - short on purpose:
     this dashboard previously showed genuinely hardcoded numbers (fixed
     earlier this session), so a long or unbounded TTL here specifically
@@ -54,17 +65,11 @@ def get_platform_stats():
         conn = get_db_connection()
         cursor = conn.cursor()
 
-        cursor.execute('SELECT COUNT(*) FROM threats')
-        total_threats = cursor.fetchone()[0]
-
-        cursor.execute('SELECT COUNT(DISTINCT threat_type) FROM threats')
-        threat_types = cursor.fetchone()[0]
-
-        cursor.execute('SELECT COUNT(DISTINCT source) FROM threats')
-        sources = cursor.fetchone()[0]
-
-        cursor.execute('SELECT COUNT(*) FROM threats WHERE ai_relevant = 1')
-        ai_relevant = cursor.fetchone()[0]
+        # Threat figures: core.stats, the functions scripts/audit_counts.py prints.
+        overview = core_stats.overview(get_ro_connection(), view_of(flags))
+        tiles = overview["tiles"]
+        conn = get_db_connection()
+        cursor = conn.cursor()
 
         try:
             cursor.execute('SELECT COUNT(*) FROM registered_agents WHERE is_active = 1')
@@ -75,11 +80,10 @@ def get_platform_stats():
             active_agents = 0
 
         return {
-            'total_threats': total_threats,
-            'threat_types': threat_types,
-            'sources': sources,
-            'ai_relevant': ai_relevant,
-            'ai_relevant_pct': (ai_relevant / total_threats * 100) if total_threats > 0 else 0,
+            'total_threats': tiles['total'],
+            'vulnerabilities': tiles['vulnerabilities'],
+            'ai_specific': tiles['vulnerabilities_ai_specific'],
+            'sources': len(overview['by_source']),
             'active_agents': active_agents,
         }
     except Exception as e:
@@ -215,40 +219,27 @@ else:
         unsafe_allow_html=True
     )
 
-stats = get_platform_stats()
+stats = get_platform_stats(FLAGS)
 
 if stats:
     col1, col2, col3, col4, col5 = st.columns(5)
 
     with col1:
-        st.markdown(
-            kpi_card("Total Threats", stats['total_threats'], severity="accent"),
-            unsafe_allow_html=True
-        )
+        st.markdown(kpi_card("Threats", stats['total_threats'], severity="accent"), unsafe_allow_html=True)
 
     with col2:
-        st.markdown(
-            kpi_card("Threat Categories", stats['threat_types'], severity="neutral"),
-            unsafe_allow_html=True
-        )
+        st.markdown(kpi_card("of which vulnerabilities", stats['vulnerabilities'], severity="neutral"),
+                    unsafe_allow_html=True)
 
     with col3:
         st.markdown(
-            kpi_card("Intelligence Sources", stats['sources'], severity="neutral"),
+            kpi_card("AI-specific vulnerabilities", stats['ai_specific'], severity="accent", trend="neutral",
+                     trend_label="the others: classic flaws in an AI system"),
             unsafe_allow_html=True
         )
 
     with col4:
-        st.markdown(
-            kpi_card(
-                "AI-Relevant",
-                f"{stats['ai_relevant_pct']:.0f}%",
-                severity="accent",
-                trend="neutral",
-                trend_label=f"{stats['ai_relevant']} threats",
-            ),
-            unsafe_allow_html=True
-        )
+        st.markdown(kpi_card("Sources", stats['sources'], severity="neutral"), unsafe_allow_html=True)
 
     with col5:
         st.markdown(
@@ -281,9 +272,9 @@ with col1:
 with col2:
     st.markdown("<p class='asif-caption'>Threat Data</p>", unsafe_allow_html=True)
     st.markdown("""
-    - [GitHub Security](https://github.com/security) - Advisories
-    - [Censys](https://censys.io/) - Internet Exposure
-    - [OpenCTI](https://www.opencti.io/) - Intelligence
+    - [GitHub Advisory Database](https://github.com/advisories) - Advisories
+    - [MITRE ATLAS](https://atlas.mitre.org/) - AI attack techniques
+    - [CISA KEV](https://www.cisa.gov/known-exploited-vulnerabilities-catalog) - Exploited vulnerabilities
     """)
 
 with col3:
