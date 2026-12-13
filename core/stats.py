@@ -252,16 +252,28 @@ def _list_conditions(filters: dict):
     return cond, args
 
 
-def list_threats(conn, view: View = None, filters: Optional[dict] = None, limit: int = 50, offset: int = 0) -> dict:
+PAGE_SIZE_MAX = 200
+
+
+def list_threats(conn, view: View = None, filters: Optional[dict] = None, page: int = 1, page_size: int = 50) -> dict:
+    """One page of the filtered list. Order is stable (publication date, then
+    threat_id, which is unique), so pages never overlap or skip a row while
+    the data does not change. "truncated" says the page does not hold every
+    matching row: the catalogue must not present it as the full result."""
     view = view or default_view()
+    page, page_size = max(1, int(page)), max(1, min(int(page_size), PAGE_SIZE_MAX))
     cond, args = _list_conditions(filters)
     w = _where(view, cond)
     n = _scalar(conn, f"SELECT COUNT(*) FROM threats WHERE {w}", args)
+    offset = (page - 1) * page_size
     rows = conn.execute(f"SELECT {', '.join(LIST_COLUMNS)} FROM threats WHERE {w} "
                         f"ORDER BY COALESCE(published_at, '') DESC, threat_id LIMIT ? OFFSET ?",
-                        args + [max(1, min(int(limit), 500)), max(0, int(offset))]).fetchall()
-    return {"view": view.describe(), "filters": {k: v for k, v in (filters or {}).items() if v not in (None, "")},
-            "total": n, "limit": limit, "offset": offset, "items": [_clean(dict(r)) for r in rows]}
+                        args + [page_size, offset]).fetchall()
+    pages = -(-n // page_size)
+    return {"view": view.describe(), "filters": {k: v for k, v in (filters or {}).items() if v not in (None, "", [])},
+            "total": n, "page": page, "page_size": page_size, "pages": pages, "returned": len(rows),
+            "has_previous": page > 1 and n > 0, "has_next": offset + len(rows) < n,
+            "truncated": len(rows) < n, "items": [_clean(dict(r)) for r in rows]}
 
 
 def _clean(row: dict) -> dict:

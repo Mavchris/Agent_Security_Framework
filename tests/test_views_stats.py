@@ -169,6 +169,95 @@ class TestStats(_DB):
             self.conn.execute("DELETE FROM threats")
 
 
+class TestApiMatchesAudit(_DB):
+    """The /v1 figures are those of scripts/audit_counts.py: same functions."""
+
+    def setUp(self):
+        super().setUp()
+        from api.app import app
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("audit_counts", ROOT / "scripts" / "audit_counts.py")
+        self.audit = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(self.audit)
+        self.patch = patch.object(paths, "THREATS_DB", self.db)
+        self.patch.start()
+        self.client = TestClient(app)
+
+    def tearDown(self):
+        self.patch.stop()
+        super().tearDown()
+
+    def get(self, url):
+        r = self.client.get(url)
+        self.assertEqual(r.status_code, 200, r.text)
+        return r.json()
+
+    def norm(self, x):
+        return json.loads(json.dumps(x, default=str))
+
+    def test_every_figure_matches_the_audit(self):
+        for params in ({}, {"include_duplicates": True}, {k: True for k in INCLUSIONS}):
+            audit = self.norm(self.audit.collect(self.db, **params))
+            qs = "?" + "&".join(f"{k}=true" for k in params) if params else ""
+            self.assertEqual(self.get(f"/v1/overview{qs}"), audit["overview"], params)
+            self.assertEqual(self.get(f"/v1/axes{qs}"), audit["axes"], params)
+            self.assertEqual(self.get(f"/v1/crosstab{qs}"), audit["crosstab"], params)
+            self.assertEqual(self.get(f"/v1/products{qs}"), audit["products"], params)
+            self.assertEqual(self.get(f"/v1/severity{qs}"), audit["severity"], params)
+        self.assertEqual(self.get("/v1/overview")["tiles"]["total"], 4)
+        self.assertEqual(self.get("/v1/overview?include_synthetic=true&include_non_relevant=true"
+                                  "&include_duplicates=true&include_disabled_sources=true")["tiles"]["total"], 8)
+
+    def test_list_and_record(self):
+        lst = self.get("/v1/threats?ai_category=LLM01&ai_category=LLM06")
+        self.assertEqual(lst["total"], 3)
+        self.assertEqual(self.get("/v1/threats?include_duplicates=true")["total"], 5)
+        rec = self.get("/v1/threats/CENSYS-1")
+        self.assertEqual(rec["excluded_by"], ["synthetic placeholder rows"])
+        self.assertNotIn("test_payload", rec)
+        self.assertEqual(self.client.get("/v1/threats/NOPE").status_code, 404)
+        self.assertEqual(self.client.get("/v1/threats?flag=nope").status_code, 422)
+
+    def test_pagination_total_and_truncation(self):
+        url = "/v1/threats?include_duplicates=true&page_size=2"
+        pages = [self.get(f"{url}&page={p}") for p in (1, 2, 3, 4)]
+        self.assertEqual([(x["total"], x["pages"], x["returned"]) for x in pages[:3]], [(5, 3, 2), (5, 3, 2), (5, 3, 1)])
+        self.assertEqual([x["truncated"] for x in pages], [True, True, True, True])
+        self.assertEqual([x["has_next"] for x in pages], [True, True, False, False])
+        self.assertEqual([x["has_previous"] for x in pages], [False, True, True, True])
+        self.assertEqual(pages[3]["items"], [])                           # past the last page: empty, not an error
+        ids = [i["threat_id"] for x in pages for i in x["items"]]
+        self.assertEqual(len(ids), 5)
+        self.assertEqual(len(set(ids)), 5)                                # no overlap, no gap
+        whole = self.get("/v1/threats?include_duplicates=true")
+        self.assertEqual((whole["truncated"], whole["has_next"], whole["returned"]), (False, False, 5))
+        self.assertEqual([i["threat_id"] for i in whole["items"]], ids)   # same stable order
+        for bad in ("page=0", "page_size=0", "page_size=201", "page=x"):
+            self.assertEqual(self.client.get(f"/v1/threats?{bad}").status_code, 422, bad)
+
+    def test_read_only_and_security_headers(self):
+        r = self.client.get("/v1/view")
+        self.assertEqual(r.headers["x-content-type-options"], "nosniff")
+        self.assertIn("default-src 'none'", r.headers["content-security-policy"])
+        self.assertTrue(r.json()["default"])
+        for path in ("/v1/threats", "/v1/overview", "/v1/threats/NVD-CVE-2026-0001"):
+            for method in ("post", "put", "patch", "delete"):
+                self.assertEqual(getattr(self.client, method)(path).status_code, 405, (method, path))
+        before = os.path.getmtime(self.db)
+        self.get("/v1/overview")
+        self.get("/v1/threats?q=x")
+        self.assertEqual(os.path.getmtime(self.db), before)
+
+    def test_audit_script_cli_runs(self):
+        import contextlib
+        import io
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            self.assertEqual(self.audit.main(["--db", self.db]), 0)
+        self.assertIn("Threats: 4", buf.getvalue())
+        self.assertIn("VIEW: default", buf.getvalue())
+
+
 class TestCollectionLog(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.mkdtemp()
@@ -233,6 +322,10 @@ class TestEveryConsumerUsesTheView(unittest.TestCase):
         finally:
             shutil.rmtree(tmp)
 
+    def test_api_listens_locally_by_default(self):
+        text = (ROOT / "api" / "app.py").read_text(encoding="utf-8")
+        self.assertIn('os.getenv("ASIF_API_HOST", "127.0.0.1")', text)
+        self.assertNotIn('host="0.0.0.0"', text)
 
 
 if __name__ == "__main__":

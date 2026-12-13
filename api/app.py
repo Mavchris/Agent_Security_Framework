@@ -40,6 +40,25 @@ app.add_middleware(
 )
 
 
+# Read-only routes of the dashboards (Vague D1 part 5): default view, figures
+# from core.stats (the functions scripts/audit_counts.py prints).
+from api.v1 import router as v1_router  # noqa: E402
+
+app.include_router(v1_router)
+
+
+@app.middleware("http")
+async def v1_security_headers(request: Request, call_next):
+    """JSON-only routes: no sniffing, nothing to embed or run."""
+    response = await call_next(request)
+    if request.url.path.startswith("/v1"):
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["Content-Security-Policy"] = "default-src 'none'; frame-ancestors 'none'"
+        response.headers["Referrer-Policy"] = "no-referrer"
+        response.headers["Cache-Control"] = "no-store"
+    return response
+
+
 @app.exception_handler(Exception)
 async def unhandled_exception_handler(request: Request, exc: Exception):
     """Log the real exception server-side; never leak str(e) to the client
@@ -70,7 +89,8 @@ async def root():
             "/stats": "Get statistics",
             "/threats/{threat_id}": "Get specific threat",
             "/agents": "List registered agents (requires X-API-Key)",
-            "/health": "Health check"
+            "/health": "Health check",
+            "/v1/...": "Read-only dashboard routes (default view; see /docs)"
         }
     }
 
@@ -774,4 +794,7 @@ async def get_scan_results(scan_id: int, _: str = Depends(rate_limited("read")))
 
 if __name__ == "__main__":
     import uvicorn
-    uvicorn.run(app, host="0.0.0.0", port=8000)
+    # Local only by default: the /v1 routes and several others have no API
+    # key. Set ASIF_API_HOST (e.g. 0.0.0.0) only behind authentication and
+    # rate limiting - see SECURITY.md.
+    uvicorn.run(app, host=os.getenv("ASIF_API_HOST", "127.0.0.1"), port=int(os.getenv("ASIF_API_PORT", "8000")))
