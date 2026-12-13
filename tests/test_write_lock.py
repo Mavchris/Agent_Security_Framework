@@ -151,7 +151,7 @@ class TestEntryPoints(LockTest):
                    "backfill_item_type_2026_12", "severity_not_applicable_2026_12", "reload_product_2026_12",
                    "refresh_truncated_descriptions_2026_12", "refresh_arxiv_abstracts_2026_12",
                    "backfill_publication_dates_2026_12", "backfill_github_dates_2026_12",
-                   "classify_asi_2026_12"]
+                   "classify_asi_2026_12", "reload_euvd_aliases_2026_12"]
         for name in writers:
             text = (ROOT / "scripts" / "maintenance" / f"{name}.py").read_text(encoding="utf-8")
             self.assertIn("locked_main(main", text, name)

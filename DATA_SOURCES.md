@@ -97,6 +97,8 @@ Off-topic threats stay in the database with `ai_relevant = 0` (quarantine) - nev
 
 Rows are never merged or deleted. `canonical_id` holds the record's main public id - a CVE from the `threat_id` itself, a title starting with a CVE id, exactly one CVE among the record's aliases (EUVD publishes CVE/GHSA aliases, now stored in `cve_aliases`), otherwise a GHSA id. Descriptions are not searched (they often cite other, related CVEs), and titles are never compared: the audit found e.g. 12 FSTEC entries with the same generic title for 12 distinct vulnerabilities. Rows sharing a `canonical_id` point to one reference row through `duplicate_of` (reference: a row with a CVSS score first, then a CVSS-derived severity, then a vendor rating, then the oldest). Synthetic rows get no `canonical_id` and are never linked.
 
+68 EUVD rows collected before the aliases were stored had none. `scripts/maintenance/reload_euvd_aliases_2026_12.py` reads them again from the EUVD record (`https://euvdservices.enisa.europa.eu/api/enisaid?id=<EUVD id>`), then links with the same `canonical_id` / `link_duplicates` as the pipeline (dry-run simulates the linking on an in-memory copy; `--apply`: backup and log). Applied on 2026-12-13, first to EUVD-2026-52406 (alias CVE-2026-18655, now a duplicate of NVD-CVE-2026-18655), then to the 67 others.
+
 Live per-source counts are available via the `/stats` API endpoint or the Catalog dashboard rather than hardcoded here, since they change every time the pipeline runs.
 
 ## Translation of non-English sources
