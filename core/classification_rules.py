@@ -49,6 +49,11 @@ Refined AFTER the single test measurement (maintainer, checkpoint 4,
 (weakness xss, no action of the model named) -> LLM05, not LLM01; the
 LLM06 allowlist must be about the agent's commands/tools/actions/domains.
 classification_reason lists every AI category detected, not only the one kept.
+Also after the measurement (maintainer, 2026-12-13): on a product listed in
+config/agent_products.json, a bypass of an approval or allowlist is an agent
+guardrail (LLM06) even without the word "agent" in the sentence (not an
+allowlist of users / senders / channels); xss whose content came in through
+poisoning (LLM04/LLM08), not only prompt injection, is LLM05 too.
 
 not_ai_specific means "no AI-specific mechanism detected by these rules",
 not a proof that the flaw has nothing AI-specific (default, low confidence).
@@ -167,6 +172,38 @@ AI_KEYWORDS = {
 # The injected content makes the model / agent act (not only shown to the user).
 _STEERS_ACTIONS = _rx(r"(execut|run|invok|call)\w* (\w+ ){0,3}(tools?|commands?|code|actions?)",
                       r"tool calls?", r"exfiltrat", r"on behalf of", r"commands executed by the agent")
+# Product in config/agent_products.json (maintainer, after the measurement,
+# 2026-12-13): a bypass of an approval / allowlist counts as an agent
+# guardrail (LLM06) even when "agent" is not in the sentence - unless the
+# allowlist is about who may talk to the agent (users, senders, channels).
+_GUARDRAIL_BYPASS = _rx(r"(approval|allowlist|allow-list|whitelist)\w*( check| gat\w+| polic\w+)? (bypass|circumvent|evasion|mismatch|skip)",
+                        r"(bypass|circumvent|evad|skip)\w* (\w+ ){0,3}(approval|allowlist|allow-list|whitelist)",
+                        r"(without|no) (\w+ ){0,1}(user |human )?approval", r"auto-approv\w+")
+# An allowlist of who may talk to the agent or of where content is fetched
+# from (users, senders, channels, callers, hosts, URLs, media) is not a
+# guardrail on the agent's own actions.
+_NOT_AGENT_ALLOWLIST = _rx(r"\b(users?|senders?|dms?|groups?|channels?|members?|guilds?|chats?|contacts?|callers?|"
+                           r"inbound|allowfrom|hosts?|urls?|domains?|media|origins?|ips?)\b",
+                           r"whitelist_urls", r"allowhosts")
+
+
+# ...except the domains / URLs the agent itself may navigate to (browser-use,
+# maintainer 2026-12-13): that list bounds the agent's actions.
+_AGENT_NAVIGATION = _rx(r"(llm|model|agent|ai)[- ](controlled|driven|initiated) (navigation|browsing|requests?)",
+                        r"navigat\w* (of|by) the (agent|llm|model)", r"(agent|llm|model)'?s? (navigation|browsing)")
+
+
+def _agent_guardrail_bypass(text):
+    """First approval / allowlist bypass that bounds the agent's actions, or None."""
+    navigation = _AGENT_NAVIGATION.search(text)
+    for m in _GUARDRAIL_BYPASS.finditer(text):
+        if re.search(r"allow-?list|whitelist", m.group(0), re.I) and not navigation and \
+                _NOT_AGENT_ALLOWLIST.search(text[max(0, m.start() - 40):m.end() + 100]):
+            continue
+        return m.group(0)
+    return None
+
+
 # Tie-break between AI categories found in one text (MCP/agent rule: LLM01,
 # then LLM05, then LLM06). ATLAS case studies keep the map's own priority.
 AI_PRIORITY = ["LLM01", "LLM03", "LLM04", "LLM08", "LLM05", "LLM06", "LLM07", "LLM02", "LLM09", "LLM10",
@@ -177,6 +214,13 @@ _LLM10_TERMS = _rx(r"\binference\b", r"completions?\b", r"max_(new_)?tokens", r"
                    r"generation request")
 _UNTRUSTED_LOAD = _rx(r"untrusted control sphere", r"without integrity check", r"trust_remote_code",
                       r"(load|download)\w* (an? )?(untrusted|arbitrary|malicious|remote) model")
+
+
+def _agent_product(product):
+    """Normalised product name if it is in config/agent_products.json."""
+    from core.agent_rules import _norm, agent_products
+    p = _norm(product)
+    return p if p and p in agent_products() else None
 
 
 def _priority():
@@ -299,16 +343,21 @@ def classify_ai(row, weakness_class) -> Tuple[str, str, str, str]:
         combined.setdefault("LLM10", f"resource exhaustion on model serving ({_LLM10_TERMS.search(text).group(0)})")
     if "LLM06" in hits:
         hits["LLM06"] = f"{hits['LLM06']}: guardrail on agent actions"
+    elif _agent_product(row.get("product")) and _agent_guardrail_bypass(text):
+        hits["LLM06"] = (f"{_agent_guardrail_bypass(text)}: guardrail of an agent product "
+                         f"({_agent_product(row.get('product'))})")
     allc = {**combined, **hits}
     # Injected content only displayed without escaping (no action of the model
-    # named): improper output handling, LLM05 - not LLM01.
-    if "LLM01" in allc and weakness_class == "xss" and not _STEERS_ACTIONS.search(text):
-        allc["LLM05"] = f"injected content ({allc.pop('LLM01')}) displayed without escaping"
+    # named): improper output handling, LLM05 - not LLM01, and not LLM04/LLM08
+    # when the poisoning is only the way the content got in (2026-12-13).
+    injected = [c for c in ("LLM01", "LLM04", "LLM08") if c in allc]
+    if injected and weakness_class == "xss" and not _STEERS_ACTIONS.search(text):
+        allc["LLM05"] = f"injected content ({', '.join(allc.pop(c) for c in injected)}) displayed without escaping"
     if allc:
         cat = _first_by(AI_PRIORITY, allc)
         method = "combined" if cat in combined and cat not in hits else "keywords"
         conf = "medium" if len(allc) == 1 or cat == "LLM01" else "low"
-        why = f"{cat}: {allc[cat]}; detected: {', '.join(sorted(set(allc) | ({'LLM01'} if 'LLM01' in hits else set())))}"
+        why = f"{cat}: {allc[cat]}; detected: {', '.join(sorted(set(allc) | set(hits)))}"
         return cat, method, conf, why
     if weakness_class in ("not_applicable",):
         return "unknown", "default", "low", "no AI mechanism named"

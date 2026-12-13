@@ -151,6 +151,47 @@ class TestAI(unittest.TestCase):
         self.assertEqual(cat, "LLM01")
         self.assertIn("detected: LLM01, LLM05", why)
 
+    def test_agent_product_approval_or_allowlist_bypass_is_llm06(self):
+        # Post-measurement rule (2026-12-13): NVD-CVE-2026-110206 (Roo Code) - no "agent" in the sentence.
+        roo = ("Roo Code through 3.54.0 contains a command approval bypass vulnerability in parseCommandLine() "
+               "that allows attackers to auto-approve arbitrary shell commands. Attackers using indirect prompt "
+               "injection can submit commands that pass the echo allowlist check.")
+        cat, _, _, why = self.a(description=roo, product="roo_code")
+        self.assertEqual(cat, "LLM01")                       # tie-break LLM01 > LLM06 unchanged
+        self.assertIn("detected: LLM01, LLM06", why)
+        self.assertEqual(self.a(description="Approval Bypass in the shell tool", product="PyPI/praisonai")[0],
+                         "LLM06")
+        # Same text, product not in config/agent_products.json: unchanged.
+        self.assertEqual(self.a(description="Approval Bypass in the shell tool", product="some-cms")[0],
+                         "not_ai_specific")
+        # Allowlists of who may talk to the agent or of where content comes from: not a guardrail.
+        for text in ("OpenClaw has an inbound allowlist policy bypass in voice-call extension (empty caller ID)",
+                     "impact is channel/member allowlist bypass rather than a broader auth break",
+                     "redirect handling could bypass configured media host allowlists",
+                     "### Authentication bypass via whitelist\n export const WHITELIST_URLS = ['/api/v1/"):
+            self.assertEqual(self.a(description=text, product="npm/openclaw")[0], "not_ai_specific", text)
+
+    def test_agent_navigation_domain_allowlist_vs_input_url_whitelist(self):
+        # browser-use (EUVD-2026-134596 / NVD-CVE-2026-136453): the domains the agent may navigate to bound
+        # its actions -> LLM06 (ASI02), even with "domain" right next to the allowlist.
+        nav = ("browser-use contains an allowlist bypass: attackers bypass domain restrictions to redirect an "
+               "LLM-controlled navigation to an arbitrary host")
+        self.assertEqual(self.a(description=nav, product="PyPI/browser-use")[0], "LLM06")
+        # Flowise WHITELIST_URLS: URLs allowed in without authentication -> not an agent guardrail.
+        flowise = ("### Authentication bypass via whitelist\n export const WHITELIST_URLS = ['/api/v1/verify', "
+                   "'/api/v1/public-chatflows']")
+        self.assertEqual(self.a("authz", description=flowise, product="npm/flowise")[0], "not_ai_specific")
+
+    def test_poisoned_content_only_displayed_is_llm05(self):
+        # NVD-CVE-2026-40112: the poisoning is only how the content got in; the flaw is the rendering.
+        text = ("the Flask API endpoint renders agent output as HTML without effective sanitization. An attacker "
+                "who can influence agent input (via RAG data poisoning, web scraping results, or prompt "
+                "injection) can inject arbitrary JavaScript that executes in the browser")
+        cat, _, _, why = self.a("xss", description=text)
+        self.assertEqual(cat, "LLM05")
+        self.assertIn("detected: LLM01, LLM04, LLM05", why)
+        self.assertEqual(self.a("other", description="training data poisoning of the model")[0], "LLM04")
+
     def test_resource_exhaustion_on_inference_is_llm10(self):
         self.assertEqual(self.a("dos_resource", description="unbounded max_tokens exhausts the server")[0], "LLM10")
         self.assertEqual(self.a("dos_resource", description="infinite loop in the parser")[0], "not_ai_specific")
