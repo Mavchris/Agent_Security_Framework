@@ -19,13 +19,16 @@ Usage (repo root):
 import argparse
 import json
 import os
-import shutil
 import sqlite3
 import sys
 from collections import Counter
 from datetime import datetime
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+sys.path.insert(0, ROOT)
+
+from core.db_backup import backup_db  # noqa: E402
+
 SOURCES = ("GitHub", "ArXiv")
 
 
@@ -43,7 +46,7 @@ def migrate(db_path, apply=False, log_dir=None):
     if apply and rows:
         stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
         backup = os.path.join(os.path.dirname(db_path), f"threats_before_severity_na_{stamp}.bak")
-        shutil.copy2(db_path, backup)
+        backup = backup_db(db_path, backup)
         conn = sqlite3.connect(db_path)
         conn.executemany("UPDATE threats SET severity = 'unknown', severity_source = 'not_applicable' "
                          "WHERE id = ?", [(r[0],) for r in rows])

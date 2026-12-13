@@ -17,7 +17,6 @@ Usage (repo root):
 import argparse
 import json
 import os
-import shutil
 import sqlite3
 import sys
 from collections import Counter
@@ -26,6 +25,7 @@ from datetime import datetime
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, ROOT)
 
+from core.db_backup import backup_db  # noqa: E402
 from core.data_quality import ensure_columns, item_type_for  # noqa: E402
 
 
@@ -44,7 +44,7 @@ def backfill(db_path, apply=False, log_dir=None):
     if apply and to_write:
         stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
         backup = os.path.join(os.path.dirname(db_path), f"threats_before_item_type_{stamp}.bak")
-        shutil.copy2(db_path, backup)
+        backup = backup_db(db_path, backup)
         conn = sqlite3.connect(db_path)
         ensure_columns(conn)
         conn.executemany("UPDATE threats SET item_type = ? WHERE id = ? AND item_type IS NULL",

@@ -26,7 +26,6 @@ Usage (repo root):
 import argparse
 import json
 import os
-import shutil
 import sqlite3
 import sys
 import time
@@ -38,6 +37,7 @@ import requests
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, ROOT)
 
+from core.db_backup import backup_db  # noqa: E402
 from core.data_quality import MAX_DESCRIPTION_CHARS  # noqa: E402
 
 OLD_LIMIT = 1000
@@ -112,7 +112,7 @@ def refresh(db_path, apply=False, trial=3, get=requests.get, pause=3.0, log_dir=
     refreshed = [r for r in results if r["status"] == "refreshed"]
     if apply and refreshed and status == "complete":
         backup = os.path.join(os.path.dirname(db_path), f"threats_before_arxiv_refresh_{stamp}.bak")
-        shutil.copy2(db_path, backup)
+        backup = backup_db(db_path, backup)
         conn = sqlite3.connect(db_path)
         conn.executemany("UPDATE threats SET description = ? WHERE id = ? AND length(description) = ?",
                          [(r["new"], r["id"], OLD_LIMIT) for r in refreshed])

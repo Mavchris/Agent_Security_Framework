@@ -30,7 +30,6 @@ import argparse
 import json
 import os
 import re
-import shutil
 import sqlite3
 import sys
 import time
@@ -41,6 +40,7 @@ import requests
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, ROOT)
 
+from core.db_backup import backup_db  # noqa: E402
 from core.data_quality import published_day  # noqa: E402
 
 SOURCES = ("EUVD", "CNVD", "FSTEC", "JVN", "CERT-FR")
@@ -192,7 +192,7 @@ def backfill(db_path, apply=False, limit=None, get=requests.get, pause=1.0, log_
     filled = [r for r in results if r["status"] == "filled"]
     if apply and filled:
         backup = os.path.join(os.path.dirname(db_path), f"threats_before_pubdate_backfill_{stamp}.bak")
-        shutil.copy2(db_path, backup)
+        backup = backup_db(db_path, backup)
         conn = sqlite3.connect(db_path)
         for r in filled:
             conn.execute("UPDATE threats SET published_at = ?, published_precision = ? "

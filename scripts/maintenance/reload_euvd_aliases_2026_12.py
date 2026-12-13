@@ -21,7 +21,6 @@ change log in logs/. Idempotent: a second pass selects nothing new.
 import argparse
 import json
 import os
-import shutil
 import sqlite3
 import sys
 import time
@@ -30,6 +29,7 @@ from datetime import datetime
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, ROOT)
 
+from core.db_backup import backup_db  # noqa: E402
 from core.data_quality import canonical_id, ensure_columns, link_duplicates, parse_aliases  # noqa: E402
 
 API = "https://euvdservices.enisa.europa.eu/api/enisaid"
@@ -102,7 +102,7 @@ def run(db_path, apply=False, ids=None, max_calls=100, get=None, pause=0.7, log_
     stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
     if apply and updates:
         backup = os.path.join(os.path.dirname(os.path.abspath(db_path)), f"threats_before_euvd_aliases_{stamp}.bak")
-        shutil.copy2(db_path, backup)
+        backup = backup_db(db_path, backup)
         report["backup"] = backup
         conn = sqlite3.connect(db_path)
         ensure_columns(conn)

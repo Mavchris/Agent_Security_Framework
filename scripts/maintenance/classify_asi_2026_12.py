@@ -19,7 +19,6 @@ import argparse
 import json
 import os
 import random
-import shutil
 import sqlite3
 import sys
 from collections import Counter, defaultdict
@@ -28,6 +27,7 @@ from datetime import datetime
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, ROOT)
 
+from core.db_backup import backup_db  # noqa: E402
 from core.agent_rules import ASI_COLUMNS, classify_asi  # noqa: E402
 from core.data_quality import ensure_columns  # noqa: E402
 
@@ -84,7 +84,7 @@ def run(db_path, apply=False, sample=30, seed=20261213, log_dir=None):
     stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
     if apply and results:
         backup = os.path.join(os.path.dirname(os.path.abspath(db_path)), f"threats_before_asi_{stamp}.bak")
-        shutil.copy2(db_path, backup)
+        backup = backup_db(db_path, backup)
         report["backup"] = backup
         conn = sqlite3.connect(db_path)
         ensure_columns(conn)

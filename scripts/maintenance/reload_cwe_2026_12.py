@@ -29,7 +29,6 @@ says whether it came from the cache or a live call.
 import argparse
 import json
 import os
-import shutil
 import sqlite3
 import sys
 import time
@@ -40,6 +39,7 @@ import requests
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, ROOT)
 
+from core.db_backup import backup_db  # noqa: E402
 from core.data_quality import ensure_columns, real_cwe_ids  # noqa: E402
 
 NVD_URL = "https://services.nvd.nist.gov/rest/json/cves/2.0"
@@ -177,7 +177,7 @@ def reload_cwe(db_path, apply=False, get=requests.get, api_key=None, cache_path=
 
     if apply and to_write:
         backup = os.path.join(os.path.dirname(os.path.abspath(db_path)), f"threats_before_cwe_{stamp}.bak")
-        shutil.copy2(db_path, backup)
+        backup = backup_db(db_path, backup)
         report["backup"] = backup
         conn = sqlite3.connect(db_path)
         ensure_columns(conn)

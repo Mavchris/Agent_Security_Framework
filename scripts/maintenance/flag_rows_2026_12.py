@@ -17,7 +17,6 @@ Usage (repo root):
 import argparse
 import json
 import os
-import shutil
 import sqlite3
 import sys
 from datetime import datetime
@@ -25,6 +24,7 @@ from datetime import datetime
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, ROOT)
 
+from core.db_backup import backup_db  # noqa: E402
 from core.data_quality import RECORD_FLAGS, add_flag, ensure_columns  # noqa: E402
 
 
@@ -54,7 +54,7 @@ def flag_rows(db_path, flag, ids=None, source=None, apply=False, log_dir=None, r
     if apply and changes:
         stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
         backup = os.path.join(os.path.dirname(db_path), f"threats_before_flag_{flag}_{stamp}.bak")
-        shutil.copy2(db_path, backup)
+        backup = backup_db(db_path, backup)
         conn = sqlite3.connect(db_path)
         ensure_columns(conn)
         conn.executemany("UPDATE threats SET record_flags = ? WHERE id = ?",

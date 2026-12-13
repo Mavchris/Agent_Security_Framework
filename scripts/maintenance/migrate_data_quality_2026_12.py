@@ -51,6 +51,7 @@ from datetime import datetime
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, ROOT)
 
+from core.db_backup import backup_db  # noqa: E402
 from core.data_quality import (  # noqa: E402
     SYNTHETIC_SOURCES, arxiv_published_month, canonical_id, ensure_columns,
     link_duplicates, parse_aliases, parse_cvss_score, published_day,
@@ -223,13 +224,13 @@ def migrate(db_path, data_dir, apply=False, log_dir=None, changes_out=None):
     if apply:
         stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
         backup = os.path.join(os.path.dirname(db_path), f"threats_before_dq_migration_{stamp}.bak")
-        shutil.copy2(db_path, backup)
+        backup = backup_db(db_path, backup)
         report["backup"] = backup
         target = db_path
     else:
         tmpdir = tempfile.mkdtemp()
         target = os.path.join(tmpdir, "threats_dry_run.db")
-        shutil.copy2(db_path, target)
+        target = backup_db(db_path, target)
 
     conn = sqlite3.connect(target)
     try:

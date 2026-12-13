@@ -25,7 +25,6 @@ import argparse
 import json
 import os
 import re
-import shutil
 import sqlite3
 import sys
 from datetime import datetime
@@ -33,6 +32,7 @@ from datetime import datetime
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, ROOT)
 
+from core.db_backup import backup_db  # noqa: E402
 from core.data_quality import MAX_DESCRIPTION_CHARS  # noqa: E402
 from core.relevance import assess_relevance  # noqa: E402
 
@@ -97,7 +97,7 @@ def refresh(db_path, apply=False, all_truncated=False, scraper=None, log_dir=Non
     if apply and report["refreshed"]:
         stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
         backup = os.path.join(os.path.dirname(db_path), f"threats_before_desc_refresh_{stamp}.bak")
-        shutil.copy2(db_path, backup)
+        backup = backup_db(db_path, backup)
         conn = sqlite3.connect(db_path)
         for e in results:
             if e["status"] == "refreshed":

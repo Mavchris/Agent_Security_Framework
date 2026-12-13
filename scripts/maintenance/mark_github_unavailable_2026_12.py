@@ -19,7 +19,6 @@ Usage (repo root):
 import argparse
 import json
 import os
-import shutil
 import sqlite3
 import sys
 import time
@@ -31,6 +30,7 @@ from dotenv import load_dotenv
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, ROOT)
 
+from core.db_backup import backup_db  # noqa: E402
 from core.data_quality import add_flag, ensure_columns  # noqa: E402
 
 REPO_URL = "https://api.github.com/repositories/{}"
@@ -83,7 +83,7 @@ def mark(db_path, token, apply=False, get=requests.get, pause=0.2, log_dir=None,
     if apply and (to_mark or aborted):
         if to_mark:
             backup = os.path.join(os.path.dirname(db_path), f"threats_before_github_unavailable_{stamp}.bak")
-            shutil.copy2(db_path, backup)
+            backup = backup_db(db_path, backup)
             conn = sqlite3.connect(db_path)
             ensure_columns(conn)  # record_flags on an older database (ALTER only, idempotent)
             conn.executemany("UPDATE threats SET record_flags = ? WHERE id = ?",

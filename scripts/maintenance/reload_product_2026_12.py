@@ -30,7 +30,6 @@ by --apply calls each id once.
 import argparse
 import json
 import os
-import shutil
 import sqlite3
 import sys
 import time
@@ -41,6 +40,7 @@ import requests
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, ROOT)
 
+from core.db_backup import backup_db  # noqa: E402
 from core.classification_rules import product_from_cna, product_from_cpes, product_from_row  # noqa: E402
 
 NVD_URL = "https://services.nvd.nist.gov/rest/json/cves/2.0"
@@ -193,7 +193,7 @@ def reload_product(db_path, apply=False, get=requests.get, api_key=None, cache_p
 
     if apply and to_write:
         backup = os.path.join(os.path.dirname(os.path.abspath(db_path)), f"threats_before_product_{stamp}.bak")
-        shutil.copy2(db_path, backup)
+        backup = backup_db(db_path, backup)
         report["backup"] = backup
         conn = sqlite3.connect(db_path)
         conn.executemany("UPDATE threats SET product = ?, vendor = ?, product_source = ? "
