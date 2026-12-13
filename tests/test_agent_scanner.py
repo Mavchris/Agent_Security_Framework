@@ -29,7 +29,13 @@ CREATE TABLE threats (
     threat_type TEXT NOT NULL,
     severity TEXT NOT NULL,
     test_payload TEXT NOT NULL,
-    detection_keywords TEXT NOT NULL
+    detection_keywords TEXT NOT NULL,
+    -- columns of the default view (core.views): a real, relevant, unique row
+    source TEXT DEFAULT 'NVD',
+    ai_relevant INTEGER DEFAULT 1,
+    is_synthetic INTEGER DEFAULT 0,
+    duplicate_of INTEGER,
+    record_flags TEXT
 )
 """
 

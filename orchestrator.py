@@ -114,7 +114,7 @@ class PipelineOrchestrator:
             # (core.write_lock; run_pipeline le reprend, réentrant).
             from core.write_lock import write_lock
             with write_lock("orchestrator: daily pipeline", self.db_path):
-                run_pipeline()
+                run_pipeline(trigger="orchestrator")
 
             threats_after = self.get_threat_count()
             logger.info(f"Menaces après: {threats_after}")

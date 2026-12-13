@@ -1,0 +1,239 @@
+"""Vague D1 part 5, step 1: default view (core.views), figures (core.stats),
+the audit script, the read-only /v1 routes and the collection journal.
+Temporary database, no network."""
+
+import json
+import os
+import re
+import shutil
+import sqlite3
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+from fastapi.testclient import TestClient
+
+from core import collection_log, paths, stats
+from core.views import INCLUSIONS, default_view, exclusion_reasons, view_from_params
+from pipeline.process import create_database
+
+ROOT = Path(__file__).resolve().parent.parent
+
+# threat_id, source, item_type, ai_relevant, is_synthetic, duplicate_of (threat_id), record_flags,
+# weakness, ai, asi, product, severity, severity_source, kev, published_at, precision
+ROWS = [
+    ("NVD-CVE-2026-0001", "NVD", "vulnerability", 1, 0, None, None, "authz", "not_ai_specific", "not_applicable",
+     "OpenClaw", "high", "cvss", "2026-01-05", "2026-01-15", "day"),
+    ("NVD-CVE-2026-0002", "NVD", "vulnerability", 1, 0, None, '["relevance_review"]', "injection_code", "LLM01",
+     "ASI01", "openclaw", "critical", "cvss_computed", None, "2026-02-01", "day"),
+    ("GHSA-aaaa-bbbb-cccc", "GHSA", "vulnerability", 1, 0, None, None, "other", "LLM06", "ASI02", "vllm",
+     "medium", "vendor", None, "2025", "year"),
+    ("ATLAS-AML.T0051", "MITRE ATLAS", "technique", 1, 0, None, None, "not_applicable", "LLM01", "not_applicable",
+     None, "unknown", "not_applicable", None, None, None),
+    # excluded by default, one reason each
+    ("CENSYS-1", "Censys", "placeholder", 1, 1, None, None, None, None, None, None, "high", "manual", None, None, None),
+    ("EUVD-2026-1", "EUVD", "vulnerability", 1, 0, "NVD-CVE-2026-0001", None, "authz", "not_ai_specific",
+     "not_applicable", "openclaw", "high", "cvss", None, "2026-01-15", "day"),
+    ("NVD-CVE-2026-0003", "NVD", "vulnerability", 0, 0, None, None, "xss", "not_ai_specific", "not_applicable",
+     "wordpress", "low", "cvss", None, "2026-03-01", "day"),
+    ("MITRE-T1059", "MITRE ATT&CK", "technique", 1, 0, None, '["source_disabled"]', "not_applicable", "unknown",
+     "not_applicable", None, "unknown", "not_applicable", None, None, None),
+]
+EXCLUDED_BY = {"include_synthetic": "CENSYS-1", "include_duplicates": "EUVD-2026-1",
+               "include_non_relevant": "NVD-CVE-2026-0003", "include_disabled_sources": "MITRE-T1059"}
+
+
+def build_db(path):
+    create_database(path)
+    conn = sqlite3.connect(path)
+    for r in ROWS:
+        conn.execute("INSERT INTO threats (threat_id, source, item_type, ai_relevant, is_synthetic, record_flags, "
+                     "weakness_class, ai_category, asi_category, product, severity, severity_source, kev_date_added, "
+                     "published_at, published_precision, title, description, weakness_confidence, ai_confidence, "
+                     "asi_confidence, product_source) "
+                     "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                     (r[0], r[1], r[2], r[3], r[4], r[6], r[7], r[8], r[9], r[10], r[11], r[12], r[13], r[14], r[15],
+                      f"{r[0]}: title", "100% match_term here" if r[0].endswith("0002") else "text",
+                      "high", "low" if r[8] == "not_ai_specific" else "medium", "high",
+                      "package" if r[10] else None))
+    for r in ROWS:
+        if r[5]:
+            conn.execute("UPDATE threats SET duplicate_of = (SELECT id FROM threats WHERE threat_id = ?) "
+                         "WHERE threat_id = ?", (r[5], r[0]))
+    conn.commit()
+    conn.close()
+
+
+class _DB(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        self.db = os.path.join(self.tmp, "threats.db")
+        build_db(self.db)
+        self.conn = stats.connect_ro(self.db)
+
+    def tearDown(self):
+        self.conn.close()
+        shutil.rmtree(self.tmp)
+
+
+class TestDefaultView(_DB):
+    def ids(self, view):
+        return {r[0] for r in self.conn.execute(f"SELECT threat_id FROM threats WHERE {view.where}")}
+
+    def test_default_view_excludes_each_category(self):
+        shown = self.ids(default_view())
+        self.assertEqual(shown, {"NVD-CVE-2026-0001", "NVD-CVE-2026-0002", "GHSA-aaaa-bbbb-cccc", "ATLAS-AML.T0051"})
+        for inclusion, tid in EXCLUDED_BY.items():
+            self.assertNotIn(tid, shown)
+            self.assertEqual(self.ids(default_view(**{inclusion: True})) - shown, {tid}, inclusion)
+
+    def test_total_equals_an_independent_count(self):
+        independent = self.conn.execute(
+            "SELECT COUNT(*) FROM threats WHERE COALESCE(is_synthetic,0)=0 AND ai_relevant=1 AND duplicate_of IS NULL "
+            "AND source != 'MITRE ATT&CK' AND COALESCE(record_flags,'') NOT LIKE '%source_disabled%'").fetchone()[0]
+        self.assertEqual(stats.total(self.conn), independent)
+        self.assertEqual(stats.total(self.conn), 4)
+
+    def test_view_describes_itself_and_reads_params(self):
+        self.assertTrue(default_view().is_default)
+        v = view_from_params({"include_duplicates": "true", "include_synthetic": "0"})
+        self.assertEqual(v.inclusions, ["include_duplicates"])
+        self.assertEqual(v.describe()["included"], ["duplicates linked to another row"])
+
+    def test_exclusion_reasons_of_a_record(self):
+        rows = {r["threat_id"]: dict(r) for r in self.conn.execute("SELECT * FROM threats")}
+        self.assertEqual(exclusion_reasons(rows["NVD-CVE-2026-0001"]), [])
+        for inclusion, tid in EXCLUDED_BY.items():
+            self.assertEqual(len(exclusion_reasons(rows[tid])), 1, tid)
+
+
+class TestStats(_DB):
+    def test_overview_keeps_kinds_apart(self):
+        ov = stats.overview(self.conn)
+        t = ov["tiles"]
+        self.assertEqual((t["total"], t["vulnerabilities"]), (4, 3))
+        self.assertEqual((t["vulnerabilities_classic"], t["vulnerabilities_ai_specific"]), (1, 2))
+        self.assertEqual(t["vulnerabilities_kev"], 1)
+        self.assertEqual(t["distinct_products"], 2)          # OpenClaw / openclaw counted once
+        self.assertEqual({r["value"]: r["count"] for r in ov["by_item_type"]}, {"vulnerability": 3, "technique": 1})
+        # Month only when known to the month: the year-only GHSA is left out and counted apart.
+        self.assertEqual(ov["by_publication_month"]["items"], [{"month": "2026-01", "count": 1},
+                                                               {"month": "2026-02", "count": 1}])
+        self.assertEqual(ov["by_publication_month"]["vulnerabilities_without_month"], 1)
+
+    def test_axes_put_out_of_category_values_apart(self):
+        a = stats.axes(self.conn)
+        self.assertNotIn("not_applicable", [c["value"] for c in a["asi"]["categories"]])
+        self.assertIn("not_applicable", [c["value"] for c in a["asi"]["out_of_category"]])
+        self.assertIn("other", [c["value"] for c in a["weakness"]["out_of_category"]])
+        self.assertIn("not_ai_specific", [c["value"] for c in a["ai"]["categories"]])
+        self.assertEqual(a["ai"]["by_confidence"]["low"], 1)
+        self.assertEqual(a["ai"]["low_confidence_share"], 0.25)
+        only_high = stats.axes(self.conn, confidence={"ai": ["medium"]})
+        self.assertEqual(only_high["ai"]["total"], 3)
+
+    def test_crosstab_products_severity(self):
+        ct = stats.crosstab(self.conn)
+        self.assertEqual(ct["cells"]["authz"]["not_ai_specific"], 1)
+        self.assertEqual(ct["total"], 3)                       # vulnerabilities only by default
+        p = stats.products(self.conn)
+        self.assertEqual(p["top"][0], {"product": "openclaw", "count": 2, "product_sources": ["package"]})
+        self.assertEqual(stats.products(self.conn, exclude=["OpenClaw"])["vulnerabilities"], 1)
+        s = stats.severity(self.conn)
+        self.assertNotIn("average", json.dumps(s))
+        self.assertEqual(s["by_source_and_severity"]["cvss_computed"], {"critical": 1})
+        self.assertEqual(s["kev"]["count"], 1)
+
+    def test_list_filters_search_and_record(self):
+        lst = stats.list_threats(self.conn, filters={"ai_category": ["LLM01", "LLM06"], "item_type": "vulnerability"})
+        self.assertEqual(lst["total"], 2)
+        self.assertEqual(stats.list_threats(self.conn, filters={"q": "100%"})["total"], 1)
+        self.assertEqual(stats.list_threats(self.conn, filters={"q": "match_term"})["total"], 1)
+        self.assertEqual(stats.list_threats(self.conn, filters={"q": "_"})["total"], 1)   # literal underscore
+        self.assertEqual(stats.list_threats(self.conn, filters={"kev": "1"})["total"], 1)
+        self.assertEqual(stats.list_threats(self.conn, filters={"flag": "relevance_review"})["total"], 1)
+        with self.assertRaises(ValueError):
+            stats.list_threats(self.conn, filters={"flag": "x' OR 1=1 --"})
+        rec = stats.get_threat(self.conn, "EUVD-2026-1")
+        self.assertEqual(rec["duplicate_of_threat_id"], "NVD-CVE-2026-0001")
+        self.assertEqual(rec["excluded_by"], ["duplicates linked to another row"])
+        self.assertEqual(stats.get_threat(self.conn, "NVD-CVE-2026-0001")["duplicates"], ["EUVD-2026-1"])
+
+    def test_breakdown_column_is_whitelisted(self):
+        with self.assertRaises(ValueError):
+            stats.breakdown(self.conn, "1; DROP TABLE threats")
+
+    def test_read_only_connection_refuses_writes(self):
+        with self.assertRaises(sqlite3.OperationalError):
+            self.conn.execute("DELETE FROM threats")
+
+
+class TestCollectionLog(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        self.db = os.path.join(self.tmp, "threats.db")
+        create_database(self.db)
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp)
+
+    def last(self):
+        conn = stats.connect_ro(self.db)
+        try:
+            return collection_log.last_runs(conn)
+        finally:
+            conn.close()
+
+    def test_runs_are_recorded(self):
+        self.assertEqual(self.last(), {"last_success": None, "last_run": None})
+        rid = collection_log.start_run(self.db, "manual", {"only": ["NVD"]})
+        self.assertEqual(self.last()["last_run"]["status"], "running")
+        collection_log.finish_run(self.db, rid, "partial", {"NVD": 3}, ["OSV"], 3, 0)
+        self.assertIsNone(self.last()["last_success"])
+        rid = collection_log.start_run(self.db, "orchestrator")
+        collection_log.finish_run(self.db, rid, "success", {"NVD": 1}, [], 1, 0)
+        last = self.last()
+        self.assertEqual((last["last_success"]["id"], last["last_success"]["trigger"]), (rid, "orchestrator"))
+        with self.assertRaises(ValueError):
+            collection_log.finish_run(self.db, rid, "running")
+
+    def test_pipeline_writes_the_journal(self):
+        from pipeline import process
+        with patch.object(process, "_run_pipeline",
+                          return_value={"source_counts": {"NVD": 2}, "failed_sources": [], "inserted": 2,
+                                        "updated": 0}):
+            process.run_pipeline(db_path=self.db)
+        self.assertEqual(self.last()["last_success"]["source_counts"], {"NVD": 2})
+        with patch.object(process, "_run_pipeline",
+                          return_value={"source_counts": {"NVD": 0}, "failed_sources": ["NVD"], "inserted": 0,
+                                        "updated": 0}):
+            process.run_pipeline(db_path=self.db, trigger="orchestrator")
+        self.assertEqual(self.last()["last_run"]["status"], "partial")
+        with patch.object(process, "_run_pipeline", side_effect=RuntimeError("boom")):
+            with self.assertRaises(RuntimeError):
+                process.run_pipeline(db_path=self.db)
+        self.assertEqual(self.last()["last_run"]["status"], "failed")
+        conn = sqlite3.connect(self.db)
+        self.assertEqual(conn.execute("SELECT error FROM collection_runs ORDER BY id DESC").fetchone()[0],
+                         "RuntimeError")   # the type only, no message (no path leak)
+        conn.close()
+
+
+class TestEveryConsumerUsesTheView(unittest.TestCase):
+    def test_scanner_loads_the_default_view(self):
+        tmp = tempfile.mkdtemp()
+        try:
+            db = os.path.join(tmp, "threats.db")
+            build_db(db)
+            from testing.agent_scanner import AgentVulnerabilityScanner
+            got = {t["threat_id"] for t in AgentVulnerabilityScanner(object(), db_path=db).load_threats()}
+            self.assertEqual(len(got), 4)
+            self.assertNotIn("CENSYS-1", got)
+        finally:
+            shutil.rmtree(tmp)
+
+
+
+if __name__ == "__main__":
+    unittest.main()

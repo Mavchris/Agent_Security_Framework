@@ -133,7 +133,7 @@ class TestRunDailyPipeline(OrchestratorTestBase):
         _make_threats_db(self.db_path, rows=[(f'T-{i}', 'low', 'other', 'TEST') for i in range(10)])
         orch = self._fresh_orchestrator()
 
-        def fake_run_pipeline():
+        def fake_run_pipeline(**kwargs):   # trigger="orchestrator" (collection journal)
             conn = sqlite3.connect(self.db_path)
             for i in range(3):
                 conn.execute(

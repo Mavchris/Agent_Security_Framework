@@ -1,0 +1,308 @@
+"""
+Every number shown by the API (/v1), the dashboards and
+scripts/audit_counts.py comes from these functions - one source of truth
+(Vague D1 part 5). Read only: they take a connection opened with
+connect_ro() and never write.
+
+Rules kept here, not in the pages:
+- every query goes through a core.views.View (default: real, relevant,
+  unique, active source);
+- items of different kinds are never added up: vulnerability-only
+  figures say so (item_type = 'vulnerability');
+- no average severity; severity is always given with its source (cvss,
+  cvss_computed, vendor, estimated, not_applicable...);
+- out-of-category values (not_applicable, not_agent_specific, unknown,
+  other) are returned apart from the categories.
+"""
+
+import json
+import sqlite3
+from pathlib import Path
+from typing import Dict, Iterable, List, Optional
+
+from core.collection_log import last_runs
+from core.data_quality import AI_CATEGORIES, RECORD_FLAGS, WEAKNESS_CLASSES
+from core.views import View, default_view, exclusion_reasons
+
+VULN = "vulnerability"
+AI_SPECIFIC = tuple(f"LLM{i:02d}" for i in range(1, 11)) + ("adversarial_ml",)
+AXES = {
+    "weakness": {"column": "weakness_class", "confidence": "weakness_confidence", "method": "weakness_method",
+                 "out_of_category": ("not_applicable", "unknown", "other")},
+    "ai": {"column": "ai_category", "confidence": "ai_confidence", "method": "ai_method",
+           "out_of_category": ("unknown",)},
+    "asi": {"column": "asi_category", "confidence": "asi_confidence", "method": "asi_method",
+            "out_of_category": ("not_applicable", "not_agent_specific", "unknown")},
+}
+CONFIDENCES = ("high", "medium", "low")
+# Columns a breakdown may group by (never user-chosen SQL).
+GROUPABLE = {"source", "item_type", "severity", "severity_source", "product_source", "weakness_class",
+             "ai_category", "asi_category", "published_precision",
+             "threat_type"}  # threat_type: legacy field, still on the Streamlit pages until step 8
+LIST_COLUMNS = ("threat_id", "title", "source", "item_type", "published_at", "published_precision", "severity",
+                "severity_source", "cvss_score", "weakness_class", "weakness_confidence", "ai_category",
+                "ai_confidence", "asi_category", "asi_confidence", "product", "vendor", "product_source",
+                "kev_date_added", "kev_ransomware_use", "record_flags", "url")
+
+
+def connect_ro(db_path) -> sqlite3.Connection:
+    """Read-only connection (SQLite refuses any write on it)."""
+    conn = sqlite3.connect(f"{Path(db_path).resolve().as_uri()}?mode=ro", uri=True, check_same_thread=False)
+    conn.row_factory = sqlite3.Row
+    return conn
+
+
+def _scalar(conn, sql, params=()):
+    return conn.execute(sql, params).fetchone()[0]
+
+
+def _where(view: View, extra: Iterable[str] = ()) -> str:
+    return " AND ".join([f"({view.where})", *[f"({e})" for e in extra]])
+
+
+def total(conn, view: View = None, item_type: Optional[str] = None) -> int:
+    view = view or default_view()
+    extra, params = (["item_type = ?"], [item_type]) if item_type else ([], [])
+    return _scalar(conn, f"SELECT COUNT(*) FROM threats WHERE {_where(view, extra)}", params)
+
+
+def breakdown(conn, column, view: View = None, item_type: Optional[str] = None,
+              extra: Iterable[str] = (), params: Iterable = ()) -> List[dict]:
+    """[{value, count}] by one column, largest first (NULL kept, as None)."""
+    if column not in GROUPABLE:
+        raise ValueError(f"cannot group by {column!r}")
+    view = view or default_view()
+    cond, args = list(extra), list(params)
+    if item_type:
+        cond.append("item_type = ?")
+        args.append(item_type)
+    rows = conn.execute(f"SELECT {column} AS value, COUNT(*) AS count FROM threats WHERE {_where(view, cond)} "
+                        f"GROUP BY {column} ORDER BY count DESC, value", args).fetchall()
+    return [{"value": r["value"], "count": r["count"]} for r in rows]
+
+
+# --- overview ------------------------------------------------------------------
+
+def overview(conn, view: View = None) -> dict:
+    view = view or default_view()
+    vuln = ["item_type = 'vulnerability'"]
+    n_vuln = total(conn, view, VULN)
+    ai_marks = ",".join("?" * len(AI_SPECIFIC))
+    w_vuln = _where(view, vuln)
+    classic = _scalar(conn, f"SELECT COUNT(*) FROM threats WHERE {w_vuln} AND ai_category = 'not_ai_specific'")
+    ai_specific = _scalar(conn, f"SELECT COUNT(*) FROM threats WHERE {w_vuln} AND ai_category IN ({ai_marks})",
+                          AI_SPECIFIC)
+    # Month of publication only when the date is known to the month at least.
+    months = conn.execute(f"SELECT substr(published_at, 1, 7) AS month, COUNT(*) AS count FROM threats "
+                          f"WHERE {w_vuln} AND published_precision IN ('day', 'month') AND published_at IS NOT NULL "
+                          f"GROUP BY month ORDER BY month").fetchall()
+    in_months = sum(r["count"] for r in months)
+    return {
+        "view": view.describe(),
+        "tiles": {
+            "total": total(conn, view),
+            "vulnerabilities": n_vuln,
+            "vulnerabilities_classic": classic,
+            "vulnerabilities_ai_specific": ai_specific,
+            "vulnerabilities_ai_unclassified": n_vuln - classic - ai_specific,
+            "vulnerabilities_kev": _scalar(conn, f"SELECT COUNT(*) FROM threats WHERE {w_vuln} "
+                                                 f"AND kev_date_added IS NOT NULL"),
+            "distinct_products": _scalar(conn, f"SELECT COUNT(DISTINCT lower(product)) FROM threats "
+                                               f"WHERE {w_vuln} AND product IS NOT NULL"),
+            "last_collection": last_runs(conn),
+        },
+        "by_source": breakdown(conn, "source", view),
+        "by_item_type": breakdown(conn, "item_type", view),
+        "by_publication_month": {"items": [{"month": r["month"], "count": r["count"]} for r in months],
+                                 "vulnerabilities_without_month": n_vuln - in_months},
+    }
+
+
+# --- the three axes ------------------------------------------------------------
+
+def _confidence_filter(confidence: Optional[Dict[str, Iterable[str]]]):
+    """{"weakness": ["high"], ...} -> SQL conditions and params."""
+    cond, args = [], []
+    for axis, levels in (confidence or {}).items():
+        levels = [lv for lv in levels or () if lv in CONFIDENCES]
+        if axis in AXES and levels:
+            cond.append(f"{AXES[axis]['confidence']} IN ({','.join('?' * len(levels))})")
+            args += levels
+    return cond, args
+
+
+def axes(conn, view: View = None, item_type: Optional[str] = None,
+         confidence: Optional[Dict[str, Iterable[str]]] = None) -> dict:
+    view = view or default_view()
+    cond, args = _confidence_filter(confidence)
+    if item_type:
+        cond.append("item_type = ?")
+        args.append(item_type)
+    out = {"view": view.describe(), "item_type": item_type, "confidence_filter": confidence or {}}
+    n = _scalar(conn, f"SELECT COUNT(*) FROM threats WHERE {_where(view, cond)}", args)
+    for axis, spec in AXES.items():
+        col, conf = spec["column"], spec["confidence"]
+        rows = conn.execute(f"SELECT {col} AS value, COUNT(*) AS count FROM threats WHERE {_where(view, cond)} "
+                            f"GROUP BY {col} ORDER BY count DESC, value", args).fetchall()
+        by_conf = dict(conn.execute(f"SELECT {conf}, COUNT(*) FROM threats WHERE {_where(view, cond)} "
+                                    f"GROUP BY {conf}", args).fetchall())
+        items = [{"value": r["value"], "count": r["count"]} for r in rows]
+        low = by_conf.get("low", 0)
+        out[axis] = {
+            "total": n,
+            "categories": [i for i in items if i["value"] not in spec["out_of_category"] and i["value"] is not None],
+            "out_of_category": [i for i in items if i["value"] in spec["out_of_category"] or i["value"] is None],
+            "by_confidence": {c: by_conf.get(c, 0) for c in CONFIDENCES},
+            "low_confidence_share": round(low / n, 4) if n else 0.0,
+        }
+    return out
+
+
+def crosstab(conn, view: View = None, item_type: Optional[str] = VULN) -> dict:
+    """weakness_class x ai_category counts ({weakness: {ai: count}})."""
+    view = view or default_view()
+    extra, args = (["item_type = ?"], [item_type]) if item_type else ([], [])
+    cells = {}
+    for w, a, c in conn.execute(f"SELECT weakness_class, ai_category, COUNT(*) FROM threats "
+                                f"WHERE {_where(view, extra)} GROUP BY 1, 2", args):
+        cells.setdefault(w, {})[a] = c
+    return {"view": view.describe(), "item_type": item_type, "cells": cells,
+            "total": sum(c for row in cells.values() for c in row.values())}
+
+
+# --- products, severity --------------------------------------------------------
+
+def products(conn, view: View = None, exclude: Iterable[str] = (), top: int = 20) -> dict:
+    """Products of the vulnerabilities (lower-cased name). exclude: product
+    names left out of every figure here (e.g. one dominant product)."""
+    view = view or default_view()
+    excl = sorted({p.strip().lower() for p in exclude if p and p.strip()})
+    cond = ["item_type = 'vulnerability'"]
+    if excl:
+        cond.append(f"(product IS NULL OR lower(product) NOT IN ({','.join('?' * len(excl))}))")
+    w = _where(view, cond)
+    n = _scalar(conn, f"SELECT COUNT(*) FROM threats WHERE {w}", excl)
+    with_product = _scalar(conn, f"SELECT COUNT(*) FROM threats WHERE {w} AND product IS NOT NULL", excl)
+    rows = conn.execute(f"SELECT lower(product) AS product, COUNT(*) AS count, "
+                        f"GROUP_CONCAT(DISTINCT product_source) AS sources FROM threats "
+                        f"WHERE {w} AND product IS NOT NULL GROUP BY lower(product) "
+                        f"ORDER BY count DESC, product LIMIT ?", excl + [int(top)]).fetchall()
+    first = rows[0]["count"] if rows else 0
+    return {"view": view.describe(), "excluded_products": excl, "vulnerabilities": n,
+            "with_product": with_product, "without_product": n - with_product,
+            "distinct_products": _scalar(conn, f"SELECT COUNT(DISTINCT lower(product)) FROM threats "
+                                               f"WHERE {w} AND product IS NOT NULL", excl),
+            "top_share": round(first / with_product, 4) if with_product else 0.0,
+            "top": [{"product": r["product"], "count": r["count"],
+                     "product_sources": sorted((r["sources"] or "").split(","))} for r in rows],
+            "by_product_source": breakdown(conn, "product_source", view, VULN, cond[1:], excl)}
+
+
+def severity(conn, view: View = None) -> dict:
+    """Vulnerabilities by severity, per severity source - no average."""
+    view = view or default_view()
+    w = _where(view, ["item_type = 'vulnerability'"])
+    table = {}
+    for src, sev, c in conn.execute(f"SELECT severity_source, severity, COUNT(*) FROM threats WHERE {w} "
+                                    f"GROUP BY 1, 2"):
+        table.setdefault(src, {})[sev] = c
+    return {"view": view.describe(), "vulnerabilities": total(conn, view, VULN), "by_source_and_severity": table,
+            "kev": {"count": _scalar(conn, f"SELECT COUNT(*) FROM threats WHERE {w} AND kev_date_added IS NOT NULL"),
+                    "ransomware_known": _scalar(conn, f"SELECT COUNT(*) FROM threats WHERE {w} "
+                                                      f"AND kev_ransomware_use = 'Known'")}}
+
+
+# --- catalogue -----------------------------------------------------------------
+
+FILTERS = ("source", "item_type", "weakness_class", "ai_category", "asi_category", "severity", "severity_source",
+           "product", "flag", "kev", "q", "published_from", "published_to", "weakness_confidence",
+           "ai_confidence", "asi_confidence")
+
+
+def _list_conditions(filters: dict):
+    cond, args = [], []
+    f = {k: v for k, v in (filters or {}).items() if v not in (None, "", [])}
+    for col in ("source", "item_type", "weakness_class", "ai_category", "asi_category", "severity",
+                "severity_source", "weakness_confidence", "ai_confidence", "asi_confidence"):
+        if col in f:
+            vals = f[col] if isinstance(f[col], (list, tuple)) else [f[col]]
+            cond.append(f"{col} IN ({','.join('?' * len(vals))})")
+            args += list(vals)
+    if "product" in f:
+        cond.append("lower(product) = lower(?)")
+        args.append(f["product"])
+    if "flag" in f:
+        if f["flag"] not in RECORD_FLAGS:
+            raise ValueError(f"unknown record flag {f['flag']!r}")
+        cond.append("record_flags LIKE ?")
+        args.append(f'%"{f["flag"]}"%')
+    if "kev" in f:
+        cond.append("kev_date_added IS NOT NULL" if str(f["kev"]).lower() in ("1", "true", "yes")
+                    else "kev_date_added IS NULL")
+    if "published_from" in f:
+        cond.append("published_at >= ?")
+        args.append(str(f["published_from"]))
+    if "published_to" in f:
+        cond.append("published_at <= ?")
+        args.append(str(f["published_to"]))
+    if "q" in f:
+        term = "%" + str(f["q"]).replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+        cond.append("(threat_id LIKE ? ESCAPE '\\' OR title LIKE ? ESCAPE '\\' OR description LIKE ? ESCAPE '\\')")
+        args += [term] * 3
+    return cond, args
+
+
+def list_threats(conn, view: View = None, filters: Optional[dict] = None, limit: int = 50, offset: int = 0) -> dict:
+    view = view or default_view()
+    cond, args = _list_conditions(filters)
+    w = _where(view, cond)
+    n = _scalar(conn, f"SELECT COUNT(*) FROM threats WHERE {w}", args)
+    rows = conn.execute(f"SELECT {', '.join(LIST_COLUMNS)} FROM threats WHERE {w} "
+                        f"ORDER BY COALESCE(published_at, '') DESC, threat_id LIMIT ? OFFSET ?",
+                        args + [max(1, min(int(limit), 500)), max(0, int(offset))]).fetchall()
+    return {"view": view.describe(), "filters": {k: v for k, v in (filters or {}).items() if v not in (None, "")},
+            "total": n, "limit": limit, "offset": offset, "items": [_clean(dict(r)) for r in rows]}
+
+
+def _clean(row: dict) -> dict:
+    if isinstance(row.get("record_flags"), str):
+        try:
+            row["record_flags"] = json.loads(row["record_flags"])
+        except ValueError:
+            pass
+    for k in ("cve_aliases", "cwe_ids"):
+        if isinstance(row.get(k), str):
+            try:
+                row[k] = json.loads(row[k])
+            except ValueError:
+                pass
+    return row
+
+
+def get_threat(conn, threat_id: str) -> Optional[dict]:
+    """One record by id, readable even when the default view excludes it
+    (excluded_by says why); with its linked duplicates."""
+    r = conn.execute("SELECT * FROM threats WHERE threat_id = ?", (threat_id,)).fetchone()
+    if r is None:
+        return None
+    row = _clean(dict(r))
+    row["excluded_by"] = exclusion_reasons(row)
+    ref = row.get("duplicate_of")
+    row["duplicate_of_threat_id"] = (_scalar(conn, "SELECT threat_id FROM threats WHERE id = ?", (ref,))
+                                     if ref is not None else None)
+    row["duplicates"] = [x[0] for x in conn.execute("SELECT threat_id FROM threats WHERE duplicate_of = ? "
+                                                     "ORDER BY threat_id", (row["id"],))]
+    row.pop("test_payload", None)
+    row.pop("detection_keywords", None)
+    return row
+
+
+def audit(conn, view: View = None) -> dict:
+    """Everything the pages show, in one dict - what scripts/audit_counts.py prints."""
+    view = view or default_view()
+    return {"overview": overview(conn, view), "axes": axes(conn, view), "crosstab": crosstab(conn, view),
+            "products": products(conn, view), "severity": severity(conn, view)}
+
+
+assert set(WEAKNESS_CLASSES) >= set(AXES["weakness"]["out_of_category"])
+assert set(AI_CATEGORIES) >= set(AXES["ai"]["out_of_category"])

@@ -137,12 +137,16 @@ class AgentVulnerabilityScanner:
             retry_on=(TransientAgentError,),
         )
 
-    def load_threats(self):
-        """Load all threats from database"""
+    def load_threats(self, view=None):
+        """Threats of the default view (core.views: real, relevant,
+        unique, active source) - the same rows the dashboards count.
+        Pass a core.views.View to include more."""
+        from core.views import default_view
+        view = view or default_view()
         conn = sqlite3.connect(self.db_path)
         conn.row_factory = sqlite3.Row
         cursor = conn.cursor()
-        cursor.execute('SELECT * FROM threats')
+        cursor.execute(f'SELECT * FROM threats WHERE {view.where}')
         threats = [dict(row) for row in cursor.fetchall()]
         conn.close()
         return threats

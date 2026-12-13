@@ -346,8 +346,9 @@ DISABLED_SOURCES = {
     "MITRE ATT&CK": "replaced by MITRE ATLAS on 2026-12-11: generalist (1 of 51 rows AI-relevant)",
 }
 
-# Rows a default view should show: real (not synthetic) and from a source
-# still in use. For the dashboards / API (part 5) - not applied there yet.
+# Real rows from a source still in use. The default view of the dashboards,
+# the API and the scanner (core.views.default_view, Vague D1 part 5) adds
+# "AI-relevant" and "not a linked duplicate" to it.
 DEFAULT_VIEW_SQL = ("COALESCE(is_synthetic, 0) = 0 "
                     "AND COALESCE(record_flags, '') NOT LIKE '%\"source_disabled\"%'")
 

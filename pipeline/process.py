@@ -105,6 +105,9 @@ def create_database(db_path=DEFAULT_DB_PATH):
     # cvss_score, severity_source, published_at/published_precision,
     # canonical_id, cve_aliases, duplicate_of, is_synthetic.
     ensure_columns(conn)
+    # Journal of the collection runs (core.collection_log), read by the API.
+    from core.collection_log import ensure_table as _ensure_collection_runs
+    _ensure_collection_runs(conn)
 
     conn.commit()
     conn.close()
@@ -172,18 +175,33 @@ def enrich_new_rows(conn, new_ids, cpes_by_threat, db_path, max_calls=100, get=N
 
 def run_pipeline(include_synthetic=False, only=None, nvd_since=None, nvd_max_results=2000,
                  db_path=DEFAULT_DB_PATH, test_limit=None, include_disabled=False,
-                 enrich=True, enrich_max_calls=100, enrich_get=None):
+                 enrich=True, enrich_max_calls=100, enrich_get=None, trigger="manual"):
     """Takes the shared database write lock (core.write_lock) for the whole
     run - collection included - then runs _run_pipeline. If another process
     holds it, raises WriteLockBusy before anything is collected or written.
+    Each run is recorded in the collection_runs table (core.collection_log):
+    running, then success / partial (a source failed) / failed; trigger
+    "manual" or "orchestrator".
     enrich: CWE, product and classification of the new rows
     (core.enrichment), at most enrich_max_calls live network calls."""
+    from core.collection_log import finish_run, start_run
     from core.write_lock import write_lock
     with write_lock("pipeline", db_path):
-        return _run_pipeline(include_synthetic=include_synthetic, only=only, nvd_since=nvd_since,
-                             nvd_max_results=nvd_max_results, db_path=db_path, test_limit=test_limit,
-                             include_disabled=include_disabled, enrich=enrich,
-                             enrich_max_calls=enrich_max_calls, enrich_get=enrich_get)
+        create_database(db_path)
+        run_id = start_run(db_path, trigger=trigger,
+                           options={"only": only, "include_synthetic": include_synthetic,
+                                    "include_disabled": include_disabled, "test_limit": test_limit})
+        try:
+            result = _run_pipeline(include_synthetic=include_synthetic, only=only, nvd_since=nvd_since,
+                                   nvd_max_results=nvd_max_results, db_path=db_path, test_limit=test_limit,
+                                   include_disabled=include_disabled, enrich=enrich,
+                                   enrich_max_calls=enrich_max_calls, enrich_get=enrich_get)
+        except BaseException as e:
+            finish_run(db_path, run_id, "failed", error=type(e).__name__)
+            raise
+        finish_run(db_path, run_id, "partial" if result["failed_sources"] else "success",
+                   result["source_counts"], result["failed_sources"], result["inserted"], result["updated"])
+        return result
 
 
 def _run_pipeline(include_synthetic=False, only=None, nvd_since=None, nvd_max_results=2000,
@@ -232,6 +250,7 @@ def _run_pipeline(include_synthetic=False, only=None, nvd_since=None, nvd_max_re
     
     all_threats = []
     source_counts = {}
+    failed_sources = []   # sources whose collection raised (journal: core.collection_log)
     
     # CVE Scraper
     print("\n🔍 CVE Scraper...")
@@ -249,6 +268,7 @@ def _run_pipeline(include_synthetic=False, only=None, nvd_since=None, nvd_max_re
     except Exception as e:
         print(f"   ❌ Error: {e}")
         source_counts['CVE'] = 0
+        failed_sources.append('CVE')
     
     # GitHub Scraper
     print("\n🔍 GitHub Scraper...")
@@ -266,6 +286,7 @@ def _run_pipeline(include_synthetic=False, only=None, nvd_since=None, nvd_max_re
     except Exception as e:
         print(f"   ❌ Error: {e}")
         source_counts['GitHub'] = 0
+        failed_sources.append('GitHub')
     
     # ArXiv Scraper
     print("\n📚 ArXiv Scraper...")
@@ -283,6 +304,7 @@ def _run_pipeline(include_synthetic=False, only=None, nvd_since=None, nvd_max_re
     except Exception as e:
         print(f"   ❌ Error: {e}")
         source_counts['ArXiv'] = 0
+        failed_sources.append('ArXiv')
     
     # MITRE ATT&CK Scraper
     print("\n🎯 MITRE ATT&CK Scraper...")
@@ -305,6 +327,7 @@ def _run_pipeline(include_synthetic=False, only=None, nvd_since=None, nvd_max_re
     except Exception as e:
         print(f"   ❌ Error: {e}")
         source_counts['MITRE ATT&CK'] = 0
+        failed_sources.append('MITRE ATT&CK')
     
     # Censys Scraper
     print("\n🔍 Censys Scraper...")
@@ -326,6 +349,7 @@ def _run_pipeline(include_synthetic=False, only=None, nvd_since=None, nvd_max_re
     except Exception as e:
         print(f"   ❌ Error: {e}")
         source_counts['Censys'] = 0
+        failed_sources.append('Censys')
     
     # NVD Scraper
     print("\n🛡️ NVD Scraper...")
@@ -343,6 +367,7 @@ def _run_pipeline(include_synthetic=False, only=None, nvd_since=None, nvd_max_re
     except Exception as e:
         print(f"   ❌ Error: {e}")
         source_counts['NVD'] = 0
+        failed_sources.append('NVD')
 
     # OpenCTI Scraper
     print("\n🌐 OpenCTI Scraper...")
@@ -364,6 +389,7 @@ def _run_pipeline(include_synthetic=False, only=None, nvd_since=None, nvd_max_re
     except Exception as e:
         print(f"   ❌ Error: {e}")
         source_counts['OpenCTI'] = 0
+        failed_sources.append('OpenCTI')
 
     # CIRCL Vulnerability-Lookup Scraper (CNVD/FSTEC/JVN/CERT-FR)
     print("\n🌍 CIRCL Vulnerability-Lookup Scraper...")
@@ -381,6 +407,7 @@ def _run_pipeline(include_synthetic=False, only=None, nvd_since=None, nvd_max_re
     except Exception as e:
         print(f"   ❌ Error: {e}")
         source_counts['CIRCL'] = 0
+        failed_sources.append('CIRCL')
 
     # EUVD Scraper (ENISA)
     print("\n🇪🇺 EUVD Scraper...")
@@ -398,6 +425,7 @@ def _run_pipeline(include_synthetic=False, only=None, nvd_since=None, nvd_max_re
     except Exception as e:
         print(f"   ❌ Error: {e}")
         source_counts['EUVD'] = 0
+        failed_sources.append('EUVD')
 
     # MITRE ATLAS (techniques and case studies against AI systems)
     print("\n🧠 MITRE ATLAS Scraper...")
@@ -415,6 +443,7 @@ def _run_pipeline(include_synthetic=False, only=None, nvd_since=None, nvd_max_re
     except Exception as e:
         print(f"   ❌ Error: {e}")
         source_counts['ATLAS'] = 0
+        failed_sources.append('ATLAS')
 
     # GHSA / OSV advisories for the listed AI packages
     print("\n📦 GHSA / OSV Scraper...")
@@ -435,6 +464,7 @@ def _run_pipeline(include_synthetic=False, only=None, nvd_since=None, nvd_max_re
     except Exception as e:
         print(f"   ❌ Error: {e}")
         source_counts['OSV'] = 0
+        failed_sources.append('OSV')
 
     # CISA KEV (enrichment only - applied after storage)
     print("\n🚨 CISA KEV catalog...")
@@ -453,6 +483,7 @@ def _run_pipeline(include_synthetic=False, only=None, nvd_since=None, nvd_max_re
     except Exception as e:
         print(f"   ❌ Error: {e}")
         source_counts['KEV'] = 0
+        failed_sources.append('KEV')
 
     print(f"\n✅ SCRAPING COMPLETE")
     print(f"   Total threats collected: {len(all_threats)}")
@@ -641,6 +672,8 @@ def _run_pipeline(include_synthetic=False, only=None, nvd_since=None, nvd_max_re
     print(f"   - data/raw_osv.json")
     print(f"   - {db_path}")
     print("\n" + "=" * 70)
+    return {"source_counts": source_counts, "failed_sources": failed_sources,
+            "inserted": success, "updated": updated}
 
 
 if __name__ == "__main__":
