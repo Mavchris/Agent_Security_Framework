@@ -16,8 +16,11 @@ classification (weakness_method / ai_method 'manual') - idempotent; change log i
 are already classified (never a manual one, never an empty one) and write
 only the rows whose classification changes; the log keeps before/after.
 
+--source NAME: only the rows of that source (a targeted refresh, e.g. the
+EUVD rows classified before their CWE was loaded).
+
     python scripts/maintenance/classify_2026_12.py [--apply] [--sample 20] [--seed 20261212]
-                                                   [--relevant-only] [--refresh]
+                                                   [--relevant-only] [--refresh] [--source EUVD]
                                                    [--product-log logs/product_reload_<ts>.json]
 """
 
@@ -47,7 +50,7 @@ COLUMNS = ("weakness_class", "weakness_method", "weakness_confidence", "ai_categ
            "ai_confidence", "classification_reason")
 
 
-def run(db_path, apply=False, relevant_only=False, sample=20, seed=20261212, log_dir=None, refresh=False):
+def run(db_path, apply=False, relevant_only=False, sample=20, seed=20261212, log_dir=None, refresh=False, source=None):
     ro = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
     ro.row_factory = sqlite3.Row
     has_col = "weakness_class" in {r[1] for r in ro.execute("PRAGMA table_info(threats)")}
@@ -55,8 +58,10 @@ def run(db_path, apply=False, relevant_only=False, sample=20, seed=20261212, log
     if refresh and not has_col:
         raise ValueError("--refresh needs classified rows")
     where = "COALESCE(is_synthetic, 0) = 0" + (" AND " + guard if has_col else "") \
-        + (" AND ai_relevant = 1 AND duplicate_of IS NULL" if relevant_only else "")
-    rows = [dict(r) for r in ro.execute(f"SELECT * FROM threats WHERE {where} ORDER BY id")]
+        + (" AND ai_relevant = 1 AND duplicate_of IS NULL" if relevant_only else "") \
+        + (" AND source = ?" if source else "")
+    rows = [dict(r) for r in ro.execute(f"SELECT * FROM threats WHERE {where} ORDER BY id",
+                                        (source,) if source else ())]
     ro.close()
     results = []
     for r in rows:
@@ -69,6 +74,7 @@ def run(db_path, apply=False, relevant_only=False, sample=20, seed=20261212, log
                         **({"before": {k: r.get(k) for k in COLUMNS}} if refresh else {})})
     rel = [x for x in results if x["ai_relevant"] == 1]
     report = {"db": db_path, "mode": ("refresh-" if refresh else "") + ("apply" if apply else "dry-run"),
+              "source": source, "relevant_only": relevant_only,
               "selected": len(results), "examined": len(rows),
               "counts": {k: dict(Counter(x[k] for x in results).most_common())
                          for k in ("weakness_class", "weakness_method", "weakness_confidence",
@@ -114,12 +120,14 @@ def main():
     ap.add_argument("--apply", action="store_true")
     ap.add_argument("--relevant-only", action="store_true")
     ap.add_argument("--refresh", action="store_true")
+    ap.add_argument("--source", help="only the rows of this source")
     ap.add_argument("--sample", type=int, default=20)
     ap.add_argument("--seed", type=int, default=20261212)
     ap.add_argument("--product-log", help="product_reload log: show the product it found for the sampled rows")
     args = ap.parse_args()
     rep = run(args.db, apply=args.apply, relevant_only=args.relevant_only, sample=args.sample, seed=args.seed,
-              log_dir=os.path.join(ROOT, "logs"), refresh=args.refresh)
+              log_dir=os.path.join(ROOT, "logs"), refresh=args.refresh,
+              source=args.source)
     prod = {}
     if args.product_log:
         with open(args.product_log, encoding="utf-8") as f:

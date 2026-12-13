@@ -375,6 +375,17 @@ class TestClassifyScript(_TempDB):
         self.assertEqual(self.q("SELECT weakness_class FROM threats WHERE threat_id='GH-1'"), [("xss",)])
         self.assertEqual(self.mod.run(self.db, apply=True, log_dir=self.logs, refresh=True)["selected"], 0)
 
+    def test_refresh_can_be_limited_to_one_source(self):
+        self.mod.run(self.db, apply=True, log_dir=self.logs)
+        conn = sqlite3.connect(self.db)
+        conn.execute("UPDATE threats SET weakness_class = 'other' WHERE threat_id IN ('NVD-CVE-2026-0001', 'EUVD-2026-1')")
+        conn.commit()
+        conn.close()
+        rep = self.mod.run(self.db, apply=True, log_dir=self.logs, refresh=True, source="EUVD")
+        self.assertEqual((rep["selected"], rep["source"]), (1, "EUVD"))
+        self.assertNotEqual(self.q("SELECT weakness_class FROM threats WHERE threat_id='EUVD-2026-1'"), [("other",)])
+        self.assertEqual(self.q("SELECT weakness_class FROM threats WHERE threat_id='NVD-CVE-2026-0001'"), [("other",)])
+
     def test_two_runs_in_the_same_second_keep_both_logs(self):
         first = self.mod.run(self.db, apply=True, log_dir=self.logs)["log"]
         second = self.mod.run(self.db, apply=True, log_dir=self.logs)["log"]
