@@ -151,20 +151,44 @@ _UPSERT_COLUMNS = ("title", "description", "test_payload", "detection_keywords",
                    "item_type")
 
 
+def enrich_new_rows(conn, new_ids, cpes_by_threat, db_path, max_calls=100, get=None):
+    """CWE, product and two-axis classification of the rows this run
+    inserted (core.enrichment); cache next to the database, JSON log in
+    the log folder. Commits."""
+    from core.enrichment import Lookups, enrich_rows
+    from core.paths import LOG_DIR
+    lookups = Lookups(get=get, api_key=os.environ.get("NVD_API_KEY"), max_calls=max_calls,
+                      cache_path=os.path.join(os.path.dirname(os.path.abspath(db_path)), "enrichment_cache.json"))
+    report = enrich_rows(conn, new_ids, lookups, cpes_by_threat)
+    conn.commit()
+    lookups.save()
+    os.makedirs(LOG_DIR, exist_ok=True)
+    log = os.path.join(LOG_DIR, f"enrich_{datetime.now().strftime('%Y%m%d_%H%M%S_%f')}.json")
+    with open(log, "w", encoding="utf-8") as f:
+        json.dump(report, f, indent=1, ensure_ascii=False)
+    report["log"] = log
+    return report
+
+
 def run_pipeline(include_synthetic=False, only=None, nvd_since=None, nvd_max_results=2000,
-                 db_path=DEFAULT_DB_PATH, test_limit=None, include_disabled=False):
+                 db_path=DEFAULT_DB_PATH, test_limit=None, include_disabled=False,
+                 enrich=True, enrich_max_calls=100, enrich_get=None):
     """Takes the shared database write lock (core.write_lock) for the whole
     run - collection included - then runs _run_pipeline. If another process
-    holds it, raises WriteLockBusy before anything is collected or written."""
+    holds it, raises WriteLockBusy before anything is collected or written.
+    enrich: CWE, product and classification of the new rows
+    (core.enrichment), at most enrich_max_calls live network calls."""
     from core.write_lock import write_lock
     with write_lock("pipeline", db_path):
         return _run_pipeline(include_synthetic=include_synthetic, only=only, nvd_since=nvd_since,
                              nvd_max_results=nvd_max_results, db_path=db_path, test_limit=test_limit,
-                             include_disabled=include_disabled)
+                             include_disabled=include_disabled, enrich=enrich,
+                             enrich_max_calls=enrich_max_calls, enrich_get=enrich_get)
 
 
 def _run_pipeline(include_synthetic=False, only=None, nvd_since=None, nvd_max_results=2000,
-                  db_path=DEFAULT_DB_PATH, test_limit=None, include_disabled=False):
+                  db_path=DEFAULT_DB_PATH, test_limit=None, include_disabled=False,
+                  enrich=True, enrich_max_calls=100, enrich_get=None):
     """
     Complete ETL pipeline:
     1. Scrape from the real sources (plus the synthetic ones - Censys,
@@ -476,6 +500,8 @@ def _run_pipeline(include_synthetic=False, only=None, nvd_since=None, nvd_max_re
     success = 0
     updated = 0
     duplicates = 0
+    new_ids = []          # rows inserted by this run (enriched below)
+    cpes_by_threat = {}   # vulnerable CPEs given by the scraper (NVD)
     
     for threat in classified_threats:
         try:
@@ -562,6 +588,9 @@ def _run_pipeline(include_synthetic=False, only=None, nvd_since=None, nvd_max_re
                 duplicates += 1  # same threat_id held by another source: left as is
             else:
                 success += 1
+                new_ids.append(threat_id)
+                if threat.get('cpes') is not None:
+                    cpes_by_threat[threat_id] = threat['cpes']
         
         except sqlite3.IntegrityError:
             duplicates += 1
@@ -576,6 +605,10 @@ def _run_pipeline(include_synthetic=False, only=None, nvd_since=None, nvd_max_re
         conn.commit()
         print(f"   KEV: {kev_stats['matched_rows']} rows known exploited "
               f"({kev_stats['changed_rows']} changed) from {kev_stats['kev_entries']} entries")
+    if enrich and new_ids:
+        enrich_stats = enrich_new_rows(conn, new_ids, cpes_by_threat, db_path, enrich_max_calls, enrich_get)
+        print(f"   Enrichment of the {len(new_ids)} new rows: {enrich_stats['counts']} "
+              f"(log {enrich_stats.get('log')})")
     conn.close()
 
     print(f"✅ DATABASE STORAGE COMPLETE")

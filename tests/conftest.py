@@ -18,6 +18,8 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 _SANDBOX = tempfile.mkdtemp(prefix="asif_tests_")
 os.environ["ASIF_DATA_DIR"] = os.path.join(_SANDBOX, "data")
 os.environ["ASIF_LOG_DIR"] = os.path.join(_SANDBOX, "logs")
+# No live network call from the enrichment of new rows (core.enrichment).
+os.environ["ASIF_OFFLINE"] = "1"
 os.makedirs(os.environ["ASIF_DATA_DIR"])
 os.makedirs(os.environ["ASIF_LOG_DIR"])
 
