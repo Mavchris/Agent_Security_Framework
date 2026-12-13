@@ -12,7 +12,10 @@ import json
 import re
 from typing import Iterable, List, Optional, Tuple
 
-SEVERITY_SCALE = ("critical", "high", "medium", "low", "unknown")
+# "none" is the CVSS rating of a base score of exactly 0.0 (no impact), as
+# NVD publishes it ("NONE"); it is never used without that score
+# (coherent_severity). "unknown" = no usable severity.
+SEVERITY_SCALE = ("critical", "high", "medium", "low", "none", "unknown")
 
 # How a row's severity was produced. "cvss" and "vendor" are measurements
 # (vendor = the publisher's own non-CVSS scale, e.g. CNVD, FSTEC);
@@ -45,7 +48,7 @@ _DAY_RE = re.compile(r"^(\d{4})-(\d{2})-(\d{2})")
 def severity_from_cvss(score) -> str:
     """CVSS v3/v4 base score -> scale, standard thresholds:
     9.0-10.0 critical, 7.0-8.9 high, 4.0-6.9 medium, 0.1-3.9 low,
-    0.0 / missing / invalid -> unknown (0.0 is CVSS "none")."""
+    0.0 -> none (the CVSS "None" rating), missing / invalid -> unknown."""
     try:
         score = float(score)
     except (TypeError, ValueError):
@@ -58,19 +61,34 @@ def severity_from_cvss(score) -> str:
         return "medium"
     if score >= 0.1:
         return "low"
-    return "unknown"
+    return "none" if score == 0.0 else "unknown"
 
 
 def normalize_severity(value) -> str:
     """Any label -> one of SEVERITY_SCALE ("moderate" -> medium, "important" -> high)."""
     v = str(value or "").strip().lower()
-    aliases = {"moderate": "medium", "important": "high", "none": "unknown", "": "unknown"}
+    aliases = {"moderate": "medium", "important": "high", "": "unknown"}
     v = aliases.get(v, v)
     return v if v in SEVERITY_SCALE else "unknown"
 
 
+def coherent_severity(severity, severity_source, cvss_score):
+    """(severity, severity_source) made consistent with the score:
+    - "none" only with a CVSS score of exactly 0.0 (otherwise "unknown");
+    - a cvss / cvss_computed source needs a score or a severity: with neither,
+      the source is "unknown"."""
+    if severity == "none" and cvss_score != 0.0:
+        severity = "unknown"
+    if severity_source in ("cvss", "cvss_computed") and cvss_score is None and severity == "unknown":
+        severity_source = "unknown"
+    return severity, severity_source
+
+
 def parse_cvss_score(value) -> Optional[float]:
-    """A CVSS base score as float in [0, 10], or None."""
+    """A CVSS base score as float in [0, 10], or None: never a text, NaN or a
+    bool (True would otherwise read as 1.0)."""
+    if isinstance(value, bool):
+        return None
     try:
         score = float(value)
     except (TypeError, ValueError):

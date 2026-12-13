@@ -127,7 +127,7 @@ class EUVDScraper(BaseScraper):
             "test_payload": f"Verify agent resilience to known issue: {description[:150]}",
             "detection_keywords": keywords or query.split(),
             "severity": _severity_from_score(item.get("baseScore")),
-            "severity_source": "cvss" if parse_cvss_score(item.get("baseScore")) else "unknown",
+            "severity_source": "cvss" if parse_cvss_score(item.get("baseScore")) is not None else "unknown",
             "cvss_score": parse_cvss_score(item.get("baseScore")),
             "source": "EUVD",
             "url": f"https://euvd.enisa.europa.eu/enisa/{euvd_id}",

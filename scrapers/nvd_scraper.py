@@ -253,7 +253,8 @@ class NVDScraper(BaseScraper):
 
     @staticmethod
     def _cvss(cve):
-        """(score, severity) from the preferred CVSS metric, or (None, 'unknown')."""
+        """(score, severity) from the preferred CVSS metric, or (None, 'unknown').
+        A 0.0 score published as "NONE" gives severity "none"."""
         metrics = cve.get("metrics", {})
         for key in _CVSS_METRICS:
             entries = metrics.get(key) or []
@@ -273,6 +274,24 @@ class NVDScraper(BaseScraper):
                 return score, severity or "unknown"
         return None, "unknown"
 
+    @staticmethod
+    def _vector_and_label(cve):
+        """(vector, label) of the same metric as _cvss, as NVD publishes them
+        (label: baseSeverity, e.g. "NONE", "HIGH"), or (None, None)."""
+        metrics = cve.get("metrics", {})
+        for key in _CVSS_METRICS:
+            entries = metrics.get(key) or []
+            if not entries:
+                continue
+            primary = next((m for m in entries if m.get("type") == "Primary"), entries[0])
+            data = primary.get("cvssData", {})
+            if parse_cvss_score(data.get("baseScore")) is None and not (data.get("baseSeverity")
+                                                                        or primary.get("baseSeverity")):
+                continue
+            label = data.get("baseSeverity") or primary.get("baseSeverity")
+            return data.get("vectorString") or None, (label.upper() if label else None)
+        return None, None
+
     def _to_threat(self, vuln, keyword):
         cve = vuln.get("cve", {})
         cve_id = cve.get("id")
@@ -283,6 +302,7 @@ class NVDScraper(BaseScraper):
         if not description:
             return None
         score, severity = self._cvss(cve)
+        vector, label = self._vector_and_label(cve)
         cwes = real_cwe_ids(d.get("value") for w in cve.get("weaknesses", []) for d in w.get("description", []))
         # Vulnerable configurations as published; kept in the raw dump only
         # (product/vendor are derived from them in Vague D1 part 4).
@@ -298,6 +318,8 @@ class NVDScraper(BaseScraper):
             "severity": severity,
             "severity_source": "cvss" if severity != "unknown" else "unknown",
             "cvss_score": score,
+            "cvss_vector": vector,
+            "severity_label": label,
             "source": "NVD",
             "url": f"https://nvd.nist.gov/vuln/detail/{cve_id}",
             "published": (cve.get("published") or "")[:10],

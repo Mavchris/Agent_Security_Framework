@@ -17,7 +17,7 @@ from unittest.mock import patch
 
 from core.data_quality import (
     arxiv_published_month, canonical_id, ensure_columns, link_duplicates,
-    normalize_severity, parse_aliases, parse_cvss_score, published_day, severity_from_cvss,
+    coherent_severity, normalize_severity, parse_aliases, parse_cvss_score, published_day, severity_from_cvss,
     published_with_precision, SEVERITY_SOURCES,
 )
 
@@ -46,7 +46,7 @@ class TestSeverity(unittest.TestCase):
     def test_cvss_thresholds_at_boundaries(self):
         cases = {
             10.0: "critical", 9.0: "critical", 8.9: "high", 7.0: "high", 6.9: "medium",
-            4.0: "medium", 3.9: "low", 0.1: "low", 0.0: "unknown",
+            4.0: "medium", 3.9: "low", 0.1: "low", 0.0: "none", "0": "none",
             10.1: "unknown", None: "unknown", "7.5": "high", "n/a": "unknown",
         }
         for score, expected in cases.items():
@@ -59,11 +59,26 @@ class TestSeverity(unittest.TestCase):
         self.assertEqual(normalize_severity("important"), "high")
         self.assertEqual(normalize_severity(None), "unknown")
         self.assertEqual(normalize_severity("bogus"), "unknown")
+        self.assertEqual(normalize_severity("NONE"), "none")
+
+    def test_coherent_severity(self):
+        # NVD publishes 0.0 / "NONE" (e.g. CVE-2026-55611, C:N/I:N/A:N): kept as is
+        self.assertEqual(coherent_severity("none", "cvss", 0.0), ("none", "cvss"))
+        # "none" without the 0.0 score that defines it is not a severity
+        self.assertEqual(coherent_severity("none", "vendor", None), ("unknown", "vendor"))
+        self.assertEqual(coherent_severity("none", "cvss", 5.0), ("unknown", "cvss"))
+        # a CVSS source with neither score nor severity says nothing
+        self.assertEqual(coherent_severity("unknown", "cvss", None), ("unknown", "unknown"))
+        self.assertEqual(coherent_severity("high", "cvss", None), ("high", "cvss"))
+        self.assertEqual(coherent_severity("high", "vendor", None), ("high", "vendor"))
 
     def test_parse_cvss_score(self):
         self.assertEqual(parse_cvss_score("8.1"), 8.1)
         self.assertIsNone(parse_cvss_score(11))
         self.assertIsNone(parse_cvss_score(None))
+        for bad in ("unknown", "N/A", "", "nan", "inf", "-0.1", True, False, [], "7,5"):
+            self.assertIsNone(parse_cvss_score(bad), bad)
+        self.assertEqual(parse_cvss_score(0), 0.0)
 
 
 class TestDates(unittest.TestCase):

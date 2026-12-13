@@ -254,6 +254,32 @@ class TestRunPipeline(unittest.TestCase):
         self.assertEqual(len(description), 4000)  # MAX_DESCRIPTION_CHARS (was 1000 until 2026-12)
         self.assertEqual(len(payload), 500)
 
+    def test_cvss_score_is_stored_as_a_number_or_null(self):
+        # A non-numeric score ("unknown", "N/A", "nan", a bool...) never reaches
+        # the database: the column holds a REAL in [0, 10] or NULL.
+        bad = ['unknown', 'N/A', '', 'nan', 'inf', True, '11', '-1']
+        threats = [_make_threat('CVE', i, cvss_score=v) for i, v in enumerate(bad, 1)]
+        threats.append(_make_threat('CVE', 99, cvss_score='7.5'))
+        with _mocked_scrapers({'CVEScraper': threats}):
+            run_pipeline()
+        rows = dict(self._query("SELECT threat_id, typeof(cvss_score) FROM threats"))
+        self.assertEqual(rows.pop(threats[-1]['threat_id']), 'real')
+        self.assertEqual(set(rows.values()), {'null'})
+        self.assertEqual(len(rows), len(bad))
+
+    def test_none_severity_is_kept_only_with_a_zero_score(self):
+        rows = [_make_threat('CVE', 1, severity='none', severity_source='cvss', cvss_score=0.0,
+                             severity_label='NONE', cvss_vector='CVSS:3.1/AV:N/AC:L/PR:H/UI:N/S:U/C:N/I:N/A:N'),
+                _make_threat('CVE', 2, severity='None', severity_source='vendor'),        # no score: not a severity
+                _make_threat('CVE', 3, severity='unknown', severity_source='cvss')]       # cvss with nothing
+        with _mocked_scrapers({'CVEScraper': rows}):
+            run_pipeline()
+        got = {t: r for t, *r in self._query(
+            "SELECT threat_id, severity, severity_source, cvss_score, severity_label, cvss_vector FROM threats")}
+        self.assertEqual(got['CVE-1'], ['none', 'cvss', 0.0, 'NONE', 'CVSS:3.1/AV:N/AC:L/PR:H/UI:N/S:U/C:N/I:N/A:N'])
+        self.assertEqual(got['CVE-2'][:2], ['unknown', 'vendor'])
+        self.assertEqual(got['CVE-3'][:2], ['unknown', 'unknown'])
+
     def _atlas(self, **overrides):
         base = dict(severity='unknown', severity_source='not_applicable',
                     published='2020-01-01', published_granularity='year')

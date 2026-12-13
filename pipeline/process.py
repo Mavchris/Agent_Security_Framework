@@ -38,7 +38,7 @@ from core.classifier import ImprovedThreatClassifier
 from core.relevance import assess_relevance
 from core.data_quality import (
     MAX_DESCRIPTION_CHARS, SYNTHETIC_SOURCES, canonical_id, ensure_columns, link_duplicates,
-    normalize_severity, parse_aliases, parse_cvss_score, published_with_precision, item_type_for,
+    coherent_severity, normalize_severity, parse_aliases, parse_cvss_score, published_with_precision, item_type_for,
     DISABLED_SOURCES,
     arxiv_published_month,
 )
@@ -521,6 +521,8 @@ def _run_pipeline(include_synthetic=False, only=None, nvd_since=None, nvd_max_re
             severity = normalize_severity(severity)
             severity_source = threat.get('severity_source') or 'unknown'
             cvss_score = parse_cvss_score(threat.get('cvss_score'))
+            # "none" only with a 0.0 score; no "cvss" source without a score or a severity
+            severity, severity_source = coherent_severity(severity, severity_source, cvss_score)
             published_at, published_precision = published_with_precision(
                 threat.get('published'), threat.get('published_granularity'))
             if published_at is None and source == 'ArXiv':

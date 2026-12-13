@@ -73,6 +73,23 @@ class TestNVDScraper(unittest.TestCase):
         self.assertEqual(t["cpes"], ["cpe:2.3:a:langflow:langflow:*:*:*:*:*:*:*:*"])
         self.assertEqual(self._scraper()._to_threat(_nvd_vuln("CVE-2026-1"), "LLM")["cwe_ids"], [])
 
+    def test_zero_score_none_kept_with_vector_and_label(self):
+        # As NVD publishes CVE-2026-55611: GitHub CNA, secondary metric, 0.0 / NONE.
+        vuln = _nvd_vuln("CVE-2026-55611")
+        vuln["cve"]["metrics"] = {"cvssMetricV31": [{"type": "Secondary", "cvssData": {
+            "vectorString": "CVSS:3.1/AV:N/AC:L/PR:H/UI:N/S:U/C:N/I:N/A:N",
+            "baseScore": 0.0, "baseSeverity": "NONE"}}]}
+        t = self._scraper()._to_threat(vuln, "LLM")
+        self.assertEqual((t["cvss_score"], t["severity"], t["severity_source"]), (0.0, "none", "cvss"))
+        self.assertEqual((t["cvss_vector"], t["severity_label"]),
+                         ("CVSS:3.1/AV:N/AC:L/PR:H/UI:N/S:U/C:N/I:N/A:N", "NONE"))
+        plain = self._scraper()._to_threat(_nvd_vuln("CVE-2026-1"), "LLM")
+        self.assertEqual((plain["severity_label"], plain["cvss_vector"]), ("CRITICAL", None))
+        empty = _nvd_vuln("CVE-2026-2")
+        empty["cve"]["metrics"] = {}
+        t = self._scraper()._to_threat(empty, "LLM")
+        self.assertEqual((t["severity"], t["severity_source"], t["severity_label"]), ("unknown", "unknown", None))
+
     @patch("scrapers.nvd_scraper.requests.get")
     def test_query_params_keyword_and_window(self, mock_get):
         mock_get.return_value = _page([_nvd_vuln("CVE-2026-1")])
