@@ -12,7 +12,7 @@ import sqlite3
 import tempfile
 import unittest
 
-from core.db_backup import backup_db
+from core.db_backup import backup_db, open_backup
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -67,6 +67,17 @@ class TestBackupIncludesWal(unittest.TestCase):
         with self.assertRaises(FileNotFoundError):
             backup_db(os.path.join(self.dir, "missing.db"), os.path.join(self.dir, "c.bak"))
         self.assertEqual(self.ids(self.db), ["IN-THE-WAL"])
+
+    def test_open_backup_leaves_no_side_file(self):
+        # A WAL-mode file, as the backups made by shutil.copy2 before 2026-12-13.
+        old = os.path.join(self.dir, "old_copy.bak")
+        shutil.copy2(self.db, old)
+        conn = open_backup(old)
+        self.assertEqual(conn.execute("SELECT COUNT(*) FROM threats").fetchone()[0], 0)
+        with self.assertRaises(sqlite3.OperationalError):
+            conn.execute("DELETE FROM threats")
+        conn.close()
+        self.assertEqual(sorted(f for f in os.listdir(self.dir) if f.startswith("old_copy")), ["old_copy.bak"])
 
     def test_a_script_backup_holds_the_wal(self):
         """End to end: a maintenance script's --apply backup (classify)."""

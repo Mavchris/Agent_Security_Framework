@@ -14,6 +14,16 @@ import os
 import sqlite3
 
 
+def open_backup(path: str) -> sqlite3.Connection:
+    """Open a backup read-only and immutable: SQLite then creates no -wal /
+    -shm file next to it (a plain read-only open of a WAL-mode file does).
+    A backup is never written after it is made."""
+    if not os.path.exists(path):
+        raise FileNotFoundError(path)
+    uri = "file:" + os.path.abspath(path).replace("\\", "/").replace("?", "%3f").replace("#", "%23")
+    return sqlite3.connect(uri + "?mode=ro&immutable=1", uri=True)
+
+
 def _unique(path: str) -> str:
     base, ext = os.path.splitext(path)
     n = 2

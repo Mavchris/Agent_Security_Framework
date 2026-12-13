@@ -227,6 +227,11 @@ data/*.db
 data/*.db-wal
 data/*.db-shm
 data/*.bak
+# side files SQLite creates when a backup is opened without immutable=1,
+# and the notes kept next to backups (e.g. *.INCOMPLETE.txt)
+data/*.bak-wal
+data/*.bak-shm
+data/*.txt
 data/raw_*.json
 data/nvd_state.json
 data/.asif_write.lock
