@@ -82,14 +82,32 @@ python api/app.py
 # INFO:     Started server process [...]
 # INFO:     Waiting for application startup.
 # INFO:     Application startup complete.
-# INFO:     Uvicorn running on http://0.0.0.0:8000 (Press CTRL+C to quit)
+# INFO:     Uvicorn running on http://127.0.0.1:8000 (Press CTRL+C to quit)
 ```
 
-**The port is fixed at 8000.** `api/app.py` calls `uvicorn.run(app, host="0.0.0.0", port=8000)` directly and does not parse any command-line arguments - `python api/app.py --port 8001` starts on port 8000 regardless, silently ignoring the flag (there is no `--debug` flag either). To run on a different port, either edit that `uvicorn.run(...)` call or invoke uvicorn yourself:
+**Local only by default.** `python api/app.py` listens on `127.0.0.1:8000`: several routes, including the read-only `/v1` dashboard routes, have no API key. `ASIF_API_HOST` and `ASIF_API_PORT` change the address and port; command-line flags are not parsed. Do not listen on a network interface (`0.0.0.0`) without authentication and rate limiting in front of every route (see SECURITY.md). With uvicorn directly:
 
 ```bash
-python -m uvicorn api.app:app --host 0.0.0.0 --port 8001
+python -m uvicorn api.app:app --host 127.0.0.1 --port 8001
 ```
+
+### Read-only dashboard routes (`/v1`)
+
+Added in Vague D1 part 5. GET only (any other method: 405), database opened read-only, every list and count through the default view (real, AI-relevant, unique rows from active sources - `core.views`). Each route takes `include_synthetic`, `include_duplicates`, `include_non_relevant`, `include_disabled_sources` (booleans, default false) and returns `view`, which says what is included. The figures are those of `scripts/audit_counts.py` (same functions, `core/stats.py`).
+
+| Route | Returns |
+|---|---|
+| `GET /v1/view` | what the view includes / excludes |
+| `GET /v1/overview` | tiles (total, vulnerabilities, classic vs AI-specific, KEV, distinct products, last collection), by source, by item type, vulnerabilities by month of publication |
+| `GET /v1/axes` | the three classification axes; `item_type`, `weakness_confidence`, `ai_confidence`, `asi_confidence` filters |
+| `GET /v1/crosstab` | weakness class x AI category (`item_type`, default vulnerability) |
+| `GET /v1/products` | products of the vulnerabilities; `exclude` (repeatable), `top` |
+| `GET /v1/severity` | vulnerabilities by severity and severity source, KEV - no average |
+| `GET /v1/threats` | catalogue: filters `source`, `item_type`, `weakness_class`, `ai_category`, `asi_category`, `severity`, `severity_source`, the three confidences (repeatable), `product`, `flag`, `kev`, `q`, `published_from`, `published_to`; pagination `page` (from 1) and `page_size` (1-200, default 50). The response gives `total` (all matching rows), `page`, `page_size`, `pages`, `returned`, `has_previous`, `has_next` and `truncated` (true when the page does not hold every matching row). Stable order: publication date, then `threat_id` |
+| `GET /v1/threats/{threat_id}` | one record, even when the default view excludes it (`excluded_by` says why), with its linked duplicates |
+| `GET /v1/asi-categories` | OWASP Agentic 2026 ids, names, our short definitions, licence |
+
+Responses carry `X-Content-Type-Options: nosniff`, `Content-Security-Policy: default-src 'none'; frame-ancestors 'none'`, `Referrer-Policy: no-referrer`, `Cache-Control: no-store`.
 
 ### API Info Endpoint
 
@@ -1860,9 +1878,9 @@ netstat -an | grep 8000
 # Windows: Control Panel → Windows Defender Firewall
 # macOS/Linux: sudo ufw allow 8000
 
-# python api/app.py always binds port 8000 (see Start Server above) - to
-# run on a different port, use uvicorn directly instead:
-python -m uvicorn api.app:app --host 0.0.0.0 --port 8001
+# python api/app.py listens on 127.0.0.1:8000 by default (ASIF_API_HOST /
+# ASIF_API_PORT to change it - see Start Server above):
+ASIF_API_PORT=8001 python api/app.py
 ```
 
 ### No Data

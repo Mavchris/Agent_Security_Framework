@@ -11,7 +11,7 @@ ASIF is currently run locally (Streamlit dashboards on `localhost:8501`, FastAPI
 streamlit run dashboard/main.py
 
 # API
-python api/app.py   # or: uvicorn api.app:app --host 0.0.0.0 --port 8000
+python api/app.py   # 127.0.0.1:8000 by default (ASIF_API_HOST / ASIF_API_PORT); local only - see SECURITY.md
 
 # Orchestrator (scheduled collection)
 python orchestrator.py

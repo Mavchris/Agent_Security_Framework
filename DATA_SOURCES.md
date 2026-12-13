@@ -71,7 +71,9 @@ Back-filled on 2026-12-11, each with a backup, a dry run first and a change log,
 - `source_disabled`: the row's source no longer runs - the 51 MITRE ATT&CK rows.
 - `relevance_review`: marked AI-relevant but off-topic on reading (relevance false positive), found in the classification reference sample on 2026-12-12 - ARX-2512.24957v2, GH-821854120, GH-756297475, GH-873217205, MITRE-T1588.007 (log `logs/flag_relevance_review_20261212_185810.json`). Kept, not deleted, `ai_relevant` unchanged.
 
-**Not yet applied to the views**: on 2026-12-11 no view (dashboard pages, API, agent scanner) excludes synthetic rows (`is_synthetic = 1`) or `source_disabled` rows - they are still shown and counted. The filter to use is ready (`core.data_quality.DEFAULT_VIEW_SQL`) but not wired in.
+**Default view** (since 2026-12-13, Vague D1 part 5): `core.views.default_view()` shows and counts only real (`is_synthetic = 0`), AI-relevant (`ai_relevant = 1`), unique (`duplicate_of IS NULL`) rows from a source in use (not in `DISABLED_SOURCES`, no `source_disabled` marker). Each exclusion can be lifted explicitly (`include_synthetic`, `include_duplicates`, `include_non_relevant`, `include_disabled_sources`); a view with one of them on says so (banner on the Streamlit pages, `view` in every `/v1` answer). Used by the `/v1` API routes, the Streamlit pages (sidebar toggles) and the agent scanner. Every figure comes from `core/stats.py`, which `scripts/audit_counts.py` prints (read only) - a test checks that the API and the audit give the same numbers. The legacy API routes (`/threats`, `/stats`, `/sources`, `/health`) still read the whole table, for compatibility.
+
+**Collection journal**: every pipeline run, manual or from the orchestrator, is recorded in the `collection_runs` table of the threats database (`core/collection_log.py`): `running`, then `success`, `partial` (a source failed) or `failed` (only the exception type is stored, never its message). The "last successful collection" shown by the API comes from it.
 
 ## Record type (`item_type`)
 
