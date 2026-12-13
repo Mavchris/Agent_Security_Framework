@@ -229,6 +229,8 @@ data/*.db-shm
 data/*.bak
 data/raw_*.json
 data/nvd_state.json
+data/.asif_write.lock
+data/enrichment_cache.json
 logs/
 audit.json
 vulnerability_assessment_*.json

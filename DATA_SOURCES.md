@@ -24,7 +24,7 @@ All sources below make real network calls with no authentication required, excep
 - **AI Incident Database (AIID)** - **dropped 2026-12-11**. **No open data licence**: the terms of use attribute the content to the Responsible AI Collaborative under copyright (the repository's licence is NOASSERTION); the GraphQL API is restricted to authorised domains (403), only weekly 166 MB snapshots are downloadable. Scope problem too: many incidents are AI used as a weapon (deepfakes, scams), outside this catalog's scope. Could be reconsidered if RAIC grants a licence.
 
 - **MISP** (`scrapers/misp_scraper.py`) — the scraper file exists but is not imported or called by `pipeline/process.py`. No MISP data is currently in `data/threats.db`.
-- **Censys** (`scrapers/censys_scraper.py`) — the method the pipeline calls (`fetch_exposures`) generates synthetic placeholder entries and never contacts the real Censys API. It only runs with `--include-synthetic`, and its rows carry `is_synthetic = 1`. A second method, `fetch_real_censys_data`, does call the real API but isn't wired into the pipeline, and the credentials currently in `config/.env.local` return `401 Unauthorized` when tested directly against it.
+- **Censys** (`scrapers/censys_scraper.py`) — the method the pipeline calls (`fetch_exposures`) generates synthetic placeholder entries and never contacts the real Censys API. It only runs with `--include-synthetic`, and its rows carry `is_synthetic = 1`. A second method, `fetch_real_censys_data`, does call the real API but isn't wired into the pipeline. The module has never done a real collection: every Censys row in the database is a synthetic placeholder. It stays disabled. The Censys credentials (which returned `401 Unauthorized` when tested) were removed from `config/.env.local` on 2026-12-13; their values never appeared in the repository or its history. If Censys is ever reused, it would describe the **exposure** of AI services on the internet (hosts, open ports, exposed endpoints), not **threats**: such data would belong in a separate exposure table and would not count toward the threat totals.
 
 ## Severity: what each value actually is
 
@@ -143,3 +143,14 @@ Rules only, no LLM (`core/classification_rules.py`; tables `config/cwe_weakness_
   - An agent guardrail described without "exec", tool or domain wording is missed: GHSA-qcc4-p59m-p54m (workspace/sandbox write boundary of agent tools, expected LLM06).
   - Accepted on dev: GHSA-6xc5-4r68-67fc (SQL written by the LLM, the text never names the model).
   - `not_ai_specific` is a default, not a finding (see above).
+
+## Database write lock
+
+Since 2026-12-13 one file lock, `data/.asif_write.lock` (next to the database; git-ignored), is taken before any write to the database by the pipeline (`run_pipeline`, the whole run, collection included), the orchestrator (daily pipeline, deduplication) and every maintenance script that writes (with `--apply` for the scripts that have a dry run). It holds the pid, host, holder and start time (`core/write_lock.py`).
+- Held by another process: the second writer stops before writing (scripts and `pipeline/process.py` exit with code 3), with a message saying who holds the lock and since when.
+- Held by a process that no longer runs: reported as STALE and left in place - never removed silently. `python scripts/maintenance/write_lock.py` shows it; `--clear-stale` removes it only after checking again that its process is dead.
+- Not covered: the API keys in `data/auth.db` (`create_api_key.py`, the API itself) - a different database written at run time by the API.
+
+## Enrichment of new rows at collection time
+
+Since 2026-12-13 the pipeline enriches the rows it inserts (`core/enrichment.py`): relevance as before, then the CWE (kept from NVD/OSV, otherwise one NVD call by the row's single CVE id), the product (package or repository without the network, then the vulnerable CPEs, then the CNA fallback) and the two-axis classification - only in empty fields, never on a manual classification, never on synthetic rows. A row whose CWE could not be looked up (call budget, network error) is left unclassified and reported `pending`. At most 100 live calls per run (`enrich_max_calls`), through `data/enrichment_cache.json`, each lookup logged in `logs/enrich_<timestamp>.json`. Rows updated in place (ATLAS, OSV) are not reclassified by the pipeline: use `classify_2026_12.py --refresh`. The tests make no network call (`ASIF_OFFLINE`).
