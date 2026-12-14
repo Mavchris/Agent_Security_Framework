@@ -10,7 +10,7 @@ export interface Datum {
   color?: string;
   /** Longer wording for a legend, when it differs from the label. */
   legend?: string;
-  /** Short wording written under a column, at most two lines split by \n; tooltip and table keep the label. */
+  /** Short wording written on the chart (bar name, or two lines split by \n under a column); tooltip and table keep the label. */
   short?: string;
 }
 
@@ -49,8 +49,18 @@ const categoryAxis = {
   inverse: true,
   axisLine: { show: false },
   axisTick: { show: false },
-  axisLabel: { color: COLORS.ink, fontFamily: FONT_SANS, fontSize: 12, width: 190, overflow: 'truncate' as const },
+  axisLabel: { color: COLORS.ink, fontFamily: FONT_SANS, fontSize: 12 },
 };
+
+/**
+ * Bar charts with names on the left: the axis keeps the full label (tooltip),
+ * and writes the short wording in full - never truncated (containLabel makes room).
+ */
+const namedAxis = (rows: Datum[]) => ({
+  ...categoryAxis,
+  data: rows.map((r) => r.label),
+  axisLabel: { ...categoryAxis.axisLabel, formatter: (v: string, i: number) => rows[i]?.short ?? rows[i]?.label ?? v },
+});
 
 const valueLabel = {
   show: true,
@@ -68,7 +78,7 @@ export function hbarOption(rows: Datum[], color: string, total: number): ECharts
     tooltip: tooltip(total),
     grid: { left: 8, right: 48, top: 4, bottom: 4, containLabel: true },
     xAxis: { type: 'value', show: false },
-    yAxis: { ...categoryAxis, data: rows.map((r) => r.label) },
+    yAxis: namedAxis(rows),
     series: [{
       type: 'bar',
       barWidth: 10,
@@ -89,7 +99,7 @@ export function lollipopOption(rows: Datum[], color: string, total: number): ECh
     tooltip: tooltip(total),
     grid: { left: 8, right: 48, top: 8, bottom: 8, containLabel: true },
     xAxis: { type: 'value', show: false },
-    yAxis: { ...categoryAxis, data: rows.map((r) => r.label) },
+    yAxis: namedAxis(rows),
     series: [
       { type: 'bar', barWidth: 2, itemStyle: { color }, data, tooltip: { show: false }, silent: true },
       {
@@ -112,7 +122,8 @@ export const MIN_COLUMN_WIDTH = 48;
  */
 export function columnsOption(rows: Datum[], color: string, total: number, width = Infinity): EChartsCoreOption {
   const slot = (width - 8) / Math.max(rows.length, 1);
-  if (slot < MIN_COLUMN_WIDTH) return hbarOption(rows, color, total);
+  // Horizontal bars have room for the full name on one line: the two-line column wording is not used there.
+  if (slot < MIN_COLUMN_WIDTH) return hbarOption(rows.map((r) => ({ ...r, short: undefined })), color, total);
   return {
     animation: false,
     tooltip: tooltip(total),

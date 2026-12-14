@@ -41,6 +41,20 @@ describe('Vue d’ensemble', () => {
     }
   });
 
+  it('shows the date of the last successful collection from the journal', async () => {
+    const run = { id: 1, started_at: '2026-12-14T10:25:37+00:00', finished_at: '2026-12-14T10:41:02+00:00',
+                  status: 'success', trigger: 'manual', source_counts: {}, failed_sources: [], inserted: 3, updated: 9 };
+    mockApi({ ...overview, tiles: { ...overview.tiles, last_collection: { last_success: run, last_run: run } } });
+    render(<Overview />);
+    expect(await screen.findByText(/^Dernière collecte : /)).toHaveTextContent('Dernière collecte : 14 déc. 2026');
+  });
+
+  it('the KEV tile is not a link while the severity page does not exist', async () => {
+    render(<Overview />);
+    const kev = (await screen.findByText('EXPLOITÉES (CISA KEV)')).closest('.kpi')!;
+    expect(kev.tagName).toBe('DIV');
+  });
+
   it('shows the tiles the API returns', async () => {
     render(<Overview />);
     const tiles = await screen.findByRole('region', { name: 'Indicateurs clés' });

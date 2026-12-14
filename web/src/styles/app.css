@@ -41,6 +41,12 @@ h1, h2, p { margin: 0; }
 .nav-item { padding: 10px 12px; border-radius: 8px; color: #d9d0e6; text-decoration: none; }
 .nav-item.active { background: var(--menu-active); color: #fff; font-weight: 500; box-shadow: inset 3px 0 0 var(--menu-stripe); }
 .nav-item.disabled { opacity: 0.7; cursor: default; }
+.nav-panel { display: flex; flex-direction: column; gap: 26px; }
+/* "à venir" is read by screen readers on a wide screen, shown in the small-screen menu. */
+.nav-soon { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.menu-button { display: none; }
+a.kpi-link { color: inherit; text-decoration: none; }
+a.kpi-link:hover { border-color: currentColor; }
 
 /* --- page ------------------------------------------------------------------ */
 .main { flex: 1 1 auto; min-width: 0; padding: 28px clamp(16px, 3vw, 40px) 48px; display: flex; flex-direction: column; gap: 20px; }
@@ -54,7 +60,7 @@ h1, h2, p { margin: 0; }
 .card { background: #fff; border: 1px solid var(--rule); border-radius: 12px; padding: 20px; display: flex; flex-direction: column; gap: 14px; min-width: 0; }
 .card-head { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 8px; }
 .card-head h2 { font-size: 16px; font-weight: 600; }
-.card-foot { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 8px 16px; margin-top: auto; }
+.card-foot { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 8px 16px; }
 .card-foot p { flex: 1 1 240px; }
 .link-button { background: none; border: 0; padding: 4px 0; min-height: 32px; color: var(--brand); font: inherit; font-size: 12px; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .error { border-color: #f3c9c2; background: #fff7f5; color: var(--kev); gap: 6px; }
@@ -67,7 +73,8 @@ h1, h2, p { margin: 0; }
 .kpi-alert { border-color: #f3c9c2; background: #fff7f5; }
 .kpi-alert .kpi-label, .kpi-alert .kpi-value, .kpi-alert .kpi-note { color: var(--kev); }
 
-.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); gap: 16px; }
+/* align-items: start - each card keeps its natural height, its sentence right under the chart. */
+.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); gap: 16px; align-items: start; }
 
 .donut { display: flex; flex-wrap: wrap; align-items: center; gap: 24px; }
 .donut-chart { position: relative; width: 180px; height: 180px; flex: none; }
@@ -97,11 +104,17 @@ h1, h2, p { margin: 0; }
 /* --- small screens: the menu becomes a bar above the page -------------------- */
 @media (max-width: 767px) {
   .shell { flex-direction: column; }
-  .sidebar { flex: none; padding: 12px; gap: 10px; }
-  .nav-group { flex-direction: row; overflow-x: auto; gap: 4px; scrollbar-width: thin; }
-  .nav-title { display: none; }
-  .nav-item { white-space: nowrap; padding: 8px 10px; }
-  .nav-item.active { box-shadow: inset 0 -3px 0 var(--menu-stripe); }
+  .sidebar { flex: none; padding: 10px 12px; gap: 0; }
+  .sidebar-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .brand { padding: 0; }
+  .brand-sub { display: none; }
+  .menu-button { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 8px 12px; border-radius: 8px;
+    border: 1px solid #5a4676; background: var(--menu-active); color: var(--menu-text); font: inherit; font-size: 14px; cursor: pointer; }
+  .menu-current { color: var(--menu-muted); }
+  .sidebar:not(.open) .nav-panel { display: none; }
+  .sidebar.open .nav-panel { padding-top: 14px; gap: 14px; }
+  .nav-item { padding: 12px; }
+  .nav-soon { position: static; width: auto; height: auto; overflow: visible; clip-path: none; color: var(--menu-muted); }
   .main { padding-top: 20px; }
   .page-title h1 { font-size: 24px; }
 }

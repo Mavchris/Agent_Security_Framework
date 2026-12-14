@@ -8,9 +8,10 @@ import { Attribution } from '../components/Attribution';
 import { ChartCard } from '../components/ChartCard';
 import { Kpi } from '../components/Kpi';
 import { ViewBadge } from '../components/ViewBadge';
+import { pageHref } from '../nav';
 import { explainAgents, explainLeader, explainNature, explainSources } from '../lib/explain';
 import { fmt, frDate, pct, pctValue } from '../lib/format';
-import { ASI_LABELS, ITEM_TYPE_LABELS, LLM_LABELS, WEAKNESS_LABELS, WEAKNESS_SHORT, label, llmCode } from '../lib/labels';
+import { ASI_LABELS, ASI_SHORT, ITEM_TYPE_LABELS, LLM_LABELS, LLM_SHORT, WEAKNESS_LABELS, WEAKNESS_SHORT, label, llmCode } from '../lib/labels';
 
 type Data = { overview: OverviewData; axes: Axes; products: Products };
 
@@ -71,11 +72,13 @@ function OverviewBody({ data }: { data: Data }) {
         : []),
     ];
     const llm: Datum[] = aiMechanisms(axes.ai.categories).slice(0, 8)
-      .map((r) => ({ key: r.value, label: `${llmCode(r.value)} ${label(LLM_LABELS, r.value)}`, value: r.count }));
+      .map((r) => ({ key: r.value, label: `${llmCode(r.value)} ${label(LLM_LABELS, r.value)}`,
+                     short: `${llmCode(r.value)} ${LLM_SHORT[r.value] ?? label(LLM_LABELS, r.value)}`, value: r.count }));
     const cwe: Datum[] = axes.weakness.categories.slice(0, 8)
       .map((r) => ({ key: r.value, label: label(WEAKNESS_LABELS, r.value), short: WEAKNESS_SHORT[r.value], value: r.count }));
     const asi: Datum[] = axes.asi.categories
-      .map((r) => ({ key: r.value, label: `${r.value} ${label(ASI_LABELS, r.value)}`, value: r.count }));
+      .map((r) => ({ key: r.value, label: `${r.value} ${label(ASI_LABELS, r.value)}`,
+                     short: `${r.value} ${ASI_SHORT[r.value] ?? label(ASI_LABELS, r.value)}`, value: r.count }));
     const types: Datum[] = o.by_item_type.map((r, i) => ({
       key: r.value, label: label(ITEM_TYPE_LABELS, r.value), value: r.count,
       color: ITEM_TYPE_SHADES[Math.min(i, ITEM_TYPE_SHADES.length - 1)],
@@ -93,7 +96,8 @@ function OverviewBody({ data }: { data: Data }) {
         <Kpi label="VULNÉRABILITÉS" value={vuln} note="le reste : techniques, outils, recherche, incidents" />
         <Kpi label="LIÉES À UN AGENT" value={o.agents.linked}
              note={`dont ${fmt(o.agents.agent_specific)} avec un risque propre aux agents`} />
-        <Kpi label="EXPLOITÉES (CISA KEV)" value={t.vulnerabilities_kev} note="vulnérabilités exploitées dans la réalité" alert />
+        <Kpi label="EXPLOITÉES (CISA KEV)" value={t.vulnerabilities_kev} note="vulnérabilités exploitées dans la réalité" alert
+             href={pageHref('severity')} linkLabel="Voir la page Gravité et exploitation" />
         <Kpi label="PRODUITS DISTINCTS" value={t.distinct_products} note={top ? `premier produit : ${top}` : 'aucun produit renseigné'} />
       </section>
 

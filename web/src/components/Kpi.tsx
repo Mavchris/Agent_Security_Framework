@@ -5,11 +5,16 @@ interface Props {
   value: number;
   note: string;
   alert?: boolean;
+  /** When the page behind this figure exists, the whole tile links to it. */
+  href?: string;
+  /** Accessible name of that link (the tile text is read as well). */
+  linkLabel?: string;
 }
 
-export function Kpi({ label, value, note, alert = false }: Props) {
-  return (
-    <div className={alert ? 'card kpi kpi-alert' : 'card kpi'}>
+export function Kpi({ label, value, note, alert = false, href, linkLabel }: Props) {
+  const className = ['card', 'kpi', alert ? 'kpi-alert' : '', href ? 'kpi-link' : ''].filter(Boolean).join(' ');
+  const body = (
+    <>
       <span className="kpi-label">
         {alert && (
           <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">
@@ -21,6 +26,8 @@ export function Kpi({ label, value, note, alert = false }: Props) {
       </span>
       <span className="kpi-value">{fmt(value)}</span>
       <span className="kpi-note">{note}</span>
-    </div>
+      {href && linkLabel && <span className="sr-only">{linkLabel}</span>}
+    </>
   );
+  return href ? <a className={className} href={href}>{body}</a> : <div className={className}>{body}</div>;
 }
