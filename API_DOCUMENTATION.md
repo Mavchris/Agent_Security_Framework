@@ -98,7 +98,7 @@ Added in Vague D1 part 5. GET only (any other method: 405), database opened read
 | Route | Returns |
 |---|---|
 | `GET /v1/view` | what the view includes / excludes |
-| `GET /v1/overview` | tiles (total, vulnerabilities, classic vs AI-specific, KEV, distinct products, last collection), by source, by item type, vulnerabilities by month of publication |
+| `GET /v1/overview` | tiles (total, vulnerabilities, classic vs AI-specific, KEV, distinct products, last collection), `agents` (threats linked to an AI agent - `linked`, of which `agent_specific` ASI01-ASI10, `classic` not_agent_specific, `undetermined` unknown - every item type of the view, with `by_item_type`), by source, by item type, vulnerabilities by month of publication |
 | `GET /v1/axes` | the three classification axes; `item_type`, `weakness_confidence`, `ai_confidence`, `asi_confidence` filters |
 | `GET /v1/crosstab` | weakness class x AI category (`item_type`, default vulnerability) |
 | `GET /v1/products` | products of the vulnerabilities; `exclude` (repeatable), `top` |

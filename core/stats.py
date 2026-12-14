@@ -111,11 +111,31 @@ def overview(conn, view: View = None) -> dict:
                                                f"WHERE {w_vuln} AND product IS NOT NULL"),
             "last_collection": last_runs(conn),
         },
+        "agents": agents(conn, view),
         "by_source": breakdown(conn, "source", view),
         "by_item_type": breakdown(conn, "item_type", view),
         "by_publication_month": {"items": [{"month": r["month"], "count": r["count"]} for r in months],
                                  "vulnerabilities_without_month": n_vuln - in_months},
     }
+
+
+def agents(conn, view: View = None) -> dict:
+    """Threats linked to an AI agent (core.agent_rules: an agent product or a
+    strong agent signal - asi_category other than not_applicable), split by the
+    agent axis: an agent-specific risk (ASI01-ASI10), a classic flaw in an
+    agent component (not_agent_specific), undetermined (unknown). Counts every
+    item type of the view (a technique can concern an agent); by_item_type
+    keeps them apart."""
+    view = view or default_view()
+    linked = ["asi_category IS NOT NULL", "asi_category != 'not_applicable'"]
+    count = lambda extra: _scalar(conn, f"SELECT COUNT(*) FROM threats WHERE {_where(view, linked + extra)}")
+    out = {"linked": count([]),
+           "agent_specific": count(["asi_category LIKE 'ASI%'"]),
+           "classic": count(["asi_category = 'not_agent_specific'"]),
+           "undetermined": count(["asi_category = 'unknown'"])}
+    out["by_item_type"] = {r[0]: r[1] for r in conn.execute(
+        f"SELECT item_type, COUNT(*) FROM threats WHERE {_where(view, linked)} GROUP BY 1 ORDER BY 2 DESC, 1")}
+    return out
 
 
 # --- the three axes ------------------------------------------------------------

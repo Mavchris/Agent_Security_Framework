@@ -208,6 +208,28 @@ class TestApiMatchesAudit(_DB):
         self.assertEqual(self.get("/v1/overview?include_synthetic=true&include_non_relevant=true"
                                   "&include_duplicates=true&include_disabled_sources=true")["tiles"]["total"], 8)
 
+    def test_agent_figures_match_the_audit_and_an_independent_count(self):
+        conn = sqlite3.connect(self.db)
+        conn.execute("UPDATE threats SET asi_category = 'unknown' WHERE threat_id = 'NVD-CVE-2026-0001'")
+        conn.execute("UPDATE threats SET asi_category = 'not_agent_specific' WHERE threat_id = 'ATLAS-AML.T0051'")
+        conn.execute("UPDATE threats SET asi_category = 'ASI03' WHERE threat_id = 'EUVD-2026-1'")   # a duplicate
+        conn.commit()
+        conn.close()
+        got = self.get("/v1/overview")["agents"]
+        self.assertEqual(got, self.norm(self.audit.collect(self.db))["overview"]["agents"])
+        self.assertEqual({k: got[k] for k in ("linked", "agent_specific", "classic", "undetermined")},
+                         {"linked": 4, "agent_specific": 2, "classic": 1, "undetermined": 1})
+        self.assertEqual(got["agent_specific"] + got["classic"] + got["undetermined"], got["linked"])
+        self.assertEqual(got["by_item_type"], {"vulnerability": 3, "technique": 1})
+        # independent count, straight SQL on the default view
+        raw = sqlite3.connect(self.db)
+        n = raw.execute(f"SELECT COUNT(*) FROM threats WHERE {default_view().where} "
+                        "AND asi_category LIKE 'ASI%'").fetchone()[0]
+        raw.close()
+        self.assertEqual(n, got["agent_specific"])
+        # the duplicate counts only when duplicates are included
+        self.assertEqual(self.get("/v1/overview?include_duplicates=true")["agents"]["agent_specific"], 3)
+
     def test_list_and_record(self):
         lst = self.get("/v1/threats?ai_category=LLM01&ai_category=LLM06")
         self.assertEqual(lst["total"], 3)

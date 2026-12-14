@@ -49,6 +49,10 @@ def main(argv=None):
           f"{t['vulnerabilities_classic']}, AI-specific {t['vulnerabilities_ai_specific']}, "
           f"unclassified {t['vulnerabilities_ai_unclassified']}; KEV {t['vulnerabilities_kev']}; "
           f"distinct products {t['distinct_products']})")
+    ag = ov["agents"]
+    print(f"Linked to an AI agent: {ag['linked']} (agent-specific risk {ag['agent_specific']}, classic flaw "
+          f"{ag['classic']}, undetermined {ag['undetermined']}; by item_type: "
+          + ", ".join(f"{k} {v}" for k, v in ag["by_item_type"].items()) + ")")
     last = t["last_collection"]["last_success"]
     print(f"Last successful collection: {last['finished_at'] if last else 'none recorded'}")
     print("By item_type: " + ", ".join(f"{r['value']} {r['count']}" for r in ov["by_item_type"]))
