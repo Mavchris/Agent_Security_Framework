@@ -68,3 +68,41 @@ jobs:
           lines=$(grep -E '^(FAILED|ERROR) |^E   |[0-9]+ (failed|passed|error)' pytest-output.txt | head -40)
           [ -n "$lines" ] || lines=$(tail -n 30 pytest-output.txt)
           while IFS= read -r l; do echo "::error title=pytest::${l}"; done <<< "$lines"
+
+  web:
+    # Front (web/): React + TypeScript + Vite + ECharts. Same two systems as the Python tests.
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Node (version in web/.nvmrc)
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: web/.nvmrc
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Install (exactly the lockfile)
+        run: npm ci
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Tests
+        run: npm test
+
+      - name: Build
+        run: npm run build
+
+      - name: Audit dependencies
+        run: npm audit --audit-level=moderate
