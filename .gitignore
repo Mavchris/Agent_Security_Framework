@@ -240,3 +240,10 @@ logs/
 audit.json
 vulnerability_assessment_*.json
 agent_monitoring_*.json
+
+# Front (web/): dependencies and build output
+web/node_modules/
+web/dist/
+web/*.tsbuildinfo
+# The Python rule lib/ above must not hide the front sources
+!web/src/lib/

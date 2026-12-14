@@ -1,0 +1,107 @@
+/* Mockup "ASIF interface design" (local_exports/maquettes): colours and type. */
+:root {
+  --menu: #2a1b3d;
+  --menu-text: #ede7f3;
+  --menu-muted: #b9accb;
+  --menu-active: #44305e;
+  --menu-stripe: #c4a8ff;
+  --content: #f3f5f9;
+  --brand: #5b3b8c;
+  --ink: #0f172a;
+  --muted: #556275;
+  --rule: #e4e8ef;
+  --kev: #9b2c1f;
+  --slate: #334155;
+  --sans: 'IBM Plex Sans', system-ui, sans-serif;
+  --mono: 'IBM Plex Mono', ui-monospace, monospace;
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { background: var(--content); color: var(--ink); font-family: var(--sans); font-size: 14px; }
+h1, h2, p { margin: 0; }
+.muted { color: var(--muted); }
+.small { font-size: 12px; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.skip { position: absolute; left: -9999px; }
+.skip:focus { left: 12px; top: 12px; z-index: 10; background: #fff; color: var(--ink); padding: 8px 12px; border-radius: 6px; }
+:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+
+.shell { display: flex; min-height: 100vh; }
+
+/* --- navigation ------------------------------------------------------------ */
+.sidebar { flex: 0 0 236px; background: var(--menu); color: var(--menu-text); padding: 24px 14px;
+  display: flex; flex-direction: column; gap: 26px; }
+.brand { display: flex; align-items: center; gap: 10px; padding: 0 8px; }
+.brand-text { display: flex; flex-direction: column; }
+.brand-name { font-weight: 600; font-size: 17px; letter-spacing: 0.06em; }
+.brand-sub { font-size: 11px; color: var(--menu-muted); }
+.nav-group { display: flex; flex-direction: column; gap: 2px; font-size: 14px; }
+.nav-title { font-size: 11px; letter-spacing: 0.12em; color: var(--menu-muted); padding: 0 12px 6px; }
+.nav-item { padding: 10px 12px; border-radius: 8px; color: #d9d0e6; text-decoration: none; }
+.nav-item.active { background: var(--menu-active); color: #fff; font-weight: 500; box-shadow: inset 3px 0 0 var(--menu-stripe); }
+.nav-item.disabled { opacity: 0.7; cursor: default; }
+
+/* --- page ------------------------------------------------------------------ */
+.main { flex: 1 1 auto; min-width: 0; padding: 28px clamp(16px, 3vw, 40px) 48px; display: flex; flex-direction: column; gap: 20px; }
+.page-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 14px; }
+.page-title { display: flex; flex-direction: column; gap: 6px; }
+.page-title h1 { font-size: 28px; font-weight: 600; letter-spacing: -0.01em; }
+.page-meta { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: 13px; }
+.pill { display: inline-flex; align-items: center; gap: 8px; padding: 8px 12px; border: 1px solid #d7dde7; border-radius: 999px; background: #fff; }
+.pill-warn { border-color: #f3c9c2; background: #fff7f5; color: var(--kev); }
+
+.card { background: #fff; border: 1px solid var(--rule); border-radius: 12px; padding: 20px; display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.card-head { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 8px; }
+.card-head h2 { font-size: 16px; font-weight: 600; }
+.card-foot { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 8px 16px; margin-top: auto; }
+.card-foot p { flex: 1 1 240px; }
+.link-button { background: none; border: 0; padding: 4px 0; min-height: 32px; color: var(--brand); font: inherit; font-size: 12px; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.error { border-color: #f3c9c2; background: #fff7f5; color: var(--kev); gap: 6px; }
+
+.kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr)); gap: 14px; }
+.kpi { gap: 6px; }
+.kpi-label { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); letter-spacing: 0.04em; }
+.kpi-value { font-family: var(--mono); font-size: 32px; font-weight: 500; }
+.kpi-note { font-size: 12px; color: var(--muted); }
+.kpi-alert { border-color: #f3c9c2; background: #fff7f5; }
+.kpi-alert .kpi-label, .kpi-alert .kpi-value, .kpi-alert .kpi-note { color: var(--kev); }
+
+.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); gap: 16px; }
+
+.donut { display: flex; flex-wrap: wrap; align-items: center; gap: 24px; }
+.donut-chart { position: relative; width: 180px; height: 180px; flex: none; }
+.donut-center { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; pointer-events: none; }
+.donut-pct { font-family: var(--mono); font-size: 26px; white-space: nowrap; }
+.donut-unit { font-family: var(--sans); font-size: 18px; margin-left: 2px; }
+.donut-sub { font-size: 11px; color: var(--muted); }
+.legend { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 12px; font-size: 13px; flex: 1 1 160px; }
+.legend li { display: flex; gap: 10px; align-items: flex-start; }
+.legend b { font-weight: 600; }
+.legend-grid { flex: none; display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px 16px; }
+.legend-grid li { align-items: center; gap: 8px; }
+.swatch { width: 12px; height: 12px; border-radius: 3px; margin-top: 2px; flex: none; }
+.push { margin-left: auto; }
+
+.table-wrap { overflow-x: auto; }
+.t { border-collapse: separate; border-spacing: 0; width: 100%; font-size: 13px; }
+.t th, .t td { border-bottom: 1px solid var(--rule); padding: 10px 12px; text-align: left; }
+.t thead th { font-size: 12px; color: var(--muted); font-weight: 500; }
+.t tbody th { font-weight: 500; }
+.t tbody tr:last-child th, .t tbody tr:last-child td { border-bottom: none; }
+.t .num { text-align: right; font-family: var(--mono); }
+.bar { display: block; height: 8px; background: var(--slate); border-radius: 0 4px 4px 0; }
+
+.attribution { display: flex; flex-direction: column; gap: 6px; padding-top: 4px; }
+
+/* --- small screens: the menu becomes a bar above the page -------------------- */
+@media (max-width: 767px) {
+  .shell { flex-direction: column; }
+  .sidebar { flex: none; padding: 12px; gap: 10px; }
+  .nav-group { flex-direction: row; overflow-x: auto; gap: 4px; scrollbar-width: thin; }
+  .nav-title { display: none; }
+  .nav-item { white-space: nowrap; padding: 8px 10px; }
+  .nav-item.active { box-shadow: inset 0 -3px 0 var(--menu-stripe); }
+  .main { padding-top: 20px; }
+  .page-title h1 { font-size: 24px; }
+}
