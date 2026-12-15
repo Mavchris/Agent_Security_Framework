@@ -1,7 +1,7 @@
 """
 Enrichment of NEW rows at collection time (Vague D1 part 4, wired into
-pipeline/process.py): CWE ids, product and the two-axis classification -
-relevance is already set by the pipeline (core.relevance).
+pipeline/process.py): CWE ids, product and the classification on the
+three axes - relevance is already set by the pipeline (core.relevance).
 
 For each new, real (not synthetic) row:
   1. CWE: kept from the scraper (NVD, OSV); otherwise, for a row with one
@@ -15,6 +15,11 @@ For each new, real (not synthetic) row:
      budget spent, network error) is NOT classified: it stays empty and is
      reported 'pending', for a later run of
      scripts/maintenance/classify_2026_12.py.
+  4. Agent category (core.agent_rules.classify_asi, OWASP Agentic 2026),
+     only where asi_category is empty and never on a manual one
+     (asi_method 'manual'); from the row's weakness class and AI category,
+     so not while its CWE is pending. Same rule as
+     scripts/maintenance/classify_asi_2026_12.py.
 
 ASIF_OFFLINE=1 (tests): no live call; rows that need one stay pending.
 Network: through a cache file (default data/enrichment_cache.json), at most
@@ -28,6 +33,7 @@ import re
 import time
 from typing import Dict, Iterable, Optional
 
+from core.agent_rules import ASI_COLUMNS, classify_asi
 from core.classification_rules import classify, product_from_cna, product_from_cpes, product_from_row
 from core.data_quality import real_cwe_ids
 
@@ -201,8 +207,17 @@ def _enrich(conn, threat_ids, lookups, cpes_by_threat):
                          "AND COALESCE(weakness_method, '') != 'manual' AND COALESCE(ai_method, '') != 'manual'",
                          tuple(c[k] for k in CLASS_COLUMNS) + (row["id"],))
             entry["classified"] = f"{c['weakness_class']} / {c['ai_category']}"
+            row.update({k: c[k] for k in CLASS_COLUMNS})
         elif pending:
             entry["classified"] = "pending (CWE not looked up)"
+        # 4. Agent category (third axis)
+        if row.get("asi_category") is None and row.get("asi_method") != "manual" and not pending:
+            a = classify_asi(row)
+            conn.execute(f"UPDATE threats SET {', '.join(k + ' = ?' for k in ASI_COLUMNS)} WHERE id = ? "
+                         "AND asi_category IS NULL AND COALESCE(asi_method, '') != 'manual' "
+                         "AND COALESCE(is_synthetic, 0) = 0",
+                         tuple(a[k] for k in ASI_COLUMNS) + (row["id"],))
+            entry["asi"] = a["asi_category"]
         report["rows"].append(entry)
     counts = report["counts"]
     counts["rows"] = len(report["rows"])
@@ -210,6 +225,7 @@ def _enrich(conn, threat_ids, lookups, cpes_by_threat):
                                and "classified" in e)
     counts["pending"] = sum(1 for e in report["rows"] if "pending" in e.get("classified", ""))
     counts["with_product"] = sum(1 for e in report["rows"] if "product" in e)
+    counts["asi"] = sum(1 for e in report["rows"] if "asi" in e)
     counts["live_calls"] = lookups.calls
     report["lookups"] = lookups.log
     return report

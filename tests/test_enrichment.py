@@ -98,6 +98,27 @@ class EnrichTest(unittest.TestCase):
         self.assertTrue(all(e["from"] in ("live", "cache") for e in rep["lookups"]))
         self.assertEqual(rep["counts"]["pending"], 0)
 
+    def test_new_rows_get_the_agent_category_too(self):
+        from core.agent_rules import classify_asi
+        self.conn.execute("INSERT INTO threats (threat_id, source, title, description, cwe_ids, item_type, "
+                          "ai_relevant, asi_category, asi_method, asi_reason) VALUES "
+                          "('NVD-CVE-2026-0005', 'NVD', 'kept', 'kept', '[\"CWE-79\"]', 'vulnerability', 1, "
+                          "'ASI02', 'manual', 'maintainer')")
+        rep = enrich_rows(self.conn, self.ids + ["NVD-CVE-2026-0005"], self.lookups())
+        for tid in ("NVD-CVE-2026-0001", "EUVD-2026-1", "GHSA-aaaa-bbbb-cccc", "NVD-CVE-2026-0004"):
+            r = self.row(tid)
+            self.assertIsNotNone(r["asi_category"], tid)
+            expected = classify_asi(r)       # same rule as scripts/maintenance/classify_asi_2026_12.py
+            self.assertEqual({k: r[k] for k in expected}, expected, tid)
+        self.assertIsNone(self.row("CVE-2024-1001")["asi_category"])          # synthetic: untouched
+        kept = self.row("NVD-CVE-2026-0005")                                     # manual: untouched
+        self.assertEqual((kept["asi_category"], kept["asi_method"]), ("ASI02", "manual"))
+        self.assertEqual(rep["counts"]["asi"], 4)
+
+    def test_pending_row_gets_no_agent_category(self):
+        enrich_rows(self.conn, ["EUVD-2026-1"], self.lookups(max_calls=0))
+        self.assertIsNone(self.row("EUVD-2026-1")["asi_category"])
+
     def test_budget_leaves_rows_pending_not_misclassified(self):
         lk = self.lookups(max_calls=0)
         rep = enrich_rows(self.conn, ["EUVD-2026-1"], lk)
