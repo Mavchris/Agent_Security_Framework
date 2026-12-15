@@ -1,7 +1,8 @@
+import type { ReactNode } from 'react';
 import { fmt } from '../lib/format';
 
 interface Props {
-  label: string;
+  label: ReactNode;
   value: number;
   note: string;
   alert?: boolean;

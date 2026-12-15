@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { axes, overview, products } from '../test/fixtures';
-import { Overview, topSources } from './Overview';
+import { KEV_FULL_NAME, Overview, topSources } from './Overview';
 
 // ECharts needs a real layout engine: the charts themselves are tested in charts/options.test.ts.
 vi.mock('../charts/EChart', () => ({
@@ -51,8 +51,16 @@ describe('Vue d’ensemble', () => {
 
   it('the KEV tile is not a link while the severity page does not exist', async () => {
     render(<Overview />);
-    const kev = (await screen.findByText('EXPLOITÉES (CISA KEV)')).closest('.kpi')!;
+    const kev = (await screen.findByText('KEV')).closest('.kpi')!;
     expect(kev.tagName).toBe('DIV');
+  });
+
+  it('the KEV tile reads "EXPLOITÉES (KEV)", with the full name of the catalogue in its tooltip', async () => {
+    render(<Overview />);
+    const abbr = await screen.findByText('KEV');
+    expect(abbr.tagName).toBe('ABBR');
+    expect(abbr).toHaveAttribute('title', KEV_FULL_NAME);
+    expect(abbr.closest('.kpi-label')).toHaveTextContent(/^EXPLOITÉES \(KEV\)$/);
   });
 
   it('shows the tiles the API returns', async () => {

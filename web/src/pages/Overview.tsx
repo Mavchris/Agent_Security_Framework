@@ -53,6 +53,9 @@ export function Overview() {
   );
 }
 
+/** Full name of the KEV catalogue, in the tooltip of the tile. */
+export const KEV_FULL_NAME = 'Known Exploited Vulnerabilities : catalogue des vulnérabilités exploitées de la CISA';
+
 function lastCollection(o: OverviewData): string {
   const last = o.tiles.last_collection.last_success;
   return last?.finished_at ? `Dernière collecte : ${frDate(last.finished_at)}` : 'Dernière collecte : aucune enregistrée';
@@ -96,7 +99,7 @@ function OverviewBody({ data }: { data: Data }) {
         <Kpi label="VULNÉRABILITÉS" value={vuln} note="le reste : techniques, outils, recherche, incidents" />
         <Kpi label="LIÉES À UN AGENT" value={o.agents.linked}
              note={`dont ${fmt(o.agents.agent_specific)} avec un risque propre aux agents`} />
-        <Kpi label="EXPLOITÉES (CISA KEV)" value={t.vulnerabilities_kev} note="vulnérabilités exploitées dans la réalité" alert
+        <Kpi label={<>EXPLOITÉES (<abbr title={KEV_FULL_NAME}>KEV</abbr>)</>} value={t.vulnerabilities_kev} note="vulnérabilités exploitées dans la réalité" alert
              href={pageHref('severity')} linkLabel="Voir la page Gravité et exploitation" />
         <Kpi label="PRODUITS DISTINCTS" value={t.distinct_products} note={top ? `premier produit : ${top}` : 'aucun produit renseigné'} />
       </section>

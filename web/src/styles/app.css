@@ -71,6 +71,7 @@ a.kpi-link:hover { border-color: currentColor; }
 .kpi-value { font-family: var(--mono); font-size: 32px; font-weight: 500; }
 .kpi-note { font-size: 12px; color: var(--muted); }
 .kpi-alert { border-color: #f3c9c2; background: #fff7f5; }
+.kpi-label abbr[title] { text-decoration: underline dotted; text-underline-offset: 2px; cursor: help; }
 .kpi-alert .kpi-label, .kpi-alert .kpi-value, .kpi-alert .kpi-note { color: var(--kev); }
 
 /* align-items: start - each card keeps its natural height, its sentence right under the chart. */
