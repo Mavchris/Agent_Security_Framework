@@ -17,7 +17,7 @@ export const PAGES: readonly Page[] = [
   { id: 'overview', name: 'Vue d’ensemble', group: 'VEILLE', href: '/' },
   { id: 'catalogue', name: 'Catalogue', group: 'VEILLE', href: '/catalogue' },
   { id: 'axes', name: 'Trois axes', group: 'VEILLE' },
-  { id: 'products', name: 'Produits', group: 'VEILLE' },
+  { id: 'products', name: 'Produits', group: 'VEILLE', href: '/produits' },
   { id: 'severity', name: 'Gravité et exploitation', group: 'VEILLE' },
   { id: 'method', name: 'Méthode et sources', group: 'VEILLE' },
   { id: 'scanner', name: 'Scanner d’agents', group: 'OPÉRATIONS' },

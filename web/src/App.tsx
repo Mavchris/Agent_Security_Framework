@@ -2,6 +2,7 @@ import { Sidebar } from './components/Sidebar';
 import { pageForPath } from './nav';
 import { Catalogue } from './pages/Catalogue';
 import { Overview } from './pages/Overview';
+import { ProductsPage } from './pages/Products';
 
 /** One page per path; the menu links are plain links (each page loads its own data from /v1). */
 export function App() {
@@ -10,7 +11,7 @@ export function App() {
     <div className="shell">
       <a className="skip" href="#contenu">Aller au contenu</a>
       <Sidebar active={page} />
-      {page === 'catalogue' ? <Catalogue /> : <Overview />}
+      {page === 'catalogue' ? <Catalogue /> : page === 'products' ? <ProductsPage /> : <Overview />}
     </div>
   );
 }

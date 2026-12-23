@@ -101,7 +101,8 @@ function OverviewBody({ data }: { data: Data }) {
              note={`dont ${fmt(o.agents.agent_specific)} avec un risque propre aux agents`} />
         <Kpi label={<>EXPLOITÉES (<abbr title={KEV_FULL_NAME}>KEV</abbr>)</>} value={t.vulnerabilities_kev} note="vulnérabilités exploitées dans la réalité" alert
              href={pageHref('severity')} linkLabel="Voir la page Gravité et exploitation" />
-        <Kpi label="PRODUITS DISTINCTS" value={t.distinct_products} note={top ? `premier produit : ${top}` : 'aucun produit renseigné'} />
+        <Kpi label="PRODUITS DISTINCTS" value={t.distinct_products} note={top ? `premier produit : ${top}` : 'aucun produit renseigné'}
+             href={pageHref('products')} linkLabel="Voir la page Produits" />
       </section>
 
       <section className="grid">

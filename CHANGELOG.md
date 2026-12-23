@@ -1,0 +1,62 @@
+# Changelog
+
+## v2.0.0, unreleased
+
+Draft kept up to date with each batch of the dashboard overhaul (Vague D1, part 5).
+The version number, the `v2.0.0` tag and the release come once every part 5 page
+is done; the documentation is rewritten just before the tag.
+
+### Read-only data layer and API
+
+- Default view (`core/views.py`): real, relevant, unique rows from active sources;
+  each exclusion can be lifted explicitly, and every figure says which view it uses.
+- Shared statistics (`core/stats.py`) behind the API, the dashboards and
+  `scripts/audit_counts.py`: one source of truth, tested against each other.
+- Read-only `/v1` routes, local by default: overview, axes, crosstab, products,
+  severity, paginated catalogue, one record, collection journal.
+- Catalogue: text search on identifier, title, description and product;
+  publication period with checked dates (both days included); CSV download of a
+  selection (`GET /v1/threats/export.csv`, at most 2,000 rows, formulas
+  neutralised) and `scripts/export_catalogue.py` for a full export.
+- French notes for the ATLAS map and the agent product descriptions
+  (`why_fr`, `products_fr`), returned as `notes_fr` with a record.
+- *(pending review)* Product keys (`config/product_aliases.json`, `core/product_aliases.py`):
+  raw names proven to be one project counted once, generic names used by
+  different vendors split by vendor (`mcp_server`, `cli`, `inspector`,
+  `aws-mcp-server`, `mcp server for wordpress`); 829 raw names give 777 distinct
+  products. The database keeps the raw name. The overview tile, `/v1/products`
+  and the catalogue's product filter use the same keys.
+- *(pending review)* `/v1/products`: raw names with vendor and ecosystem for each
+  product, `product` (one product in full), at most 50 exclusions.
+- *(pending review)* Catalogue rows carry a `summary` (start of the description,
+  Markdown removed, cut on a whole word); a record gives `product_key` and
+  `product_ecosystem`.
+
+### Front (React, `web/`)
+
+- Overview page: tiles, nature of threats, OWASP LLM, CWE families, agent risks,
+  content by item type, sources; attributions; small-screen menu.
+- Catalogue page: filters kept in the URL, quick filters, advanced filters
+  (period, confidence per axis, marker), detailed card explaining the three axes
+  with French reasons and a technical detail, linked duplicates, CSV export.
+- *(pending review)* Catalogue: "Type de faille" column, a clean summary instead
+  of truncated NVD titles, short default labels, "Lire la suite" on long
+  descriptions, item type in the singular in the card, raw name and ecosystem of
+  the product; on small screens, filters folded behind one button with their
+  count and the card full screen (Escape closes it).
+- *(pending review)* Products page: distinct products, share of the first,
+  ranking chart and table, raw names of a product with ecosystem and vendor,
+  exclusion of a product with a visible banner (kept in the URL), link to the
+  catalogue filtered on that product.
+- CI front job on Linux and Windows (tests, lint, typecheck, build, audit).
+
+### Classification and collection
+
+- Agent category (OWASP Top 10 for Agentic Applications 2026) computed at
+  collection time for new rows.
+
+### Still to come before v2.0.0
+
+- Pages: Gravité et exploitation, Trois axes, Méthode et sources, then step 8
+  (threat_type).
+- Documentation overhaul, version number 2.0.0, tag and release.

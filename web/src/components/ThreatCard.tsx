@@ -1,12 +1,13 @@
-import { useEffect, useRef, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useJson } from '../api/client';
 import type { ThreatDetail } from '../api/types';
 import { cleanTitle, frDate, published, safeUrl } from '../lib/format';
 import {
-  ASI_LABELS, ASI_OTHER_LABELS, AI_OTHER_LABELS, CONFIDENCE_LABELS, FLAG_LABELS, ITEM_TYPE_LABELS, LLM_LABELS,
+  ASI_LABELS, ASI_OTHER_LABELS, AI_OTHER_LABELS, CONFIDENCE_LABELS, FLAG_LABELS, ITEM_TYPE_LABEL_ONE, LLM_LABELS,
   METHOD_LABELS, PRECISION_LABELS, PRODUCT_SOURCE_LABELS, SEVERITY_LABELS, SEVERITY_SOURCE_LABELS,
   WEAKNESS_LABELS, WEAKNESS_OTHER_LABELS, label, llmCode,
 } from '../lib/labels';
+import { pageHref } from '../nav';
 import { aiReasonFr, asiReasonFr, exclusionFr, relevanceReasonFr, weaknessReasonFr } from '../lib/reasons';
 
 /** The two parts of classification_reason: "weakness: ... | ai: ...". */
@@ -52,6 +53,23 @@ function Axis({ title, value, method, confidence, reason, fr }:
   );
 }
 
+/** Long descriptions open on demand ("Lire la suite"), short ones are shown whole. */
+export const DESCRIPTION_FOLD_CHARS = 480;
+
+function Description({ text }: { text: string }) {
+  const [open, setOpen] = useState(false);
+  const long = text.length > DESCRIPTION_FOLD_CHARS;
+  return (
+    <>
+      <p id="fiche-desc" className={`description small${long && !open ? ' folded' : ''}`}>{text}</p>
+      {long && (
+        <button type="button" className="link-button" aria-expanded={open} aria-controls="fiche-desc"
+                onClick={() => setOpen((v) => !v)}>{open ? 'Réduire' : 'Lire la suite'}</button>
+      )}
+    </>
+  );
+}
+
 const Row = ({ term, children }: { term: string; children: ReactNode }) => (
   <><dt>{term}</dt><dd>{children}</dd></>
 );
@@ -90,17 +108,25 @@ export function ThreatCard({ id, onSelect, onClose, focus }: Props) {
   const reasons = splitReason(t.classification_reason);
   const link = safeUrl(t.url);
   const title = cleanTitle(t.title);
+  // NVD titles are the start of the description, cut mid-sentence: not repeated when the description follows.
+  const flat = (x: string) => x.replace(/\s+/g, ' ').trim();
+  const titleIsDescriptionStart = !!t.description && !!title && flat(t.description).startsWith(flat(title).replace(/(…|\.\.\.)$/, ''));
   const product = t.product ?? 'Produit non renseigné';
+  const productsHref = pageHref('products');
   const dup = (other: string) => (
     <button key={other} type="button" className="link-button mono" onClick={() => onSelect(other)}>{other}</button>
   );
 
   return (
-    <aside className="card fiche" aria-labelledby="fiche-title">
+    <aside className="card fiche" aria-labelledby="fiche-title"
+           onKeyDown={(e) => { if (e.key === 'Escape') onClose(); }}>
+      <div className="fiche-bar">
+        <button type="button" className="button" onClick={onClose}>← Retour à la liste</button>
+      </div>
       <div className="fiche-head">
         <span className="mono small muted">{t.threat_id}</span>
         <h2 id="fiche-title" ref={heading} tabIndex={-1}>{product}</h2>
-        <p>{title}</p>
+        {!titleIsDescriptionStart && <p>{title}</p>}
         <div className="badges">
           {t.kev_date_added && <span className="badge badge-kev">Exploitée (KEV)</span>}
           {(t.record_flags ?? []).map((f) => <span key={f} className="badge">{label(FLAG_LABELS, f)}</span>)}
@@ -138,7 +164,7 @@ export function ThreatCard({ id, onSelect, onClose, focus }: Props) {
 
       <dl className="facts">
         <Row term="Source">{t.source}</Row>
-        <Row term="Type d’élément">{label(ITEM_TYPE_LABELS, t.item_type ?? '')}</Row>
+        <Row term="Type d’élément">{label(ITEM_TYPE_LABEL_ONE, t.item_type ?? '')}</Row>
         <Row term="Publication">
           {published(t.published_at, t.published_precision)}
           {t.published_precision && t.published_precision !== 'day' && ` (${label(PRECISION_LABELS, t.published_precision)})`}
@@ -156,9 +182,20 @@ export function ThreatCard({ id, onSelect, onClose, focus }: Props) {
             : 'absente du catalogue CISA KEV'}
         </Row>
         <Row term="Produit">
-          {t.product ?? 'non renseigné'}
+          {t.product === null ? 'non renseigné' : <>nom brut <span className="mono">{t.product}</span></>}
           {t.vendor && <span className="muted"> · éditeur {t.vendor}</span>}
-          {t.product_source && <span className="muted small block">d’après {label(PRODUCT_SOURCE_LABELS, t.product_source)}</span>}
+          {t.product !== null && (
+            <span className="muted small block">
+              écosystème : {t.product_ecosystem ?? 'aucun dans le nom'}
+              {t.product_source && <> · d’après {label(PRODUCT_SOURCE_LABELS, t.product_source)}</>}
+            </span>
+          )}
+          {t.product_key && t.product_key !== t.product?.toLowerCase() && (
+            <span className="muted small block">compté dans les chiffres sous « {t.product_key} »</span>
+          )}
+          {t.product_key && productsHref && (
+            <a className="small block" href={`${productsHref}?produit=${encodeURIComponent(t.product_key)}`}>Voir ce produit dans la page Produits</a>
+          )}
         </Row>
         <Row term="CWE">{t.cwe_ids?.length ? t.cwe_ids.join(', ') : 'aucun'}</Row>
         {t.cve_aliases && t.cve_aliases.length > 0 && <Row term="Alias">{t.cve_aliases.join(', ')}</Row>}
@@ -177,7 +214,7 @@ export function ThreatCard({ id, onSelect, onClose, focus }: Props) {
       {t.description && (
         <section aria-labelledby="desc-t">
           <h3 id="desc-t">Description (texte de la source)</h3>
-          <p className="description small">{t.description}</p>
+          <Description key={t.threat_id} text={t.description} />
         </section>
       )}
 

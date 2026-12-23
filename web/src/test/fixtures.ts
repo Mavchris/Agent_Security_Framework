@@ -32,8 +32,17 @@ export const axes: Axes = {
 };
 
 export const products: Products = {
-  vulnerabilities: 3595, distinct_products: 828,
-  top: [{ product: 'npm/openclaw', count: 581, product_sources: ['package'] }],
+  view, excluded_products: [], vulnerabilities: 3595, with_product: 3500, without_product: 95, distinct_products: 777,
+  top_share: 0.1694,
+  top: [
+    { product: 'openclaw', count: 593, product_sources: ['cna', 'package'],
+      raw_names: [{ product: 'openclaw', vendor: 'openclaw', ecosystem: null, count: 400 },
+                  { product: 'npm/openclaw', vendor: null, ecosystem: 'npm', count: 193 }] },
+    { product: 'open-webui', count: 169, product_sources: ['cpe'],
+      raw_names: [{ product: 'open-webui', vendor: 'openwebui', ecosystem: null, count: 169 }] },
+  ],
+  focus: null,
+  by_product_source: [{ value: 'cpe', count: 2000 }, { value: 'package', count: 1500 }, { value: null, count: 95 }],
 };
 
 const item = (threat_id: string, patch: Partial<ThreatListItem> = {}): ThreatListItem => ({
@@ -66,4 +75,5 @@ export const threatDetail: ThreatDetail = {
     + 'agent: tool calling in text (tool calls)',
   source_language: null, title_translated: null, description_translated: null,
   excluded_by: [], duplicate_of_threat_id: null, duplicates: ['EUVD-2026-9'], notes_fr: {},
+  product_key: 'openclaw', product_ecosystem: null,
 };

@@ -55,10 +55,33 @@ export interface Axes {
   asi: Axis;
 }
 
+export interface ProductRawName {
+  product: string;
+  vendor: string | null;
+  ecosystem: string | null;
+  count: number;
+}
+
+export interface ProductItem {
+  product: string;
+  count: number;
+  product_sources: string[];
+  raw_names: ProductRawName[];
+}
+
+/** GET /v1/products (core.stats.products): vulnerabilities only, by product key. */
 export interface Products {
+  view: ViewInfo;
+  excluded_products: string[];
   vulnerabilities: number;
+  with_product: number;
+  without_product: number;
   distinct_products: number;
-  top: { product: string; count: number; product_sources: string[] }[];
+  top_share: number;
+  top: ProductItem[];
+  /** The product asked with ?product=, wherever it ranks; null when it has no vulnerability here. */
+  focus: ProductItem | null;
+  by_product_source: { value: string | null; count: number }[];
 }
 
 /** One row of GET /v1/threats (core.stats.LIST_COLUMNS). */
@@ -83,6 +106,8 @@ export interface ThreatListItem {
   product_source: string | null;
   kev_date_added: string | null;
   kev_ransomware_use: string | null;
+  /** Start of the description (or of the title), cut on a whole word with "…". List rows only. */
+  summary?: string | null;
   record_flags: string[] | null;
   url: string | null;
 }
@@ -124,4 +149,8 @@ export interface ThreatDetail extends ThreatListItem {
   duplicates: string[];
   /** French versions of the config/ notes its reasons quote (ATLAS map, agent products), English -> French. */
   notes_fr: Record<string, string>;
+  /** The product as counted in the figures (config/product_aliases.json): raw name lower-cased, proven groups joined, generic names split by vendor. */
+  product_key: string | null;
+  /** Package ecosystem read from the raw name ("npm/openclaw" -> npm), null when the name has none. */
+  product_ecosystem: string | null;
 }

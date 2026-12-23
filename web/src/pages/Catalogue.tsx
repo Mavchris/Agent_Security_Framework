@@ -31,14 +31,14 @@ export const STATIC_OPTIONS: Record<Exclude<ListFilter, 'product' | 'source' | '
 };
 
 const LIST_LABELS: Record<ListFilter, { label: string; all: string }> = {
-  ai: { label: 'Catégorie IA (OWASP LLM)', all: 'Toutes les catégories' },
-  asi: { label: 'Risque agent (OWASP Agentic)', all: 'Tous les risques' },
-  weakness: { label: 'Type de faille (CWE)', all: 'Tous les types' },
-  severity: { label: 'Gravité', all: 'Toutes les gravités' },
-  severitySource: { label: 'Source de la gravité', all: 'Toutes les sources de gravité' },
-  product: { label: 'Technologie touchée', all: 'Toutes les technologies' },
-  source: { label: 'Source', all: 'Toutes les sources' },
-  itemType: { label: 'Type d’élément', all: 'Tous les types d’élément' },
+  ai: { label: 'Catégorie IA (OWASP LLM)', all: 'Toutes' },
+  asi: { label: 'Risque agent (OWASP Agentic)', all: 'Tous' },
+  weakness: { label: 'Type de faille (CWE)', all: 'Tous' },
+  severity: { label: 'Gravité', all: 'Toutes' },
+  severitySource: { label: 'Source de la gravité', all: 'Toutes' },
+  product: { label: 'Technologie touchée', all: 'Toutes' },
+  source: { label: 'Source', all: 'Toutes' },
+  itemType: { label: 'Type d’élément', all: 'Tous' },
 };
 
 function useUrlState(): [CatalogueState, (s: CatalogueState) => void] {
@@ -135,7 +135,7 @@ function AdvancedFilters({ uid, s, set }:
     <div className="field">
       <label htmlFor={`${uid}-${k}`}>{title}</label>
       <select id={`${uid}-${k}`} value={s[k]} className={s[k] ? 'is-set' : undefined} onChange={(e) => set({ [k]: e.target.value })}>
-        <option value="">Toutes les confiances</option>
+        <option value="">Toutes</option>
         {CONFIDENCE_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
       </select>
     </div>
@@ -161,7 +161,7 @@ function AdvancedFilters({ uid, s, set }:
         <div className="field">
           <label htmlFor={`${uid}-flag`}>Marqueur</label>
           <select id={`${uid}-flag`} value={s.flag} className={s.flag ? 'is-set' : undefined} onChange={(e) => set({ flag: e.target.value })}>
-            <option value="">Tous les éléments</option>
+            <option value="">Tous</option>
             {FLAGS.map((f) => <option key={f} value={f}>{label(FLAG_LABELS, f)}</option>)}
           </select>
         </div>
@@ -184,10 +184,10 @@ function ExportPanel({ path, command, total }: { path: string | null; command: s
     <div className="export">
       {total === null && <p className="small muted">Comptage des lignes de la sélection…</p>}
       {total !== null && total <= EXPORT_MAX_ROWS && (
-        <p className="small">
+        <div className="export-download small">
           <a className="button-link" href={`${API_BASE}${path}`} download>Télécharger le CSV ({lines})</a>
-          <span className="muted"> Séparateur point-virgule, UTF-8. Les cellules qui ressemblent à une formule de tableur sont neutralisées.</span>
-        </p>
+          <span className="muted">Séparateur point-virgule, UTF-8. Les cellules qui ressemblent à une formule de tableur sont neutralisées.</span>
+        </div>
       )}
       {total !== null && total > EXPORT_MAX_ROWS && (
         <p className="small">
@@ -212,6 +212,8 @@ export function Catalogue() {
   const [s, setS] = useUrlState();
   const [focusCard, setFocusCard] = useState(0);
   const [showExport, setShowExport] = useState(false);
+  // small screens: the filters fold behind one button that shows their count
+  const [showFilters, setShowFilters] = useState(false);
   const listRef = useRef<HTMLDivElement>(null);
   const uid = useId();
 
@@ -261,13 +263,18 @@ export function Catalogue() {
       <section className="card filters" aria-label="Filtres">
         <div className="filters-top">
           <SearchBox value={s.q} onChange={(q) => set({ q })} />
+          <button type="button" className="button filters-toggle" aria-expanded={showFilters} aria-controls={`${uid}-filters`}
+                  onClick={() => setShowFilters((v) => !v)}>
+            Filtres{n ? ` (${n} actif${n > 1 ? 's' : ''})` : ''}
+          </button>
+        </div>
+        <div id={`${uid}-filters`} className={`filters-body${showFilters ? ' is-open' : ''}`}>
           <div className="quick" role="group" aria-label="Filtres rapides">
             {QUICK_FILTERS.map((f) => (
               <button key={f.id} type="button" className="pill-button" aria-pressed={s.quick === f.id}
                       onClick={() => set({ quick: f.id })}>{f.label}</button>
             ))}
           </div>
-        </div>
         <div className="filters-grid">
           {(['ai', 'asi', 'weakness', 'severity', 'severitySource'] as const).map((k) => (
             <SelectFilter key={k} id={`${uid}-${k}`} k={k} value={s[k]} options={STATIC_OPTIONS[k]} onChange={(v) => set({ [k]: v })} />
@@ -287,6 +294,7 @@ export function Catalogue() {
           </div>
         </div>
         <div id={`${uid}-export`} hidden={!showExport}>{showExport && <ExportPanel path={exportPath(s)} command={exportCommand(s)} total={data && !list.loading ? data.total : null} />}</div>
+        </div>
       </section>
 
       <div className="cat-layout">
@@ -300,6 +308,7 @@ export function Catalogue() {
                 <tr>
                   <th scope="col">Identifiant</th>
                   <th scope="col">Menace</th>
+                  <th scope="col">Type de faille</th>
                   <th scope="col">OWASP LLM</th>
                   <th scope="col">Agent</th>
                 </tr>
@@ -315,8 +324,9 @@ export function Catalogue() {
                     <td data-label="Menace">
                       <div className="strong">{r.product ?? 'Produit non renseigné'}
                         {r.kev_date_added && <span className="badge badge-kev">KEV</span>}</div>
-                      <div className="muted clamp">{cleanTitle(r.title)}</div>
+                      <div className="muted clamp">{r.summary ?? cleanTitle(r.title)}</div>
                     </td>
+                    <td data-label="Type de faille"><span className="small">{weaknessLabel(r.weakness_class)}</span></td>
                     <td data-label="OWASP LLM"><AiChip v={r.ai_category} /></td>
                     <td data-label="Agent"><AsiChip v={r.asi_category} /></td>
                   </tr>

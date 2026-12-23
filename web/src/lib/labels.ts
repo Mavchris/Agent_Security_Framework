@@ -107,6 +107,16 @@ export const WEAKNESS_SHORT: Record<string, string> = {
   supply_chain_malicious: 'Paquet\npiégé',
 };
 
+/** One item (the card): "Vulnérabilité", not "Vulnérabilités". */
+export const ITEM_TYPE_LABEL_ONE: Record<string, string> = {
+  vulnerability: 'Vulnérabilité',
+  technique: 'Technique',
+  tool: 'Outil',
+  research: 'Recherche',
+  incident: 'Incident',
+  placeholder: 'Donnée factice',
+};
+
 export const ITEM_TYPE_LABELS: Record<string, string> = {
   vulnerability: 'Vulnérabilités',
   technique: 'Techniques',

@@ -231,4 +231,89 @@ describe('Catalogue', () => {
     expect(window.location.search).toBe('?page=2');
     await waitFor(() => expect(threatQueries().at(-1)).toBe('/v1/threats?page=2&page_size=25'));
   });
+
+  it('the list shows the weakness type and a summary of the description, cut on a word', async () => {
+    const summary = 'Roo Code through 3.54.0 contains a command approval bypass that lets…';
+    fetchMock.mockImplementation((...args: unknown[]) => {
+      const url = String(args[0]);
+      if (url.startsWith('/v1/threats?')) {
+        return json({ ...threatList, items: [{ ...threatList.items[0]!, summary }, threatList.items[1]!] });
+      }
+      if (url.startsWith('/v1/overview')) return json(overview);
+      return json(products);
+    });
+    render(<Catalogue />);
+    expect(await screen.findByRole('columnheader', { name: 'Type de faille' })).toBeInTheDocument();
+    const row = (await screen.findByText('NVD-CVE-2026-110206')).closest('tr')!;
+    expect(within(row).getByText(summary)).toBeInTheDocument();
+    expect(within(row).getByText('Autre (CWE générique)')).toBeInTheDocument();
+    // without a summary, the title (identifier prefix removed)
+    const other = screen.getByText('GHSA-3x84-qq85-fj65').closest('tr')!;
+    expect(within(other).getByText('Command approval bypass')).toBeInTheDocument();
+  });
+
+  it('lists start on a short "Toutes" / "Tous"', async () => {
+    render(<Catalogue />);
+    await screen.findByText('NVD-CVE-2026-110206');
+    const select = screen.getByLabelText('Gravité') as HTMLSelectElement;
+    expect(select.options[0]!.text).toBe('Toutes');
+    expect((screen.getByLabelText('Type de faille (CWE)') as HTMLSelectElement).options[0]!.text).toBe('Tous');
+  });
+
+  it('the filters fold behind one button that shows their count', async () => {
+    at('?gravite=high');
+    render(<Catalogue />);
+    const toggle = await screen.findByRole('button', { name: 'Filtres (1 actif)' });
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    const body = document.getElementById(toggle.getAttribute('aria-controls')!)!;
+    expect(body).not.toHaveClass('is-open');
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    expect(body).toHaveClass('is-open');
+  });
+
+  it('the card: item type in the singular, raw name and ecosystem, a long description folded', async () => {
+    const long = 'word '.repeat(200).trim();
+    details['NVD-CVE-2026-110206'] = { ...threatDetail, description: long, product: 'npm/openclaw', product_ecosystem: 'npm',
+                                       product_key: 'openclaw', vendor: null };
+    try {
+      at('?fiche=NVD-CVE-2026-110206');
+      render(<Catalogue />);
+      const card = (await screen.findByRole('heading', { level: 2, name: 'npm/openclaw' })).closest('aside')!;
+      expect(within(card).getByText('Vulnérabilité')).toBeInTheDocument();
+      expect(within(card).getByText(/écosystème : npm/)).toBeInTheDocument();
+      expect(within(card).getByText('compté dans les chiffres sous « openclaw »')).toBeInTheDocument();
+      expect(within(card).getByRole('link', { name: 'Voir ce produit dans la page Produits' }))
+        .toHaveAttribute('href', '/produits?produit=openclaw');
+      const more = within(card).getByRole('button', { name: 'Lire la suite' });
+      expect(card.querySelector('.description')).toHaveClass('folded');
+      fireEvent.click(more);
+      expect(card.querySelector('.description')).not.toHaveClass('folded');
+      expect(within(card).getByRole('button', { name: 'Réduire' })).toHaveAttribute('aria-expanded', 'true');
+    } finally {
+      details['NVD-CVE-2026-110206'] = threatDetail;
+    }
+  });
+
+  it('Escape closes the card', async () => {
+    at('?fiche=NVD-CVE-2026-110206');
+    render(<Catalogue />);
+    const heading = await screen.findByRole('heading', { level: 2, name: 'roo_code' });
+    fireEvent.keyDown(heading, { key: 'Escape' });
+    await waitFor(() => expect(window.location.search).not.toContain('fiche='));
+  });
+
+  it('the card does not repeat a title that is only the start of the description (NVD)', async () => {
+    details['NVD-CVE-2026-110206'] = { ...threatDetail, title: 'CVE-2026-110206: Roo Code through 3.54.0 contains a',
+                                       description: 'Roo Code through 3.54.0 contains a command approval bypass.' };
+    try {
+      at('?fiche=NVD-CVE-2026-110206');
+      render(<Catalogue />);
+      const card = (await screen.findByRole('heading', { level: 2, name: 'roo_code' })).closest('aside')!;
+      expect(within(card).queryByText('Roo Code through 3.54.0 contains a')).not.toBeInTheDocument();
+      expect(within(card).getByText('Roo Code through 3.54.0 contains a command approval bypass.')).toBeInTheDocument();
+    } finally {
+      details['NVD-CVE-2026-110206'] = threatDetail;
+    }
+  });
 });
