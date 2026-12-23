@@ -122,4 +122,6 @@ export interface ThreatDetail extends ThreatListItem {
   excluded_by: string[];
   duplicate_of_threat_id: string | null;
   duplicates: string[];
+  /** French versions of the config/ notes its reasons quote (ATLAS map, agent products), English -> French. */
+  notes_fr: Record<string, string>;
 }

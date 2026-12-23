@@ -331,6 +331,9 @@ def get_threat(conn, threat_id: str) -> Optional[dict]:
                                                      "ORDER BY threat_id", (row["id"],))]
     row.pop("test_payload", None)
     row.pop("detection_keywords", None)
+    # French versions of the config/ notes its reasons quote (core.config_notes)
+    from core.config_notes import notes_fr
+    row["notes_fr"] = notes_fr(row)
     return row
 
 

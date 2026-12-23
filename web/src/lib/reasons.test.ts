@@ -72,6 +72,24 @@ describe('sentences', () => {
       'Aucun produit agent connu et aucun signal fort d’agent dans le texte.');
   });
 
+  it('config/ notes in French when the API gives them, else quoted in English', () => {
+    const notes = {
+      'LLM prompt injection (direct, indirect, triggered)': 'injection de prompt dans un LLM (directe, indirecte, déclenchée)',
+      'builder of LLM agent flows with tools (Langflow)': 'constructeur de flux d’agents LLM dotés d’outils (Langflow)',
+      '3 of 6 steps adversarial_ml': '3 étapes sur 6 classées attaques adversariales',
+    };
+    expect(aiReasonFr('ATLAS AML.T0051.000: LLM prompt injection (direct, indirect, triggered) (from parent technique)', notes))
+      .toBe('Technique ATLAS AML.T0051.000, classée par la table de correspondance (règle de la technique parente) ; '
+        + 'note de la table : « injection de prompt dans un LLM (directe, indirecte, déclenchée) ».');
+    expect(aiReasonFr('ATLAS case study, from its procedure steps (3 of 6 steps adversarial_ml)', notes)).toContain(
+      'note de la table : « 3 étapes sur 6 classées attaques adversariales »');
+    expect(asiReasonFr('classic flaw in an agent product or component; agent: agent product langflow '
+      + '(builder of LLM agent flows with tools (Langflow))', notes)).toContain(
+      'Produit agent répertorié : langflow (description de la liste : « constructeur de flux d’agents LLM dotés d’outils (Langflow) »).');
+    expect(aiReasonFr('ATLAS AML.T0002: acquiring public datasets/models/configs: preparation step')).toContain(
+      '« acquiring public datasets/models/configs: preparation step »');
+  });
+
   it('relevance and exclusions', () => {
     expect(relevanceReasonFr("explicit AI term: 'LLM'")).toBe('Terme d’IA explicite dans le texte : « LLM ».');
     expect(relevanceReasonFr('explicit AI term: "model\'s output"')).toBe(

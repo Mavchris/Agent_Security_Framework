@@ -9,9 +9,10 @@
  * the rules' code by `python -m core.reason_templates --write`).
  * reasons.test.ts fails when a template has no pattern.
  *
- * What a template inserts is kept as it is: codes are given their French
- * label, words found in the source text and the English explanations kept in
- * config/ (ATLAS map, agent products) are quoted. A reason no pattern reads
+ * What a template inserts: codes are given their French label, words found
+ * in the source text are quoted as they are, and the notes kept in config/
+ * (ATLAS map, agent products) are shown in French when the API gives their
+ * French version (notes_fr), else quoted in English. A reason no pattern reads
  * (written by an older version of a rule) gives null: the card then shows
  * the original text.
  */
@@ -19,12 +20,18 @@ import {
   ASI_LABELS, ASI_OTHER_LABELS, AI_OTHER_LABELS, LLM_LABELS, WEAKNESS_LABELS, WEAKNESS_OTHER_LABELS, label, llmCode,
 } from './labels';
 
+/** French versions of the config/ notes a record's reasons quote (API: notes_fr, English -> French). */
+export type Notes = Record<string, string>;
+
 export interface Pattern {
   /** Templates of the rules this pattern reads (keys of reason_templates.json). */
   sources: string[];
   re: RegExp;
-  fr: (m: RegExpExecArray) => string;
+  fr: (m: RegExpExecArray, notes: Notes) => string;
 }
+
+/** A config/ note: its French version when the API gives one, else the English, quoted. */
+const note = (en: string, notes: Notes): string => q(notes[en.trim()] ?? en);
 
 const q = (s: string): string => `« ${s.trim()} »`;
 const cls = (code: string): string =>
@@ -145,14 +152,14 @@ const detectedSentence = (list: string | undefined, kept: string, name: (c: stri
 export const AI_PATTERNS: Pattern[] = [
   { sources: ["f\"ATLAS case study, from its procedure steps ({e.get('why', '')})\""],
     re: /^ATLAS case study, from its procedure steps \((.*)\)$/s,
-    fr: (m) => `Étude de cas ATLAS, classée d’après les étapes de sa procédure ; note de la table : ${q(m[1]!)}.` },
+    fr: (m, notes) => `Étude de cas ATLAS, classée d’après les étapes de sa procédure ; note de la table : ${note(m[1]!, notes)}.` },
   { sources: ["'ATLAS id missing from the map'"], re: /^ATLAS id missing from the map$/,
     fr: () => 'Identifiant ATLAS absent de la table de correspondance.' },
   { sources: ["f\"ATLAS {k}: {tech[k].get('why', '')}\""], re: /^ATLAS ((?:AML\.)?[\w.]+): (.*)$/s,
-    fr: (m) => {
+    fr: (m, notes) => {
       const parent = / \(from parent technique\)$/.exec(m[2]!);
-      const note = parent ? m[2]!.slice(0, parent.index) : m[2]!;
-      return `Technique ATLAS ${m[1]}, classée par la table de correspondance${parent ? ' (règle de la technique parente)' : ''} ; note de la table : ${q(note)}.`;
+      const text = parent ? m[2]!.slice(0, parent.index) : m[2]!;
+      return `Technique ATLAS ${m[1]}, classée par la table de correspondance${parent ? ' (règle de la technique parente)' : ''} ; note de la table : ${note(text, notes)}.`;
     } },
   { sources: ["'no AI mechanism named'"], re: /^no AI mechanism named$/,
     fr: () => 'Aucun mécanisme d’IA n’est nommé.' },
@@ -164,7 +171,7 @@ export const AI_PATTERNS: Pattern[] = [
   { sources: ["f\"{cat}: {allc[cat]}; detected: {', '.join(sorted(set(allc) | set(hits)))}\""],
     re: /^(LLM\d\d|adversarial_ml): (.*?)(?:; detected: ([\w, ]+))?$/s,
     fr: (m) => {
-      const ev = readWith(AI_EVIDENCE, m[2]!)!;
+      const ev = readWith(AI_EVIDENCE, m[2]!, {})!;
       return `${ai(m[1]!)} : ${ev}.${detectedSentence(m[3], m[1]!, (c) => llmCode(c))}`;
     } },
 ];
@@ -175,7 +182,7 @@ export const AGENT_PATTERNS: Pattern[] = [
   { sources: ["'no agent product, no strong agent signal'"], re: /^no agent product, no strong agent signal$/,
     fr: () => 'Aucun produit agent connu et aucun signal fort d’agent dans le texte.' },
   { sources: ["f'agent product {p} ({agent_products()[p]})'"], re: /^agent product (\S+) \((.*)\)$/s,
-    fr: (m) => `Produit agent répertorié : ${m[1]} (description de la liste : ${q(m[2]!)}).` },
+    fr: (m, notes) => `Produit agent répertorié : ${m[1]} (description de la liste : ${note(m[2]!, notes)}).` },
   { sources: ["f'{name} in text ({m.group(0)})'"], re: /^(.+?) in text \((.*)\)$/s,
     fr: (m) => `Signal d’agent dans le texte : ${AGENT_SIGNAL_FR[m[1]!] ?? m[1]} (${q(m[2]!)}).` },
 ];
@@ -215,7 +222,7 @@ const ASI_HEAD: Pattern[] = [
   { sources: ["f\"{cat}: {cand[cat]}; detected: {', '.join(sorted(cand))}; agent: {why_agent}\""],
     re: /^(ASI\d\d): (.*?)(?:; detected: ([\w, ]+))?$/s,
     fr: (m) => {
-      const ev = readWith(ASI_EVIDENCE, m[2]!);
+      const ev = readWith(ASI_EVIDENCE, m[2]!, {});
       if (ev === null) return '';
       return `${asi(m[1]!)} : ${ev}.${detectedSentence(m[3], m[1]!, (c) => c)}`;
     } },
@@ -254,10 +261,10 @@ export const RELEVANCE_PATTERNS: Pattern[] = [
 /** classification_reason itself: "weakness: ... | ai: ..." (read by splitReason). */
 export const CLASSIFICATION_SOURCES = ["f'weakness: {wwhy} | ai: {awhy}'"];
 
-function readWith(patterns: Pattern[], text: string): string | null {
+function readWith(patterns: Pattern[], text: string, notes: Notes = {}): string | null {
   for (const p of patterns) {
     const m = p.re.exec(text.trim());
-    if (m) return p.fr(m);
+    if (m) return p.fr(m, notes);
   }
   return null;
 }
@@ -269,17 +276,18 @@ export const ALL_PATTERNS: Pattern[] = [
 ];
 
 export const weaknessReasonFr = (text: string): string | null => (text ? readWith(WEAKNESS_PATTERNS, text) : null);
-export const aiReasonFr = (text: string): string | null => (text ? readWith(AI_PATTERNS, text) : null);
+export const aiReasonFr = (text: string, notes: Notes = {}): string | null =>
+  (text ? readWith(AI_PATTERNS, text, notes) : null);
 export const relevanceReasonFr = (text: string): string | null => (text ? readWith(RELEVANCE_PATTERNS, text) : null);
 export const exclusionFr = (labelText: string): string | null => EXCLUSION_FR[labelText] ?? null;
 
 /** asi_reason: "<head>; agent: <why the row is an agent row>", or the agent part alone. */
-export function asiReasonFr(text: string): string | null {
+export function asiReasonFr(text: string, notes: Notes = {}): string | null {
   if (!text) return null;
   const cut = text.indexOf('; agent: ');
-  if (cut < 0) return readWith(AGENT_PATTERNS, text);
-  const head = readWith(ASI_HEAD, text.slice(0, cut));
-  const agent = readWith(AGENT_PATTERNS, text.slice(cut + '; agent: '.length));
+  if (cut < 0) return readWith(AGENT_PATTERNS, text, notes);
+  const head = readWith(ASI_HEAD, text.slice(0, cut), notes);
+  const agent = readWith(AGENT_PATTERNS, text.slice(cut + '; agent: '.length), notes);
   return head && agent ? `${head} ${agent}` : null;
 }
 

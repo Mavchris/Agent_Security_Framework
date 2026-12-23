@@ -65,5 +65,5 @@ export const threatDetail: ThreatDetail = {
   asi_reason: "ASI02: LLM06 (detected): guardrail on the agent's tools/actions; detected: ASI01, ASI02; "
     + 'agent: tool calling in text (tool calls)',
   source_language: null, title_translated: null, description_translated: null,
-  excluded_by: [], duplicate_of_threat_id: null, duplicates: ['EUVD-2026-9'],
+  excluded_by: [], duplicate_of_threat_id: null, duplicates: ['EUVD-2026-9'], notes_fr: {},
 };

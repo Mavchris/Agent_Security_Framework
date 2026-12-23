@@ -117,12 +117,12 @@ export function ThreatCard({ id, onSelect, onClose, focus }: Props) {
         <Axis title="Type de faille (CWE)" value={weaknessLabel(t.weakness_class)} method={t.weakness_method}
               confidence={t.weakness_confidence} reason={reasons.weakness} fr={weaknessReasonFr(reasons.weakness)} />
         <Axis title="Mécanisme propre à l’IA (OWASP LLM 2025)" value={aiLabel(t.ai_category)} method={t.ai_method}
-              confidence={t.ai_confidence} reason={reasons.ai} fr={aiReasonFr(reasons.ai)} />
+              confidence={t.ai_confidence} reason={reasons.ai} fr={aiReasonFr(reasons.ai, t.notes_fr)} />
         <Axis title="Risque agent (OWASP Agentic 2026)" value={asiLabel(t.asi_category)} method={t.asi_method}
-              confidence={t.asi_confidence} reason={t.asi_reason ?? ''} fr={asiReasonFr(t.asi_reason ?? '')} />
+              confidence={t.asi_confidence} reason={t.asi_reason ?? ''} fr={asiReasonFr(t.asi_reason ?? '', t.notes_fr)} />
         <p className="muted small">
           Raisons traduites de celles écrites par les règles de classement, avec toutes les catégories détectées.
-          Entre guillemets : les mots cités du texte source ou des tables de correspondance, tels quels.
+          Entre guillemets : les mots cités du texte source, tels quels, et les notes des tables de correspondance.
         </p>
         <details className="tech">
           <summary>Détail technique</summary>
