@@ -11,8 +11,13 @@ rows) and N agent rows drawn at random, spread over the categories
 then the 4 ASI columns only, only where asi_category is empty and never on a
 manual one (asi_method 'manual'); idempotent; change log in logs/.
 Synthetic rows are never touched.
+--refresh: after a change of the rules, recompute the rows already classified
+by the rules (asi_category set, never a manual one) and select only those
+whose ASI columns would change; the log keeps their values before.
+--only THREAT_ID (repeatable): limit the run to these rows (a change approved
+row by row).
 
-    python scripts/maintenance/classify_asi_2026_12.py [--apply] [--sample 30] [--seed 20261213]
+    python scripts/maintenance/classify_asi_2026_12.py [--apply] [--refresh] [--only ID ...] [--sample 30] [--seed 20261213]
 """
 
 import argparse
@@ -32,6 +37,8 @@ from core.agent_rules import ASI_COLUMNS, classify_asi  # noqa: E402
 from core.data_quality import ensure_columns  # noqa: E402
 
 EMPTY = "asi_category IS NULL AND COALESCE(asi_method, '') != 'manual'"
+# --refresh: rows already classified by the rules (never manual, never empty).
+CLASSIFIED = "asi_category IS NOT NULL AND COALESCE(asi_method, '') != 'manual'"
 
 
 def _signal(reason):
@@ -56,23 +63,34 @@ def stratified_sample(rows, n, seed):
     return out
 
 
-def run(db_path, apply=False, sample=30, seed=20261213, log_dir=None):
+def run(db_path, apply=False, sample=30, seed=20261213, log_dir=None, refresh=False, only=None):
     ro = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
     ro.row_factory = sqlite3.Row
     has_col = "asi_category" in {r[1] for r in ro.execute("PRAGMA table_info(threats)")}
-    where = "COALESCE(is_synthetic, 0) = 0" + (" AND " + EMPTY if has_col else "")
-    rows = [dict(r) for r in ro.execute(f"SELECT * FROM threats WHERE {where} ORDER BY id")]
+    if refresh and not has_col:
+        raise ValueError("--refresh needs classified rows")
+    guard = CLASSIFIED if refresh else EMPTY
+    where = "COALESCE(is_synthetic, 0) = 0" + (" AND " + guard if has_col else "")
+    args = []
+    if only:
+        where += f" AND threat_id IN ({','.join('?' * len(only))})"
+        args = list(only)
+    rows = [dict(r) for r in ro.execute(f"SELECT * FROM threats WHERE {where} ORDER BY id", args)]
     ro.close()
     results = []
     for r in rows:
+        c = classify_asi(r)
+        if refresh and all(r.get(k) == c[k] for k in ASI_COLUMNS):
+            continue
         results.append({"id": r["id"], "threat_id": r["threat_id"], "source": r["source"],
                         "ai_relevant": r.get("ai_relevant"), "unique": r.get("duplicate_of") is None,
                         "title": (r.get("title") or "")[:110], "product": r.get("product"),
                         "weakness_class": r.get("weakness_class"), "ai_category": r.get("ai_category"),
-                        **classify_asi(r)})
+                        **c, **({"before": {k: r.get(k) for k in ASI_COLUMNS}} if refresh else {})})
     rel = [x for x in results if x["ai_relevant"] == 1 and x["unique"]]
     agent_rel = [x for x in rel if x["asi_category"] != "not_applicable"]
-    report = {"db": db_path, "mode": "apply" if apply else "dry-run", "examined": len(rows),
+    report = {"db": db_path, "mode": ("apply" if apply else "dry-run") + (" refresh" if refresh else ""),
+              "examined": len(rows), "only": list(only or []),
               "selected": len(results),
               "agent_rows": sum(1 for x in results if x["asi_category"] != "not_applicable"),
               "agent_rows_relevant_unique": len(agent_rel), "relevant_unique": len(rel),
@@ -81,6 +99,8 @@ def run(db_path, apply=False, sample=30, seed=20261213, log_dir=None):
               "agent_signal_relevant_unique": dict(Counter(_signal(x["asi_reason"]) for x in agent_rel).most_common()),
               "sample_seed": seed}
     report["sample"] = stratified_sample(agent_rel, sample, seed)
+    if refresh:
+        report["changes"] = [{k: x[k] for k in ("threat_id", "before", *ASI_COLUMNS)} for x in results]
     stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
     if apply and results:
         backup = os.path.join(os.path.dirname(os.path.abspath(db_path)), f"threats_before_asi_{stamp}.bak")
@@ -89,7 +109,7 @@ def run(db_path, apply=False, sample=30, seed=20261213, log_dir=None):
         conn = sqlite3.connect(db_path)
         ensure_columns(conn)
         conn.executemany(f"UPDATE threats SET {', '.join(c + ' = ?' for c in ASI_COLUMNS)} "
-                         f"WHERE id = ? AND {EMPTY} AND COALESCE(is_synthetic, 0) = 0",
+                         f"WHERE id = ? AND {guard} AND COALESCE(is_synthetic, 0) = 0",
                          [tuple(x[c] for c in ASI_COLUMNS) + (x["id"],) for x in results])
         report["written"] = conn.total_changes
         conn.commit()
@@ -117,8 +137,11 @@ def main():
     ap.add_argument("--apply", action="store_true")
     ap.add_argument("--sample", type=int, default=30)
     ap.add_argument("--seed", type=int, default=20261213)
+    ap.add_argument("--refresh", action="store_true")
+    ap.add_argument("--only", action="append", metavar="THREAT_ID")
     args = ap.parse_args()
-    rep = run(args.db, apply=args.apply, sample=args.sample, seed=args.seed, log_dir=os.path.join(ROOT, "logs"))
+    rep = run(args.db, apply=args.apply, sample=args.sample, seed=args.seed, log_dir=os.path.join(ROOT, "logs"),
+              refresh=args.refresh, only=args.only)
     print(f"ASI - {rep['mode'].upper()} - examined {rep['examined']}, selected {rep['selected']}, "
           f"written {rep.get('written', 0)}")
     print(f"  agent rows: {rep['agent_rows']} (all real rows), {rep['agent_rows_relevant_unique']} "
@@ -135,6 +158,12 @@ def main():
         print(f"    {s['asi_category']} ({s['asi_method']}, {s['asi_confidence']})  "
               f"W {s['weakness_class']}  A {s['ai_category']}")
         print(f"    {s['asi_reason']}")
+    if args.refresh:
+        print(f"Rows whose ASI columns change ({len(rep['changes'])}):")
+        for x in rep["changes"]:
+            print(f"- {x['threat_id']}: {x['before']['asi_category']} ({x['before']['asi_method']}) -> "
+                  f"{x['asi_category']} ({x['asi_method']}, {x['asi_confidence']})")
+            print(f"    {x['asi_reason']}")
     if rep.get("backup"):
         print(f"Backup: {rep['backup']}")
     print(f"Log: {rep.get('log')}")

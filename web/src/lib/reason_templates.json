@@ -97,6 +97,7 @@
     "agent_signal": [
       "agent action",
       "agent framework",
+      "automatic execution decided by the model",
       "mcp",
       "tool calling"
     ],

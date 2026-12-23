@@ -101,6 +101,16 @@ AGENT_SIGNALS = {
                         r"(execut|run|invok|perform)\w* by the (ai |llm |coding )?agent",
                         r"\bagent skills?\b", r"\bexec(ution)? approval", r"allow-always"),
 }
+# Commands run automatically on the model's decision, without the word "agent"
+# (AI Code, SakaDev, HAI Build, Sixth: "automatic terminal command execution",
+# commands "determined by the model to be safe"). Both parts are required: an
+# automatic execution of commands and a model / LLM / prompt injection in the text.
+# Added 2026-12-23, after the test measurement.
+AUTO_EXEC_SIGNAL = "automatic execution decided by the model"
+_AUTO_EXEC = _rx(r"\bautomatic(ally)? (\w+ ){0,2}(terminal |shell )?commands? execution",
+                 r"\b(commands?|actions?|tool calls?) (\w+ ){0,8}(are|is|will be|gets?) automatically (executed|run|approved)",
+                 r"\bauto[- ]?(execut|run|approv)\w* (\w+ ){0,3}(terminal |shell )?commands?")
+_MODEL_DECIDES = _rx(r"\b(the|a|an) (ai |llm |language )?model\b", r"\bllms?\b", r"prompt injection")
 _STEERS_TOOLS = _rx(r"(execut|run|invok|call)\w* (\w+ ){0,3}(tools?|commands?|actions?)", r"\btool calls?\b",
                     r"exfiltrat", r"on behalf of",
                     # the flaw is in the agent's / MCP server's own tools (2026-12-13)
@@ -154,16 +164,26 @@ def row_text(row) -> str:
                                                  "description_translated"))
 
 
+def _strong_signal(text: str):
+    """(signal name, match) of the first strong agent signal, or (None, None)."""
+    for name, rx in AGENT_SIGNALS.items():
+        m = rx.search(text)
+        if m:
+            return name, m
+    m = _AUTO_EXEC.search(text)
+    if m and _MODEL_DECIDES.search(text):
+        return AUTO_EXEC_SIGNAL, m
+    return None, None
+
+
 def is_agent_row(row) -> Tuple[bool, str]:
     """-> (agent row?, why)."""
     p = _norm(row.get("product"))
     if p and p in agent_products():
         return True, f"agent product {p} ({agent_products()[p]})"
-    text = row_text(row)
-    for name, rx in AGENT_SIGNALS.items():
-        m = rx.search(text)
-        if m:
-            return True, f"{name} in text ({m.group(0)})"
+    name, m = _strong_signal(row_text(row))
+    if m:
+        return True, f"{name} in text ({m.group(0)})"
     return False, "no agent product, no strong agent signal"
 
 

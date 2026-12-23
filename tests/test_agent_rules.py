@@ -46,6 +46,23 @@ class TestAgentRow(unittest.TestCase):
                      "the agent's tools can read files"):
             self.assertTrue(A.is_agent_row(row(description=text))[0], text)
 
+    def test_automatic_execution_decided_by_the_model(self):
+        # NVD-CVE-2026-30304 (AI Code): no agent product, no word "agent"
+        text = ("In its design for automatic terminal command execution, AI Code offers two options: Execute safe "
+                "commands and execute all commands. The description for the former states that commands determined "
+                "by the model to be safe will be automatically executed. However, this design is highly susceptible "
+                "to prompt injection attacks.")
+        ok, why = A.is_agent_row(row(description=text))
+        self.assertTrue(ok)
+        self.assertEqual(why, "automatic execution decided by the model in text (automatic terminal command execution)")
+        out = A.classify_asi(row(description=text, weakness_class="injection_command", ai_category="LLM01"))
+        self.assertEqual(out["asi_category"], "ASI05")
+        # both parts are needed: automatic execution without a model, or a model without automatic execution
+        for t in ("The CI tool supports automatic command execution of build steps.",
+                  "The model output is shown to the user, who runs the commands by hand.",
+                  "Cron performs automatic shell command execution every hour."):
+            self.assertFalse(A.is_agent_row(row(description=t))[0], t)
+
     def test_the_word_agent_alone_is_not_enough(self):
         for text in ("The user agent header is reflected", "An agent installed on the host leaks memory",
                      "The SNMP agent crashes"):
@@ -220,6 +237,34 @@ class TestAsiScript(unittest.TestCase):
         self.assertEqual(got, {"GHSA-a": "ASI02", "GHSA-b": "not_agent_specific", "NVD-c": "not_applicable",
                                "GHSA-d": "ASI09", "CENSYS-1": None})
         self.assertEqual(self.mod.run(self.db, apply=True, log_dir=self.logs)["selected"], 0)
+
+    def test_refresh_rewrites_changed_rule_rows_only_never_manual_then_zero(self):
+        self.mod.run(self.db, apply=True, log_dir=self.logs)
+        # a row classified by an older rule version, and the manual one
+        conn = sqlite3.connect(self.db)
+        conn.execute("UPDATE threats SET asi_category = 'not_applicable', asi_method = 'default', "
+                     "asi_reason = 'old rule' WHERE threat_id = 'GHSA-a'")
+        conn.commit()
+        conn.close()
+        dry = self.mod.run(self.db, log_dir=self.logs, refresh=True)
+        self.assertEqual([c["threat_id"] for c in dry["changes"]], ["GHSA-a"])
+        self.assertEqual(dry["changes"][0]["before"]["asi_category"], "not_applicable")
+        self.assertEqual(self.q("SELECT asi_category FROM threats WHERE threat_id = 'GHSA-a'")[0][0], "not_applicable")
+        rep = self.mod.run(self.db, apply=True, log_dir=self.logs, refresh=True)
+        self.assertEqual(rep["written"], 1)
+        self.assertTrue(os.path.exists(rep["backup"]))
+        got = dict(self.q("SELECT threat_id, asi_category FROM threats"))
+        self.assertEqual(got["GHSA-a"], "ASI02")
+        self.assertEqual(got["GHSA-d"], "ASI09")                       # manual, untouched
+        self.assertIsNone(got["CENSYS-1"])                             # synthetic, untouched
+        self.assertEqual(self.mod.run(self.db, log_dir=self.logs, refresh=True)["selected"], 0)
+
+    def test_only_limits_the_rows(self):
+        rep = self.mod.run(self.db, apply=True, log_dir=self.logs, only=["NVD-c"])
+        self.assertEqual(rep["selected"], 1)
+        got = dict(self.q("SELECT threat_id, asi_category FROM threats"))
+        self.assertEqual(got["NVD-c"], "not_applicable")
+        self.assertIsNone(got["GHSA-a"])                               # not asked: left empty
 
     def test_stratified_sample_spreads_over_categories(self):
         rows = [{"asi_category": c} for c in ["a"] * 20 + ["b"] * 2 + ["c"]]

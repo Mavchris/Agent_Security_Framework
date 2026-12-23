@@ -102,13 +102,13 @@ def _resolve(dotted: str):
 
 
 def extract() -> Dict:
-    from core.agent_rules import AGENT_SIGNALS
+    from core.agent_rules import AGENT_SIGNALS, AUTO_EXEC_SIGNAL
     from core.relevance import TRUSTED_AI_SOURCES
     from core.views import EXCLUSION_LABELS
     templates = {f"{dotted}": {"field": field, "templates": _phrases(_resolve(dotted))}
                  for dotted, field in FUNCTIONS.items()}
     # Fixed texts that the templates insert (translated as wholes)
-    values = {"agent_signal": sorted(AGENT_SIGNALS),
+    values = {"agent_signal": sorted([*AGENT_SIGNALS, AUTO_EXEC_SIGNAL]),
               "trusted_source": sorted(TRUSTED_AI_SOURCES.values()),
               "exclusion": sorted(EXCLUSION_LABELS.values())}
     return {"generated_by": "python -m core.reason_templates --write",

@@ -54,6 +54,13 @@ is done; the documentation is rewritten just before the tag.
 
 - Agent category (OWASP Top 10 for Agentic Applications 2026) computed at
   collection time for new rows.
+- New strong agent signal, "automatic execution decided by the model"
+  (commands run automatically on the model's decision, with a model, an LLM or
+  a prompt injection in the text, without the word "agent"); changes 4 rows
+  (NVD-CVE-2026-30304, 30306, 30308, 30310). Change made after the test
+  measurement; the agent axis is not part of the published 32/40.
+- `classify_asi_2026_12.py --refresh` (recompute rows already classified by the
+  rules, never manual ones) and `--only <id>` (limit a run to approved rows).
 
 ### Still to come before v2.0.0
 

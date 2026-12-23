@@ -53,6 +53,7 @@ export const AGENT_SIGNAL_FR: Record<string, string> = {
   'tool calling': 'appel d’outils',
   'agent framework': 'framework d’agents',
   'agent action': 'action d’un agent',
+  'automatic execution decided by the model': 'exécution automatique décidée par le modèle',
 };
 
 export const TRUSTED_SOURCE_FR: Record<string, string> = {
