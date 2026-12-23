@@ -60,3 +60,66 @@ export interface Products {
   distinct_products: number;
   top: { product: string; count: number; product_sources: string[] }[];
 }
+
+/** One row of GET /v1/threats (core.stats.LIST_COLUMNS). */
+export interface ThreatListItem {
+  threat_id: string;
+  title: string | null;
+  source: string;
+  item_type: string | null;
+  published_at: string | null;
+  published_precision: string | null;
+  severity: string | null;
+  severity_source: string | null;
+  cvss_score: number | null;
+  weakness_class: string | null;
+  weakness_confidence: string | null;
+  ai_category: string | null;
+  ai_confidence: string | null;
+  asi_category: string | null;
+  asi_confidence: string | null;
+  product: string | null;
+  vendor: string | null;
+  product_source: string | null;
+  kev_date_added: string | null;
+  kev_ransomware_use: string | null;
+  record_flags: string[] | null;
+  url: string | null;
+}
+
+export interface ThreatList {
+  view: ViewInfo;
+  total: number;
+  page: number;
+  page_size: number;
+  pages: number;
+  returned: number;
+  has_previous: boolean;
+  has_next: boolean;
+  truncated: boolean;
+  items: ThreatListItem[];
+}
+
+/** GET /v1/threats/{id}: the whole record, its exclusions and its linked duplicates. */
+export interface ThreatDetail extends ThreatListItem {
+  description: string | null;
+  collected_at: string | null;
+  created_at: string | null;
+  cve_aliases: string[] | null;
+  cwe_ids: string[] | null;
+  cvss_vector: string | null;
+  severity_label: string | null;
+  canonical_id: string | null;
+  relevance_reason: string | null;
+  weakness_method: string | null;
+  ai_method: string | null;
+  asi_method: string | null;
+  classification_reason: string | null;
+  asi_reason: string | null;
+  source_language: string | null;
+  title_translated: string | null;
+  description_translated: string | null;
+  excluded_by: string[];
+  duplicate_of_threat_id: string | null;
+  duplicates: string[];
+}

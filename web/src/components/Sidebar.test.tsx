@@ -9,7 +9,8 @@ describe('Sidebar', () => {
     const nav = screen.getByRole('navigation', { name: 'Navigation principale' });
     for (const p of PAGES) expect(within(nav).getByText(p.name)).toBeInTheDocument();
     expect(within(nav).getByRole('link', { name: 'Vue d’ensemble' })).toHaveAttribute('aria-current', 'page');
-    expect(within(nav).getAllByText('· à venir', { exact: false })).toHaveLength(PAGES.length - 1);
+    expect(within(nav).getAllByText('· à venir', { exact: false })).toHaveLength(PAGES.filter((p) => !p.href).length);
+    expect(within(nav).getByRole('link', { name: 'Catalogue' })).toHaveAttribute('href', '/catalogue');
   });
 
   it('a page that gets an href becomes a link, with no other change', () => {

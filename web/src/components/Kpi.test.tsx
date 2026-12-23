@@ -1,6 +1,6 @@
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import { PAGES, pageHref } from '../nav';
+import { PAGES, pageForPath, pageHref } from '../nav';
 import { Kpi } from './Kpi';
 
 describe('Kpi', () => {
@@ -19,8 +19,16 @@ describe('Kpi', () => {
     expect(link).toHaveTextContent('Voir la page Gravité et exploitation');
   });
 
-  it('the severity page has no address yet', () => {
+  it('the severity page has no address yet; the catalogue has one', () => {
     expect(pageHref('severity')).toBeUndefined();
     expect(pageHref('overview')).toBe('/');
+    expect(pageHref('catalogue')).toBe('/catalogue');
+  });
+
+  it('each path shows its page, any other path the overview', () => {
+    expect(pageForPath('/catalogue')).toBe('catalogue');
+    expect(pageForPath('/catalogue/')).toBe('catalogue');
+    expect(pageForPath('/')).toBe('overview');
+    expect(pageForPath('/nope')).toBe('overview');
   });
 });

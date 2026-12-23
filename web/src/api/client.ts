@@ -49,3 +49,29 @@ export function useApi<T extends Record<string, unknown>>(paths: { [K in keyof T
   }, [key]);
   return result;
 }
+
+export interface Fetched<T> {
+  /** Last data received: kept while the next request runs, so a list does not blink. */
+  data: T | null;
+  loading: boolean;
+  error: string | null;
+}
+
+/** One endpoint whose path changes (filters, page); null path: nothing to load. */
+export function useJson<T>(path: string | null): Fetched<T> {
+  const [last, setLast] = useState<{ path: string; data: T | null; error: string | null } | null>(null);
+  useEffect(() => {
+    if (path === null) return;
+    const ctrl = new AbortController();
+    getJson<T>(path, ctrl.signal)
+      .then((data) => setLast({ path, data, error: null }))
+      .catch((e: unknown) => {
+        if (ctrl.signal.aborted) return;
+        setLast({ path, data: null, error: e instanceof Error ? e.message : String(e) });
+      });
+    return () => ctrl.abort();
+  }, [path]);
+  if (path === null) return { data: null, loading: false, error: null };
+  const done = last?.path === path;
+  return { data: last?.data ?? null, loading: !done, error: done ? (last?.error ?? null) : null };
+}

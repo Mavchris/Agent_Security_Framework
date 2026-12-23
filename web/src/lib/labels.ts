@@ -116,4 +116,79 @@ export const ITEM_TYPE_LABELS: Record<string, string> = {
   placeholder: 'Données factices',
 };
 
+/** Values of the AI axis that are not an AI mechanism. */
+export const AI_OTHER_LABELS: Record<string, string> = {
+  not_ai_specific: 'Faille classique (aucun mécanisme propre à l’IA)',
+  unknown: 'Non déterminée',
+};
+
+/** Values of the agent axis that are not an ASI risk. */
+export const ASI_OTHER_LABELS: Record<string, string> = {
+  not_agent_specific: 'Faille classique dans un agent',
+  unknown: 'Indéterminé (agent)',
+  not_applicable: 'Sans lien avec un agent',
+};
+
+export const WEAKNESS_OTHER_LABELS: Record<string, string> = {
+  other: 'Autre (CWE générique)',
+  not_applicable: 'Non applicable',
+  unknown: 'Inconnu',
+};
+
+export const SEVERITY_LABELS: Record<string, string> = {
+  critical: 'Critique',
+  high: 'Haute',
+  medium: 'Moyenne',
+  low: 'Basse',
+  none: 'Aucune',
+  unknown: 'Inconnue',
+  not_applicable: 'Non applicable',
+};
+
+/** Where a severity comes from: never mixed in one average. */
+export const SEVERITY_SOURCE_LABELS: Record<string, string> = {
+  cvss: 'CVSS publié',
+  cvss_computed: 'CVSS calculé à partir du vecteur',
+  vendor: 'Éditeur (sans score)',
+  estimated: 'Estimée',
+  not_applicable: 'Non applicable',
+  unknown: 'Inconnue',
+};
+
+export const METHOD_LABELS: Record<string, string> = {
+  native: 'donnée de la source',
+  cwe_map: 'table CWE',
+  keywords: 'mots-clés',
+  combined: 'règles combinées',
+  ai_map: 'déduite de la catégorie IA',
+  default: 'valeur par défaut',
+  manual: 'relue à la main',
+};
+
+export const CONFIDENCE_LABELS: Record<string, string> = { high: 'haute', medium: 'moyenne', low: 'basse' };
+
+export const PRECISION_LABELS: Record<string, string> = {
+  day: 'au jour',
+  month: 'au mois',
+  year: 'à l’année',
+  unknown: 'précision inconnue',
+};
+
+export const PRODUCT_SOURCE_LABELS: Record<string, string> = {
+  package: 'paquet de l’avis',
+  repo: 'dépôt GitHub',
+  cpe: 'CPE de la NVD',
+  cna: 'déclaration du CNA',
+  manual: 'relu à la main',
+};
+
+/** Markers a record may carry (core.data_quality.RECORD_FLAGS, the five in use). */
+export const FLAG_LABELS: Record<string, string> = {
+  relevance_review: 'Pertinence à relire',
+  role_review: 'Rôle de l’IA à arbitrer',
+  no_cve_reference: 'Sans référence CVE',
+  source_unavailable: 'Source indisponible',
+  source_disabled: 'Source désactivée',
+};
+
 export const label = (map: Record<string, string>, v: string): string => map[v] ?? v;

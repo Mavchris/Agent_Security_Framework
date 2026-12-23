@@ -1,4 +1,4 @@
-import type { Axes, Overview, Products } from '../api/types';
+import type { Axes, Overview, Products, ThreatDetail, ThreatList, ThreatListItem } from '../api/types';
 
 const view = { default: true, included: [], excluded: ['synthetic placeholder rows'] };
 
@@ -34,4 +34,35 @@ export const axes: Axes = {
 export const products: Products = {
   vulnerabilities: 3595, distinct_products: 828,
   top: [{ product: 'npm/openclaw', count: 581, product_sources: ['package'] }],
+};
+
+const item = (threat_id: string, patch: Partial<ThreatListItem> = {}): ThreatListItem => ({
+  threat_id, title: `${threat_id.replace(/^NVD-/, '')}: Command approval bypass`, source: 'NVD', item_type: 'vulnerability',
+  published_at: '2026-10-13', published_precision: 'day', severity: 'high', severity_source: 'cvss', cvss_score: 7.7,
+  weakness_class: 'other', weakness_confidence: 'low', ai_category: 'LLM01', ai_confidence: 'medium',
+  asi_category: 'ASI02', asi_confidence: 'low', product: 'roo_code', vendor: 'roocode', product_source: 'cpe',
+  kev_date_added: null, kev_ransomware_use: null, record_flags: null, url: 'https://nvd.nist.gov/vuln/detail/CVE-2026-110206',
+  ...patch,
+});
+
+export const threatList: ThreatList = {
+  view, total: 60, page: 1, page_size: 25, pages: 3, returned: 2, has_previous: false, has_next: true, truncated: true,
+  items: [
+    item('NVD-CVE-2026-110206'),
+    item('GHSA-3x84-qq85-fj65', { source: 'GHSA', product: 'npm/openclaw', ai_category: 'not_ai_specific',
+                                  asi_category: 'not_agent_specific', kev_date_added: '2026-11-02' }),
+  ],
+};
+
+export const threatDetail: ThreatDetail = {
+  ...item('NVD-CVE-2026-110206'),
+  description: 'Roo Code through 3.54.0 contains a command approval bypass.',
+  collected_at: '2026-12-11T06:57:42', created_at: '2026-12-11 05:59:10', cve_aliases: ['CVE-2026-110206'],
+  cwe_ids: ['CWE-436'], cvss_vector: null, severity_label: null, canonical_id: 'CVE-2026-110206',
+  relevance_reason: "explicit AI term: 'indirect prompt'", weakness_method: 'cwe_map', ai_method: 'keywords',
+  asi_method: 'ai_map',
+  classification_reason: 'weakness: only generic CWE (CWE-436) -> other | ai: LLM01: prompt injection; detected: LLM01, LLM06',
+  asi_reason: 'ASI02: LLM06 (detected): guardrail on the agent tools; detected: ASI01, ASI02',
+  source_language: null, title_translated: null, description_translated: null,
+  excluded_by: [], duplicate_of_threat_id: null, duplicates: ['EUVD-2026-9'],
 };

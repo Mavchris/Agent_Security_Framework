@@ -15,7 +15,7 @@ export interface Page {
 
 export const PAGES: readonly Page[] = [
   { id: 'overview', name: 'Vue d’ensemble', group: 'VEILLE', href: '/' },
-  { id: 'catalogue', name: 'Catalogue', group: 'VEILLE' },
+  { id: 'catalogue', name: 'Catalogue', group: 'VEILLE', href: '/catalogue' },
   { id: 'axes', name: 'Trois axes', group: 'VEILLE' },
   { id: 'products', name: 'Produits', group: 'VEILLE' },
   { id: 'severity', name: 'Gravité et exploitation', group: 'VEILLE' },
@@ -23,6 +23,12 @@ export const PAGES: readonly Page[] = [
   { id: 'scanner', name: 'Scanner d’agents', group: 'OPÉRATIONS' },
   { id: 'monitoring', name: 'Surveillance', group: 'OPÉRATIONS' },
 ];
+
+/** Page shown for a path ("/catalogue", "/catalogue/"); the overview for any other path. */
+export function pageForPath(pathname: string, pages: readonly Page[] = PAGES): PageId {
+  const path = pathname.replace(/\/+$/, '') || '/';
+  return pages.find((p) => p.href === path)?.id ?? 'overview';
+}
 
 /** Address of a page, or undefined while the page does not exist. */
 export function pageHref(id: PageId, pages: readonly Page[] = PAGES): string | undefined {

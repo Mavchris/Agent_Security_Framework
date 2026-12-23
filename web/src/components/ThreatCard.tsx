@@ -1,0 +1,160 @@
+import { useEffect, useRef, type ReactNode } from 'react';
+import { useJson } from '../api/client';
+import type { ThreatDetail } from '../api/types';
+import { cleanTitle, frDate, published, safeUrl } from '../lib/format';
+import {
+  ASI_LABELS, ASI_OTHER_LABELS, AI_OTHER_LABELS, CONFIDENCE_LABELS, FLAG_LABELS, ITEM_TYPE_LABELS, LLM_LABELS,
+  METHOD_LABELS, PRECISION_LABELS, PRODUCT_SOURCE_LABELS, SEVERITY_LABELS, SEVERITY_SOURCE_LABELS,
+  WEAKNESS_LABELS, WEAKNESS_OTHER_LABELS, label, llmCode,
+} from '../lib/labels';
+
+/** The two parts of classification_reason: "weakness: ... | ai: ...". */
+export function splitReason(reason: string | null): { weakness: string; ai: string } {
+  const out = { weakness: '', ai: '' };
+  for (const part of (reason ?? '').split(' | ')) {
+    const m = /^(weakness|ai):\s*(.*)$/s.exec(part.trim());
+    if (m) out[m[1] as 'weakness' | 'ai'] = m[2]!.trim();
+  }
+  return out;
+}
+
+export const aiLabel = (v: string | null): string =>
+  v === null ? 'Non classée' : v in LLM_LABELS ? `${llmCode(v)} ${LLM_LABELS[v]}` : label(AI_OTHER_LABELS, v);
+export const asiLabel = (v: string | null): string =>
+  v === null ? 'Non classée' : v in ASI_LABELS ? `${v} ${ASI_LABELS[v]}` : label(ASI_OTHER_LABELS, v);
+export const weaknessLabel = (v: string | null): string =>
+  v === null ? 'Non classé' : label({ ...WEAKNESS_LABELS, ...WEAKNESS_OTHER_LABELS }, v);
+
+function Axis({ title, value, method, confidence, reason }:
+  { title: string; value: string; method: string | null; confidence: string | null; reason: string }) {
+  return (
+    <div className="axis">
+      <h4>{title}</h4>
+      <p><b>{value}</b></p>
+      <p className="muted small">
+        Méthode : {method ? label(METHOD_LABELS, method) : 'non renseignée'} · confiance : {confidence ? label(CONFIDENCE_LABELS, confidence) : 'non renseignée'}
+      </p>
+      {reason && <p className="reason small"><span className="sr-only">Raison : </span>{reason}</p>}
+    </div>
+  );
+}
+
+const Row = ({ term, children }: { term: string; children: ReactNode }) => (
+  <><dt>{term}</dt><dd>{children}</dd></>
+);
+
+interface Props {
+  id: string;
+  /** Another record to show (a linked duplicate). */
+  onSelect: (id: string) => void;
+  onClose: () => void;
+  /** Move the focus to the card once loaded (after a click in the list). */
+  focus: number;
+}
+
+/** Detailed card of one threat (GET /v1/threats/{id}). */
+export function ThreatCard({ id, onSelect, onClose, focus }: Props) {
+  const res = useJson<ThreatDetail>(`/threats/${encodeURIComponent(id)}`);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const t = res.data && res.data.threat_id === id ? res.data : null;
+
+  useEffect(() => {
+    if (focus && t) heading.current?.focus();
+  }, [focus, t]);
+
+  if (res.error) {
+    return (
+      <aside className="card fiche" aria-label="Fiche de la menace">
+        <p role="alert">La fiche de {id} n’a pas pu être chargée ({res.error}).</p>
+        <button type="button" className="link-button" onClick={onClose}>Fermer la fiche</button>
+      </aside>
+    );
+  }
+  if (!t) {
+    return <aside className="card fiche" aria-label="Fiche de la menace" aria-busy="true"><p className="muted" role="status">Chargement de la fiche…</p></aside>;
+  }
+
+  const reasons = splitReason(t.classification_reason);
+  const link = safeUrl(t.url);
+  const title = cleanTitle(t.title);
+  const product = t.product ?? 'Produit non renseigné';
+  const dup = (other: string) => (
+    <button key={other} type="button" className="link-button mono" onClick={() => onSelect(other)}>{other}</button>
+  );
+
+  return (
+    <aside className="card fiche" aria-labelledby="fiche-title">
+      <div className="fiche-head">
+        <span className="mono small muted">{t.threat_id}</span>
+        <h2 id="fiche-title" ref={heading} tabIndex={-1}>{product}</h2>
+        <p>{title}</p>
+        <div className="badges">
+          {t.kev_date_added && <span className="badge badge-kev">Exploitée (KEV)</span>}
+          {(t.record_flags ?? []).map((f) => <span key={f} className="badge">{label(FLAG_LABELS, f)}</span>)}
+        </div>
+        {t.excluded_by.length > 0 && (
+          <p className="pill-warn fiche-note small">Hors de la vue par défaut : {t.excluded_by.join(', ')}.</p>
+        )}
+      </div>
+
+      <section className="why" aria-labelledby="why-t">
+        <h3 id="why-t">Pourquoi ce classement</h3>
+        <Axis title="Type de faille (CWE)" value={weaknessLabel(t.weakness_class)} method={t.weakness_method}
+              confidence={t.weakness_confidence} reason={reasons.weakness} />
+        <Axis title="Mécanisme propre à l’IA (OWASP LLM 2025)" value={aiLabel(t.ai_category)} method={t.ai_method}
+              confidence={t.ai_confidence} reason={reasons.ai} />
+        <Axis title="Risque agent (OWASP Agentic 2026)" value={asiLabel(t.asi_category)} method={t.asi_method}
+              confidence={t.asi_confidence} reason={t.asi_reason ?? ''} />
+        <p className="muted small">Les raisons sont celles écrites par les règles de classement (en anglais), avec toutes les catégories détectées.</p>
+      </section>
+
+      <dl className="facts">
+        <Row term="Source">{t.source}</Row>
+        <Row term="Type d’élément">{label(ITEM_TYPE_LABELS, t.item_type ?? '')}</Row>
+        <Row term="Publication">
+          {published(t.published_at, t.published_precision)}
+          {t.published_precision && t.published_precision !== 'day' && ` (${label(PRECISION_LABELS, t.published_precision)})`}
+        </Row>
+        {t.collected_at && <Row term="Collecte">{frDate(t.collected_at)}</Row>}
+        <Row term="Gravité">
+          {label(SEVERITY_LABELS, t.severity ?? 'unknown')}
+          {t.cvss_score !== null && ` · ${String(t.cvss_score).replace('.', ',')}`}
+          <span className="muted small"> · {label(SEVERITY_SOURCE_LABELS, t.severity_source ?? 'unknown')}</span>
+          {t.cvss_vector && <span className="mono small block">{t.cvss_vector}</span>}
+        </Row>
+        <Row term="Exploitation (KEV)">
+          {t.kev_date_added
+            ? <>ajoutée au catalogue CISA le {frDate(t.kev_date_added)}{t.kev_ransomware_use === 'Known' ? ' · usage par rançongiciel connu' : ''}</>
+            : 'absente du catalogue CISA KEV'}
+        </Row>
+        <Row term="Produit">
+          {t.product ?? 'non renseigné'}
+          {t.vendor && <span className="muted"> · éditeur {t.vendor}</span>}
+          {t.product_source && <span className="muted small block">d’après {label(PRODUCT_SOURCE_LABELS, t.product_source)}</span>}
+        </Row>
+        <Row term="CWE">{t.cwe_ids?.length ? t.cwe_ids.join(', ') : 'aucun'}</Row>
+        {t.cve_aliases && t.cve_aliases.length > 0 && <Row term="Alias">{t.cve_aliases.join(', ')}</Row>}
+        <Row term="Doublons reliés">
+          {t.duplicate_of_threat_id && <span className="block">Doublon de {dup(t.duplicate_of_threat_id)}</span>}
+          {t.duplicates.length > 0 && <span className="block">Doublons rattachés : {t.duplicates.map(dup)}</span>}
+          {!t.duplicate_of_threat_id && t.duplicates.length === 0 && 'aucun'}
+        </Row>
+        {t.relevance_reason && <Row term="Pertinence IA">{t.relevance_reason}</Row>}
+      </dl>
+
+      {t.description && (
+        <section aria-labelledby="desc-t">
+          <h3 id="desc-t">Description (texte de la source)</h3>
+          <p className="description small">{t.description}</p>
+        </section>
+      )}
+
+      <div className="fiche-actions">
+        {link
+          ? <a className="button-link" href={link} target="_blank" rel="noopener noreferrer">Ouvrir la fiche à la source<span className="sr-only"> (nouvel onglet)</span></a>
+          : <span className="muted small">Pas de lien vers la source.</span>}
+        <button type="button" className="link-button" onClick={onClose}>Fermer la fiche</button>
+      </div>
+    </aside>
+  );
+}

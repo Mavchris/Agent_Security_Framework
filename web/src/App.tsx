@@ -1,12 +1,16 @@
 import { Sidebar } from './components/Sidebar';
+import { pageForPath } from './nav';
+import { Catalogue } from './pages/Catalogue';
 import { Overview } from './pages/Overview';
 
+/** One page per path; the menu links are plain links (each page loads its own data from /v1). */
 export function App() {
+  const page = pageForPath(window.location.pathname);
   return (
     <div className="shell">
       <a className="skip" href="#contenu">Aller au contenu</a>
-      <Sidebar active="overview" />
-      <Overview />
+      <Sidebar active={page} />
+      {page === 'catalogue' ? <Catalogue /> : <Overview />}
     </div>
   );
 }
