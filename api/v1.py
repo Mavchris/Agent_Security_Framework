@@ -73,9 +73,16 @@ def get_crosstab(view: View = Depends(view_params), conn=Depends(ro_conn),
 
 @router.get("/products")
 def get_products(view: View = Depends(view_params), conn=Depends(ro_conn),
-                 exclude: List[str] = Query([], description="product names left out of every figure"),
-                 top: int = Query(20, ge=1, le=200)):
-    return stats.products(conn, view, exclude=exclude, top=top)
+                 exclude: List[str] = Query([], max_length=200,
+                                            description="product keys left out of every figure"),
+                 top: int = Query(20, ge=1, le=200),
+                 product: Optional[str] = Query(None, max_length=200,
+                                                description="one product key returned in full as 'focus'")):
+    """Vulnerabilities by product key (config/product_aliases.json): distinct
+    products, share of the first, top products with their raw names."""
+    if len(exclude) > 50:
+        raise HTTPException(status_code=422, detail="at most 50 excluded products")
+    return stats.products(conn, view, exclude=exclude, top=top, focus=product)
 
 
 @router.get("/severity")

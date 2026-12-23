@@ -1,0 +1,410 @@
+{
+  "_about": "Display normalisation of product names (Vague D1 part 5, step 4). Display only: the database keeps the raw name, and the card shows it with its ecosystem. A group joins raw names (lower-cased, as stored) that are the same project, with the evidence in 'why'. Safe cases only: the same name in two ecosystems, or a generic name, is grouped only when it is the same project; doubtful cases are listed in 'not_grouped'. scripts/product_aliases_report.py shows what the groups change (read only).",
+  "_version": "2026-12-23",
+  "groups": {
+    "ai-engine": {
+      "members": [
+        "ai engine",
+        "ai_engine",
+        "ai engine – mcp server & ai chatbot for wordpress, with claude, chatgpt & gemini",
+        "ai engine – the chatbot, ai framework & mcp for wordpress"
+      ],
+      "why": "WordPress plugin AI Engine by Jordy Meow: vendors meowapps / jordymeow / tigroumeow (his WordPress.org account); the CNA rows without a vendor describe 'The AI Engine WordPress plugin' 3.x, the same version line. Not 'AI Engine for WordPress: ChatGPT, GPT Content Generator' (liquidthemes, another plugin)."
+    },
+    "aws-api-mcp-server": {
+      "members": [
+        "aws-api-mcp-server",
+        "aws_api_mcp_server"
+      ],
+      "why": "same AWS package (vendors AWS / amazon)"
+    },
+    "browser-use": {
+      "members": [
+        "pypi/browser-use",
+        "browser-use"
+      ],
+      "why": "PyPI package of the browser-use project (CNA vendor browser-use)"
+    },
+    "ckan-mcp-server": {
+      "members": [
+        "ckan-mcp-server",
+        "ckan_mcp_server"
+      ],
+      "why": "same vendor ondata, '_' for '-' in the CPE"
+    },
+    "diffusers": {
+      "members": [
+        "pypi/diffusers",
+        "diffusers"
+      ],
+      "why": "Hugging Face diffusers: PyPI package, CNA and CPE vendor huggingface"
+    },
+    "fastmcp": {
+      "members": [
+        "pypi/fastmcp",
+        "fastmcp"
+      ],
+      "why": "FastMCP, PyPI package fastmcp: the 3 CPE rows (vendor jlowin) are aliases of GitHub advisories on PyPI/fastmcp (repository PrefectHQ/fastmcp); the 7 GHSA rows are on PyPI/fastmcp, repository jlowin/fastmcp or PrefectHQ/fastmcp - the same package, its repository moved (OSV records checked 2026-12-23)"
+    },
+    "flowise": {
+      "members": [
+        "npm/flowise",
+        "flowise"
+      ],
+      "why": "Flowise (FlowiseAI) is published on npm as flowise"
+    },
+    "gradio": {
+      "members": [
+        "pypi/gradio",
+        "gradio"
+      ],
+      "why": "Gradio: PyPI package, CPE vendor gradio_project, CNA vendor Gradio"
+    },
+    "guardrails-ai": {
+      "members": [
+        "pypi/guardrails-ai",
+        "guardrails-ai"
+      ],
+      "why": "Guardrails AI: the CNA row describes Guardrails RAIL documents"
+    },
+    "keras": {
+      "members": [
+        "pypi/keras",
+        "keras",
+        "keras-team/keras"
+      ],
+      "why": "Keras: PyPI package, CPE vendor keras, repository keras-team/keras"
+    },
+    "langchain": {
+      "members": [
+        "pypi/langchain",
+        "langchain",
+        "langchain-ai/langchain"
+      ],
+      "why": "LangChain: PyPI package, CPE/CNA, repository langchain-ai/langchain"
+    },
+    "langchain-community": {
+      "members": [
+        "langchain-community",
+        "langchain_community"
+      ],
+      "why": "same package, '_' for '-' in the CPE"
+    },
+    "langchain-experimental": {
+      "members": [
+        "langchain-experimental",
+        "langchain_experimental"
+      ],
+      "why": "same package, '_' for '-' in the CPE"
+    },
+    "langflow": {
+      "members": [
+        "pypi/langflow",
+        "langflow"
+      ],
+      "why": "Langflow (langflow-ai): PyPI package langflow"
+    },
+    "langgraph": {
+      "members": [
+        "pypi/langgraph",
+        "langgraph"
+      ],
+      "why": "LangGraph (langchain-ai): PyPI package langgraph"
+    },
+    "langroid": {
+      "members": [
+        "pypi/langroid",
+        "langroid"
+      ],
+      "why": "Langroid: PyPI package, CNA and CPE vendor langroid"
+    },
+    "litellm": {
+      "members": [
+        "pypi/litellm",
+        "litellm"
+      ],
+      "why": "LiteLLM (BerriAI): PyPI package litellm"
+    },
+    "llama-index": {
+      "members": [
+        "pypi/llama-index",
+        "run-llama/llama_index"
+      ],
+      "why": "repository run-llama/llama_index publishes the PyPI package llama-index (llama-index-core stays apart: another package)"
+    },
+    "lmdeploy": {
+      "members": [
+        "pypi/lmdeploy",
+        "lmdeploy"
+      ],
+      "why": "LMDeploy (InternLM): PyPI package lmdeploy"
+    },
+    "mcp-atlassian": {
+      "members": [
+        "mcp-atlassian",
+        "mcp_atlassian"
+      ],
+      "why": "sooperset/mcp-atlassian (CPE vendor written mcp-atlassian or sooperset)"
+    },
+    "mcp-gateway": {
+      "members": [
+        "mcp-gateway",
+        "mcp_gateway"
+      ],
+      "why": "Docker MCP Gateway: vendor docker on all 8 rows (CNA and CPE), and every CVE refers to the repository docker/mcp-gateway (OSV records checked 2026-12-23)"
+    },
+    "mcp-go": {
+      "members": [
+        "go/github.com/mark3labs/mcp-go",
+        "mcp-go"
+      ],
+      "why": "Go module github.com/mark3labs/mcp-go, CNA vendor mark3labs"
+    },
+    "mindsdb": {
+      "members": [
+        "pypi/mindsdb",
+        "mindsdb"
+      ],
+      "why": "MindsDB: PyPI package, CPE vendor mindsdb"
+    },
+    "mlflow": {
+      "members": [
+        "pypi/mlflow",
+        "mlflow"
+      ],
+      "why": "MLflow: PyPI package, CNA vendor mlflow, CPE vendor lfprojects"
+    },
+    "mobile-mcp": {
+      "members": [
+        "mobile-mcp",
+        "mobile_mcp"
+      ],
+      "why": "Mobile Next mobile-mcp (vendors mobile-next / mobilenexthq, same descriptions)"
+    },
+    "new-api": {
+      "members": [
+        "new-api",
+        "new_api"
+      ],
+      "why": "QuantumNous New API (CPE vendor newapi, same description: LLM gateway)"
+    },
+    "ollama": {
+      "members": [
+        "go/github.com/ollama/ollama",
+        "ollama"
+      ],
+      "why": "Go module github.com/ollama/ollama is Ollama"
+    },
+    "onnx": {
+      "members": [
+        "pypi/onnx",
+        "onnx"
+      ],
+      "why": "ONNX: PyPI package, CNA vendor onnx, CPE vendor linuxfoundation"
+    },
+    "open-webui": {
+      "members": [
+        "pypi/open-webui",
+        "open-webui",
+        "open_webui"
+      ],
+      "why": "Open WebUI: PyPI package, CNA and CPE"
+    },
+    "openclaw": {
+      "members": [
+        "npm/openclaw",
+        "openclaw"
+      ],
+      "why": "OpenClaw is published on npm as openclaw (CPE and CNA vendor openclaw)"
+    },
+    "pandasai": {
+      "members": [
+        "pypi/pandasai",
+        "pandasai"
+      ],
+      "why": "PandasAI (Sinaptik AI): PyPI package pandasai"
+    },
+    "pgadmin-4": {
+      "members": [
+        "pgadmin 4",
+        "pgadmin_4"
+      ],
+      "why": "pgAdmin 4 (pgadmin.org)"
+    },
+    "praisonai": {
+      "members": [
+        "pypi/praisonai",
+        "praisonai"
+      ],
+      "why": "PraisonAI (MervinPraison): PyPI package praisonai"
+    },
+    "praisonaiagents": {
+      "members": [
+        "pypi/praisonaiagents",
+        "praisonaiagents"
+      ],
+      "why": "PraisonAI agents package (MervinPraison): PyPI praisonaiagents"
+    },
+    "pydantic-ai": {
+      "members": [
+        "pypi/pydantic-ai",
+        "pydantic-ai"
+      ],
+      "why": "Pydantic AI: PyPI package, CNA vendor pydantic"
+    },
+    "semantic-kernel": {
+      "members": [
+        "pypi/semantic-kernel",
+        "semantic-kernel"
+      ],
+      "why": "Microsoft Semantic Kernel: PyPI package semantic-kernel"
+    },
+    "smolagents": {
+      "members": [
+        "pypi/smolagents",
+        "smolagents"
+      ],
+      "why": "Hugging Face smolagents (the CNA row without a vendor describes smolagents' executor)"
+    },
+    "strands-agents-tools": {
+      "members": [
+        "strands agents tools",
+        "strands-agents-tools"
+      ],
+      "why": "AWS Strands Agents Tools (vendors AWS / Amazon)"
+    },
+    "transformers": {
+      "members": [
+        "pypi/transformers",
+        "transformers",
+        "huggingface/transformers"
+      ],
+      "why": "Hugging Face Transformers: PyPI package, CNA, CPE, repository"
+    },
+    "vanna": {
+      "members": [
+        "pypi/vanna",
+        "vanna",
+        "vanna-ai/vanna"
+      ],
+      "why": "Vanna: PyPI package, repository vanna-ai/vanna (the CNA row describes the Vanna library)"
+    },
+    "vllm": {
+      "members": [
+        "pypi/vllm",
+        "vllm",
+        "vllm-project/vllm"
+      ],
+      "why": "vLLM (vllm-project): PyPI package, CNA, CPE, repository"
+    },
+    "zenml": {
+      "members": [
+        "pypi/zenml",
+        "zenml"
+      ],
+      "why": "ZenML: PyPI package, CPE vendor zenml"
+    },
+    "betterdocs": {
+      "members": [
+        "betterdocs –  ai documentation, knowledge base, docs, wikis, faq with chatbot",
+        "betterdocs – ai documentation, knowledge base, mcp server, docs, wikis, faq & chatbot",
+        "betterdocs –  knowledge base docs & faq solution for elementor & block editor"
+      ],
+      "why": "WordPress plugin BetterDocs, same vendor wpdevteam, titles of successive versions"
+    },
+    "geekybot": {
+      "members": [
+        "geekybot — ai copilot, chatbot, woocommerce lead gen & zero-prompt content",
+        "geekybot — generate ai content without prompt, chatbot and lead generation"
+      ],
+      "why": "WordPress plugin GeekyBot, same vendor ahmadgb, titles of successive versions"
+    },
+    "smartsupp": {
+      "members": [
+        "smartsupp – live chat, ai shopping assistant and chatbots",
+        "smartsupp – live chat, chatbots, ai and lead generation"
+      ],
+      "why": "WordPress plugin Smartsupp, vendor smartsupp, titles of successive versions"
+    },
+    "supportcandy": {
+      "members": [
+        "supportcandy – ai customer support ticket system & live chatbot agent",
+        "supportcandy – helpdesk, support ticket system & ai chatbot"
+      ],
+      "why": "WordPress plugin SupportCandy, same vendor psmplugins, titles of successive versions"
+    },
+    "wpbot": {
+      "members": [
+        "wpbot – ai chatbot for live support, lead generation, ai services",
+        "wpbot – ai chatbot for wordpress & growth suite: seo, ai writer, email marketing, social media"
+      ],
+      "why": "WordPress plugin WPBot, same vendor quantumcloud, titles of successive versions"
+    }
+  },
+  "_split_by_vendor": "Generic names used by different vendors for different products: each vendor is counted as its own product, keyed 'name (vendor)', 'name (?)' when the vendor is not given. Checked on the references of each CVE (OSV, NVD) on 2026-12-23.",
+  "split_by_vendor": {
+    "mcp_server": "CPE name of two products: GitHub MCP Server (github, CVE-2026-47427) and the Jenkins MCP Server Plugin (jenkins, CVE-2025-64132, CVE-2026-57300)",
+    "cli": "Entire CLI (entireio, CVE-2026-57208) and the Nhost CLI (nhost, CVE-2026-34200): two unrelated tools",
+    "inspector": "MCP Inspector (modelcontextprotocol, CVE-2025-49596, CVE-2025-58444) and MCPJam Inspector (mcpjam, CVE-2026-23744): two different tools",
+    "aws-mcp-server": "CVE-2025-5277 refers to alexei-led/aws-mcp-server; CVE-2026-5058 and CVE-2026-5059 (ZDI, vendor 'aws-mcp-server') give no repository: same project not proven",
+    "mcp server for wordpress": "CVE-2026-121576 and CVE-2026-125771 are AtlasAiDev's plugin (slug ai-workflow-automation-ai-agent-hub); the three WPScan rows (CVE-2026-96524 to 96526) give no vendor nor slug: same plugin not proven"
+  },
+  "_same_product_vendors": "Names given with several vendor spellings that are one product (CPE vendor vs CNA or GitHub organisation, company vs project, vendor missing on one row). They stay one product; the list lets the report flag a new name shared by several vendors.",
+  "same_product_vendors": {
+    "accelerate": "Hugging Face / huggingface",
+    "agno": "Agno AGI / agno-agi (GitHub organisation)",
+    "ai chatbot with chatgpt and content generator by ays": "Ays Pro / ays-pro",
+    "ai_engine": "Jordy Meow (jordymeow) publishes AI Engine under Meow Apps (meowapps)",
+    "chatterbot": "gunthercox is the author of ChatterBot (CPE vendor chatterbot)",
+    "cursor": "Cursor is made by Anysphere (anysphere, CPE); cursor / getcursor are its CNA spellings",
+    "deepchat": "thinkinai (CPE) / ThinkInAIXYZ (GitHub organisation)",
+    "diffusers": "Hugging Face / huggingface",
+    "dify": "dify (CPE) / langgenius (Dify's company and GitHub organisation)",
+    "dspy": "Stanford NLP; vendor missing on CVE-2025-12695, which names DSPy",
+    "fastgpt": "fastgpt (CPE) / labring (GitHub organisation)",
+    "firecrawl": "firecrawl / mendableai (Firecrawl's former organisation name)",
+    "flowise": "Flowise / FlowiseAI / flowiseai",
+    "gradio": "Gradio / gradio_project (CPE)",
+    "hatchet": "hatchet (CPE) / hatchet-dev (GitHub organisation), same description",
+    "headroom": "Headroom Labs / headroomlabs-ai (GitHub organisation)",
+    "jeecgboot": "jeecgboot; vendor missing on EUVD-2026-72178, which names JeecgBoot",
+    "khoj": "khoj (CPE) / khoj-ai (GitHub organisation)",
+    "langbot": "langbot (CPE) / langbot-app (GitHub organisation)",
+    "langchain": "langchain (CPE) / langchain-ai (GitHub organisation)",
+    "langchain4j": "both CVEs refer to the repository langchain4j/langchain4j (OSV)",
+    "langflow": "langflow (CPE) / langflow-ai (GitHub organisation)",
+    "librechat": "librechat (CPE) / LibreChat-AI (GitHub organisation)",
+    "litellm": "litellm (CPE) / BerriAI (LiteLLM's company)",
+    "llama.cpp": "ggml (CPE) / ggml-org (GitHub organisation)",
+    "maxkb": "maxkb (CPE) / 1Panel-dev (GitHub organisation of MaxKB)",
+    "mcp-server-kubernetes": "every CVE refers to the repository Flux159/mcp-server-kubernetes (OSV); suyogs is its author",
+    "mcp_atlassian": "both vendors' CVEs refer to the repository sooperset/mcp-atlassian (OSV); sooperset is its author",
+    "mem0": "mem0 / mem0ai (GitHub organisation)",
+    "mlflow": "mlflow / lfprojects (LF Projects, MLflow's host, CPE)",
+    "n8n": "n8n (CPE) / n8n-io (GitHub organisation)",
+    "nanobot": "both CVEs refer to the repository HKUDS/nanobot (NVD)",
+    "nextchat": "nextchat (CPE) / ChatGPTNextWeb (GitHub organisation)",
+    "ollama": "Ollama / ollama; vendor missing on three rows that name Ollama",
+    "onnx": "onnx / linuxfoundation (ONNX's host, CPE)",
+    "praisonai": "MervinPraison (author) / praison (CPE) / PraisonAI",
+    "praisonaiagents": "MervinPraison (author) / praison (CPE)",
+    "smolagents": "Hugging Face / huggingface; vendor missing on one row that names smolagents",
+    "sqlbot": "dataease (GitHub organisation) / fit2cloud (its company, CPE): same product description",
+    "strands-agents-tools": "Amazon / amazon / AWS",
+    "transformers": "Hugging Face / huggingface",
+    "vllm": "vllm (CPE) / vllm-project / vLLM Project; vendor missing on two rows that name vLLM",
+    "website llms.txt": "Ryan Howard / ryhowa (his WordPress.org account)",
+    "zed": "zed (CPE) / zed-industries (GitHub organisation)"
+  },
+  "display": {
+    "\\@frontmcp\\/adapters": "@frontmcp/adapters"
+  },
+  "_display": "raw name -> name shown (escaping left by the source). HTML entities (&amp;, &#8211;) are decoded for every name.",
+  "not_grouped": {
+    "mcp-server": "'mcp-server' (PinePaper) is not 'mcp_server' (GitHub's server, Jenkins plugin), split by vendor",
+    "ai engine for wordpress: chatgpt, gpt content generator": "another plugin (liquidthemes), not Jordy Meow's AI Engine",
+    "secure mcp server for claude, chatgpt, gemini and other ai agents": "miniOrange and cyberlord92: nothing in the data shows it is the same plugin",
+    "pypi/llama-index-core": "another package of the LlamaIndex project, kept apart from llama-index",
+    "aws mcp server": "'AWS MCP Server' (AWS) is not 'aws-mcp-server' (alexei-led, community project)"
+  }
+}

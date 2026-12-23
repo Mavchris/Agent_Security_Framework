@@ -138,7 +138,9 @@ class TestStats(_DB):
         self.assertEqual(ct["cells"]["authz"]["not_ai_specific"], 1)
         self.assertEqual(ct["total"], 3)                       # vulnerabilities only by default
         p = stats.products(self.conn)
-        self.assertEqual(p["top"][0], {"product": "openclaw", "count": 2, "product_sources": ["package"]})
+        top = p["top"][0]
+        self.assertEqual((top["product"], top["count"], top["product_sources"]), ("openclaw", 2, ["package"]))
+        self.assertEqual(sum(r["count"] for r in top["raw_names"]), 2)      # raw names kept, with their vendor
         self.assertEqual(stats.products(self.conn, exclude=["OpenClaw"])["vulnerabilities"], 1)
         s = stats.severity(self.conn)
         self.assertNotIn("average", json.dumps(s))
@@ -378,6 +380,42 @@ class TestEveryConsumerUsesTheView(unittest.TestCase):
         text = (ROOT / "api" / "app.py").read_text(encoding="utf-8")
         self.assertIn('os.getenv("ASIF_API_HOST", "127.0.0.1")', text)
         self.assertNotIn('host="0.0.0.0"', text)
+
+
+
+class SummaryTest(unittest.TestCase):
+    """List rows carry the start of the description, cut on a whole word."""
+
+    def test_cut_on_a_word_with_an_ellipsis(self):
+        text = "CVE-2026-0001: " + " ".join(f"mot{i}" for i in range(80))
+        out = stats.text_summary(text, limit=40)
+        self.assertTrue(out.startswith("mot0 mot1"))                   # identifier prefix removed
+        self.assertTrue(out.endswith("…"))
+        self.assertLessEqual(len(out), 41)
+        self.assertIn(out[:-1], text)                                   # whole words only
+        self.assertTrue(text.split(": ", 1)[1].startswith(out[:-1] + " "))
+        self.assertEqual(stats.text_summary("Court.\n  texte"), "Court. texte")
+        self.assertIsNone(stats.text_summary("  "))
+        self.assertEqual(stats.text_summary("### Summary\nRay is a **distributed** `framework`."),
+                         "Ray is a distributed framework.")
+        self.assertEqual(stats.text_summary("x" * 50, limit=10), "x" * 10 + "…")
+
+    def test_list_items_have_a_summary_not_the_description(self):
+        tmp = tempfile.mkdtemp()
+        try:
+            db = os.path.join(tmp, "threats.db")
+            build_db(db)
+            conn = stats.connect_ro(db)
+            try:
+                items = stats.list_threats(conn)["items"]
+            finally:
+                conn.close()
+            self.assertTrue(items)
+            for it in items:
+                self.assertNotIn("description", it)
+                self.assertIn("summary", it)
+        finally:
+            shutil.rmtree(tmp)
 
 
 if __name__ == "__main__":

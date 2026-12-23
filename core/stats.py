@@ -15,6 +15,7 @@ Rules kept here, not in the pages:
   other) are returned apart from the categories.
 """
 
+import collections
 import json
 import re
 import sqlite3
@@ -23,6 +24,7 @@ from typing import Dict, Iterable, List, Optional
 
 from core.collection_log import last_runs
 from core.data_quality import AI_CATEGORIES, RECORD_FLAGS, WEAKNESS_CLASSES
+from core.product_aliases import ecosystem, products as product_keys
 from core.views import View, default_view, exclusion_reasons
 
 VULN = "vulnerability"
@@ -108,8 +110,7 @@ def overview(conn, view: View = None) -> dict:
             "vulnerabilities_ai_unclassified": n_vuln - classic - ai_specific,
             "vulnerabilities_kev": _scalar(conn, f"SELECT COUNT(*) FROM threats WHERE {w_vuln} "
                                                  f"AND kev_date_added IS NOT NULL"),
-            "distinct_products": _scalar(conn, f"SELECT COUNT(DISTINCT lower(product)) FROM threats "
-                                               f"WHERE {w_vuln} AND product IS NOT NULL"),
+            "distinct_products": len(_product_table(conn, w_vuln, [])),
             "last_collection": last_runs(conn),
         },
         "agents": agents(conn, view),
@@ -193,30 +194,69 @@ def crosstab(conn, view: View = None, item_type: Optional[str] = VULN) -> dict:
 
 # --- products, severity --------------------------------------------------------
 
-def products(conn, view: View = None, exclude: Iterable[str] = (), top: int = 20) -> dict:
-    """Products of the vulnerabilities (lower-cased name). exclude: product
-    names left out of every figure here (e.g. one dominant product)."""
+def _product_table(conn, where: str, args: list) -> dict:
+    """product key -> {count, sources, raw: Counter((raw name, vendor) -> n)}.
+    The key is core.product_aliases' (lower-cased name, joined by the proven
+    groups, split by vendor for a generic name)."""
+    keys = product_keys()
+    table = {}
+    for r in conn.execute(f"SELECT product, vendor, product_source, COUNT(*) AS n FROM threats "
+                          f"WHERE {where} AND product IS NOT NULL GROUP BY product, vendor, product_source", args):
+        k = keys.key(r["product"], r["vendor"])
+        e = table.setdefault(k, {"count": 0, "sources": set(), "raw": collections.Counter()})
+        e["count"] += r["n"]
+        e["sources"].add(r["product_source"])
+        e["raw"][(r["product"], r["vendor"])] += r["n"]
+    return table
+
+
+def product_exclusion(exclude: Iterable[str]):
+    """(sql condition, args, keys) leaving out the rows of these product keys."""
+    keys = sorted({p.strip().lower() for p in exclude if p and p.strip()})
+    if not keys:
+        return None, [], []
+    parts, args = [], []
+    for k in keys:
+        c, a = product_keys().key_condition(k)
+        parts.append(c)
+        args += a
+    return f"(product IS NULL OR NOT ({' OR '.join(parts)}))", args, keys
+
+
+def _product_entry(k: str, e: dict) -> dict:
+    return {"product": k, "count": e["count"], "product_sources": sorted(x for x in e["sources"] if x),
+            "raw_names": [{"product": p, "vendor": v, "ecosystem": ecosystem(p), "count": c}
+                          for (p, v), c in sorted(e["raw"].items(), key=lambda x: (-x[1], x[0][0], str(x[0][1])))]}
+
+
+def products(conn, view: View = None, exclude: Iterable[str] = (), top: int = 20,
+             focus: Optional[str] = None) -> dict:
+    """Products of the vulnerabilities, by product key (core.product_aliases:
+    lower-cased name, proven groups joined, generic names split by vendor).
+    exclude: product keys left out of every figure here (e.g. one dominant
+    product). Each top product lists the raw names it covers, with their
+    ecosystem and vendor. focus: one product key whose entry is returned
+    as well ("focus", None when it has no vulnerability here), wherever it
+    ranks."""
     view = view or default_view()
-    excl = sorted({p.strip().lower() for p in exclude if p and p.strip()})
     cond = ["item_type = 'vulnerability'"]
-    if excl:
-        cond.append(f"(product IS NULL OR lower(product) NOT IN ({','.join('?' * len(excl))}))")
+    ex_cond, excl_args, excl = product_exclusion(exclude)
+    if ex_cond:
+        cond.append(ex_cond)
     w = _where(view, cond)
-    n = _scalar(conn, f"SELECT COUNT(*) FROM threats WHERE {w}", excl)
-    with_product = _scalar(conn, f"SELECT COUNT(*) FROM threats WHERE {w} AND product IS NOT NULL", excl)
-    rows = conn.execute(f"SELECT lower(product) AS product, COUNT(*) AS count, "
-                        f"GROUP_CONCAT(DISTINCT product_source) AS sources FROM threats "
-                        f"WHERE {w} AND product IS NOT NULL GROUP BY lower(product) "
-                        f"ORDER BY count DESC, product LIMIT ?", excl + [int(top)]).fetchall()
-    first = rows[0]["count"] if rows else 0
+    n = _scalar(conn, f"SELECT COUNT(*) FROM threats WHERE {w}", excl_args)
+    table = _product_table(conn, w, excl_args)
+    with_product = sum(e["count"] for e in table.values())
+    ranked = sorted(table.items(), key=lambda kv: (-kv[1]["count"], kv[0]))[:int(top)]
+    first = ranked[0][1]["count"] if ranked else 0
     return {"view": view.describe(), "excluded_products": excl, "vulnerabilities": n,
             "with_product": with_product, "without_product": n - with_product,
-            "distinct_products": _scalar(conn, f"SELECT COUNT(DISTINCT lower(product)) FROM threats "
-                                               f"WHERE {w} AND product IS NOT NULL", excl),
+            "distinct_products": len(table),
             "top_share": round(first / with_product, 4) if with_product else 0.0,
-            "top": [{"product": r["product"], "count": r["count"],
-                     "product_sources": sorted((r["sources"] or "").split(","))} for r in rows],
-            "by_product_source": breakdown(conn, "product_source", view, VULN, cond[1:], excl)}
+            "top": [_product_entry(k, e) for k, e in ranked],
+            "focus": (_product_entry(focus.strip().lower(), table[focus.strip().lower()])
+                      if focus and focus.strip().lower() in table else None),
+            "by_product_source": breakdown(conn, "product_source", view, VULN, cond[1:], excl_args)}
 
 
 def severity(conn, view: View = None) -> dict:
@@ -250,8 +290,9 @@ def _list_conditions(filters: dict):
             cond.append(f"{col} IN ({','.join('?' * len(vals))})")
             args += list(vals)
     if "product" in f:
-        cond.append("lower(product) = lower(?)")
-        args.append(f["product"])
+        c, a = product_keys().key_condition(f["product"])
+        cond.append(c)
+        args += a
     if "flag" in f:
         if f["flag"] not in RECORD_FLAGS:
             raise ValueError(f"unknown record flag {f['flag']!r}")
@@ -291,14 +332,42 @@ def list_threats(conn, view: View = None, filters: Optional[dict] = None, page: 
     w = _where(view, cond)
     n = _scalar(conn, f"SELECT COUNT(*) FROM threats WHERE {w}", args)
     offset = (page - 1) * page_size
-    rows = conn.execute(f"SELECT {', '.join(LIST_COLUMNS)} FROM threats WHERE {w} "
+    rows = conn.execute(f"SELECT {', '.join(LIST_COLUMNS)}, description FROM threats WHERE {w} "
                         f"ORDER BY COALESCE(published_at, '') DESC, threat_id LIMIT ? OFFSET ?",
                         args + [page_size, offset]).fetchall()
     pages = -(-n // page_size)
     return {"view": view.describe(), "filters": {k: v for k, v in (filters or {}).items() if v not in (None, "", [])},
             "total": n, "page": page, "page_size": page_size, "pages": pages, "returned": len(rows),
             "has_previous": page > 1 and n > 0, "has_next": offset + len(rows) < n,
-            "truncated": len(rows) < n, "items": [_clean(dict(r)) for r in rows]}
+            "truncated": len(rows) < n, "items": [_list_item(dict(r)) for r in rows]}
+
+
+SUMMARY_CHARS = 160
+_ID_PREFIX = re.compile(r"^(?:CVE|GHSA|EUVD|PYSEC|GO|MAL|OSV|CNVD|BDU|JVN|ATLAS|AML)[\w.-]*:\s*", re.I)
+
+
+def text_summary(text: Optional[str], limit: int = SUMMARY_CHARS) -> Optional[str]:
+    """The start of a text for a list: Markdown headings and marks removed,
+    spaces collapsed, an identifier prefix removed, cut at the last whole word before `limit` characters with "…"
+    (source titles, NVD's especially, are cut mid-word)."""
+    # Markdown of GitHub advisories: heading lines ("### Summary") dropped, emphasis and code marks removed
+    lines = [ln for ln in (text or "").splitlines() if not re.match(r"\s*#{1,6}\s", ln)]
+    t = re.sub(r"(\*\*|__|`)", "", " ".join(" ".join(lines).split()))
+    t = _ID_PREFIX.sub("", t)
+    if not t:
+        return None
+    if len(t) <= limit:
+        return t
+    cut = t[:limit + 1]
+    cut = cut[:cut.rfind(" ")] if " " in cut[1:] else t[:limit]
+    return cut.rstrip(" ,;:.-–—(\"'") + "…"
+
+
+def _list_item(row: dict) -> dict:
+    """A list row: the description gives way to its summary (the full text is in the card)."""
+    desc = row.pop("description", None)
+    row["summary"] = text_summary(desc) or text_summary(row.get("title"))
+    return _clean(row)
 
 
 def _clean(row: dict) -> dict:
@@ -334,6 +403,9 @@ def get_threat(conn, threat_id: str) -> Optional[dict]:
     # French versions of the config/ notes its reasons quote (core.config_notes)
     from core.config_notes import notes_fr
     row["notes_fr"] = notes_fr(row)
+    # the product as counted in the figures (core.product_aliases) and its ecosystem
+    row["product_key"] = product_keys().key(row.get("product"), row.get("vendor"))
+    row["product_ecosystem"] = ecosystem(row.get("product"))
     return row
 
 
