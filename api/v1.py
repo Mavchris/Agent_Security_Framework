@@ -12,11 +12,12 @@ write. No API key: meant for local use only - the server listens on
 needs authentication and rate limiting first (SECURITY.md).
 """
 
+from datetime import datetime
 from typing import List, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Response
 
-from core import paths, stats
+from core import catalogue_export, paths, stats
 from core.agent_rules import ASI_DEFINITIONS, ASI_NAMES
 from core.data_quality import RECORD_FLAGS
 from core.views import View, default_view
@@ -83,30 +84,54 @@ def get_severity(view: View = Depends(view_params), conn=Depends(ro_conn)):
     return stats.severity(conn, view)
 
 
+def threat_filters(source: List[str] = Query([]), item_type: List[str] = Query([]),
+                   weakness_class: List[str] = Query([]), ai_category: List[str] = Query([]),
+                   asi_category: List[str] = Query([]), severity: List[str] = Query([]),
+                   severity_source: List[str] = Query([]), weakness_confidence: List[str] = Query([]),
+                   ai_confidence: List[str] = Query([]), asi_confidence: List[str] = Query([]),
+                   product: Optional[str] = None, flag: Optional[str] = None, kev: Optional[bool] = None,
+                   q: Optional[str] = Query(None, max_length=200),
+                   published_from: Optional[str] = Query(None, pattern=r"^\d{4}-\d{2}-\d{2}$",
+                                                         description="first day included, YYYY-MM-DD"),
+                   published_to: Optional[str] = Query(None, pattern=r"^\d{4}-\d{2}-\d{2}$",
+                                                       description="last day included, YYYY-MM-DD")) -> dict:
+    """The catalogue filters, shared by the list and its CSV export."""
+    if flag is not None and flag not in RECORD_FLAGS:
+        raise HTTPException(status_code=422, detail=f"unknown flag; one of {list(RECORD_FLAGS)}")
+    return {"source": source, "item_type": item_type, "weakness_class": weakness_class,
+            "ai_category": ai_category, "asi_category": asi_category, "severity": severity,
+            "severity_source": severity_source, "weakness_confidence": weakness_confidence,
+            "ai_confidence": ai_confidence, "asi_confidence": asi_confidence, "product": product,
+            "flag": flag, "kev": None if kev is None else ("1" if kev else "0"), "q": q,
+            "published_from": published_from, "published_to": published_to}
+
+
 @router.get("/threats")
-def get_threats(view: View = Depends(view_params), conn=Depends(ro_conn),
-                source: List[str] = Query([]), item_type: List[str] = Query([]),
-                weakness_class: List[str] = Query([]), ai_category: List[str] = Query([]),
-                asi_category: List[str] = Query([]), severity: List[str] = Query([]),
-                severity_source: List[str] = Query([]), weakness_confidence: List[str] = Query([]),
-                ai_confidence: List[str] = Query([]), asi_confidence: List[str] = Query([]),
-                product: Optional[str] = None, flag: Optional[str] = None, kev: Optional[bool] = None,
-                q: Optional[str] = Query(None, max_length=200), published_from: Optional[str] = None,
-                published_to: Optional[str] = None,
+def get_threats(view: View = Depends(view_params), conn=Depends(ro_conn), filters: dict = Depends(threat_filters),
                 page: int = Query(1, ge=1, le=100000),
                 page_size: int = Query(50, ge=1, le=stats.PAGE_SIZE_MAX)):
     """Catalogue: filtered list, one page at a time (server side). The response
     gives total, page, page_size, pages, returned, has_previous, has_next and
     truncated (true when this page does not hold every matching row)."""
-    if flag is not None and flag not in RECORD_FLAGS:
-        raise HTTPException(status_code=422, detail=f"unknown flag; one of {list(RECORD_FLAGS)}")
-    filters = {"source": source, "item_type": item_type, "weakness_class": weakness_class,
-               "ai_category": ai_category, "asi_category": asi_category, "severity": severity,
-               "severity_source": severity_source, "weakness_confidence": weakness_confidence,
-               "ai_confidence": ai_confidence, "asi_confidence": asi_confidence, "product": product,
-               "flag": flag, "kev": None if kev is None else ("1" if kev else "0"), "q": q,
-               "published_from": published_from, "published_to": published_to}
     return stats.list_threats(conn, view, filters, page=page, page_size=page_size)
+
+
+# Declared before /threats/{threat_id}, which would read "export.csv" as an id.
+@router.get("/threats/export.csv", response_class=Response,
+            responses={200: {"content": {"text/csv": {}}}, 413: {"description": "selection too large"}})
+def export_threats(view: View = Depends(view_params), conn=Depends(ro_conn), filters: dict = Depends(threat_filters)):
+    """The selection of the list (same parameters, every page) as a CSV file to
+    download: separator ';', UTF-8 with BOM, cells that a spreadsheet would read
+    as a formula prefixed with an apostrophe. At most
+    core.catalogue_export.EXPORT_MAX_ROWS rows (413 beyond: narrow the filters,
+    or use scripts/export_catalogue.py, which exports any size)."""
+    try:
+        rows, _ = catalogue_export.selection(conn, view, filters, limit=catalogue_export.EXPORT_MAX_ROWS)
+    except catalogue_export.TooManyRows as e:
+        raise HTTPException(status_code=413, detail=str(e))
+    name = f"catalogue_{datetime.now().strftime('%Y%m%d_%H%M%S')}.csv"
+    return Response(content=catalogue_export.csv_bytes(rows), media_type="text/csv; charset=utf-8",
+                    headers={"Content-Disposition": f'attachment; filename="{name}"', "Cache-Control": "no-store"})
 
 
 @router.get("/threats/{threat_id}")

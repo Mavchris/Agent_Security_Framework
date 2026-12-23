@@ -6,18 +6,16 @@ page shows the exact command for its current filters:
 
     python scripts/export_catalogue.py --query "ai_category=LLM01&kev=true"
 
-The rows come from core.stats.list_threats, the function the API uses, on a
-read-only connection: the file holds exactly what the catalogue lists, every
-page of it. Cells that a spreadsheet would read as a formula (starting with
-=, +, -, @, tab or carriage return) are prefixed with an apostrophe: titles and
-descriptions come from outside sources. An existing file is never overwritten.
+The rows and the cells are those of the browser download
+(GET /v1/threats/export.csv, core/catalogue_export.py): core.stats.list_threats
+on a read-only connection, every page, formulas neutralised. The download
+stops at core.catalogue_export.EXPORT_MAX_ROWS rows; this script exports any
+size. An existing file is never overwritten.
 
 Separator ';' and UTF-8 with BOM by default, for spreadsheets set to French.
 """
 
 import argparse
-import csv
-import json
 import os
 import sys
 from datetime import datetime
@@ -27,13 +25,13 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
 from core import stats  # noqa: E402
+from core.catalogue_export import safe_cell, selection, write_rows  # noqa: E402,F401
 from core.views import INCLUSIONS, view_from_params  # noqa: E402
 
 LIST_PARAMS = ("source", "item_type", "weakness_class", "ai_category", "asi_category", "severity",
                "severity_source", "weakness_confidence", "ai_confidence", "asi_confidence")
 SINGLE_PARAMS = ("product", "flag", "kev", "q", "published_from", "published_to")
 IGNORED = ("page", "page_size")   # the export always takes every page
-FORMULA_START = ("=", "+", "-", "@", "\t", "\r")
 
 
 def parse_query(query: str):
@@ -54,26 +52,6 @@ def parse_query(query: str):
     return view, filters
 
 
-def safe_cell(value) -> str:
-    if value is None:
-        return ""
-    if isinstance(value, (list, dict)):
-        value = "; ".join(map(str, value)) if isinstance(value, list) else json.dumps(value, ensure_ascii=False)
-    text = str(value)
-    return "'" + text if text.startswith(FORMULA_START) else text
-
-
-def selection(conn, view, filters):
-    """Every row of the selection, page after page, in the catalogue order."""
-    page, rows = 1, []
-    while True:
-        res = stats.list_threats(conn, view, filters, page=page, page_size=stats.PAGE_SIZE_MAX)
-        rows += res["items"]
-        if not res["has_next"]:
-            return rows, res["total"]
-        page += 1
-
-
 def unique_path(folder: str, stem: str) -> str:
     path, n = os.path.join(folder, f"{stem}.csv"), 2
     while os.path.exists(path):
@@ -88,15 +66,10 @@ def export(db_path: str, query: str, out_dir: str, sep: str = ";") -> dict:
         rows, total = selection(conn, view, filters)
     finally:
         conn.close()
-    if len(rows) != total:
-        raise RuntimeError(f"read {len(rows)} rows for a total of {total}: the data changed during the export")
     os.makedirs(out_dir, exist_ok=True)
     path = unique_path(out_dir, f"catalogue_{datetime.now().strftime('%Y%m%d_%H%M%S')}")
     with open(path, "x", encoding="utf-8-sig", newline="") as f:
-        w = csv.writer(f, delimiter=sep)
-        w.writerow(stats.LIST_COLUMNS)
-        for r in rows:
-            w.writerow([safe_cell(r.get(c)) for c in stats.LIST_COLUMNS])
+        write_rows(f, rows, sep)
     return {"path": path, "rows": len(rows), "view": view.describe(), "filters": filters}
 
 

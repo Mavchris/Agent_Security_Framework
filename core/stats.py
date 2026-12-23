@@ -16,6 +16,7 @@ Rules kept here, not in the pages:
 """
 
 import json
+import re
 import sqlite3
 from pathlib import Path
 from typing import Dict, Iterable, List, Optional
@@ -259,12 +260,14 @@ def _list_conditions(filters: dict):
     if "kev" in f:
         cond.append("kev_date_added IS NOT NULL" if str(f["kev"]).lower() in ("1", "true", "yes")
                     else "kev_date_added IS NULL")
-    if "published_from" in f:
-        cond.append("published_at >= ?")
-        args.append(str(f["published_from"]))
-    if "published_to" in f:
-        cond.append("published_at <= ?")
-        args.append(str(f["published_to"]))
+    for key, op in (("published_from", ">="), ("published_to", "<=")):
+        if key in f:
+            # published_at is a date (YYYY-MM-DD; a month or a year counts from its first day):
+            # both bounds are included
+            if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", str(f[key])):
+                raise ValueError(f"{key} must be a date YYYY-MM-DD")
+            cond.append(f"published_at {op} ?")
+            args.append(str(f[key]))
     if "q" in f:
         term = "%" + str(f["q"]).replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
         # identifier, title, description and product (the catalogue searches "an identifier, a product...")

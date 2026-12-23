@@ -259,6 +259,25 @@ class TestApiMatchesAudit(_DB):
         for bad in ("page=0", "page_size=0", "page_size=201", "page=x"):
             self.assertEqual(self.client.get(f"/v1/threats?{bad}").status_code, 422, bad)
 
+    def test_publication_period_includes_both_days(self):
+        everything = self.get("/v1/threats?include_duplicates=true")["items"]
+        # the pipeline stores days (core.data_quality.published_day); the fixture also holds a bare year
+        days = [i["published_at"] for i in everything if len(i["published_at"] or "") == 10]
+        first, last = min(days), max(days)
+        whole = self.get(f"/v1/threats?include_duplicates=true&published_from={first}&published_to={last}")
+        self.assertEqual(whole["total"], len(days))
+        one_day = self.get(f"/v1/threats?include_duplicates=true&published_from={last}&published_to={last}")
+        self.assertEqual({i["published_at"][:10] for i in one_day["items"]}, {last})
+        self.assertGreater(one_day["total"], 0)
+        for bad in ("published_from=2026-1-1", "published_to=yesterday", "published_from=2026-01-01T00:00"):
+            self.assertEqual(self.client.get(f"/v1/threats?{bad}").status_code, 422, bad)
+        conn = stats.connect_ro(self.db)
+        try:
+            with self.assertRaises(ValueError):                              # the export script refuses it too
+                stats.list_threats(conn, None, {"published_to": "2026-13"})
+        finally:
+            conn.close()
+
     def test_read_only_and_security_headers(self):
         r = self.client.get("/v1/view")
         self.assertEqual(r.headers["x-content-type-options"], "nosniff")

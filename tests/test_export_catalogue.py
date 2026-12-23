@@ -1,8 +1,10 @@
-"""CSV export of a catalogue selection (scripts/export_catalogue.py): same rows as
-the API, every page, read only, into the given folder, formulas neutralised."""
+"""CSV export of a catalogue selection: the script (scripts/export_catalogue.py)
+and the browser download (GET /v1/threats/export.csv). Same rows as the list,
+every page, read only, formulas neutralised; the download has a row limit."""
 
 import csv
 import hashlib
+import io
 import os
 import shutil
 import sqlite3
@@ -10,7 +12,9 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from core import stats
+from fastapi.testclient import TestClient
+
+from core import catalogue_export, paths, stats
 from scripts import export_catalogue as ex
 from tests.test_views_stats import build_db
 
@@ -85,6 +89,72 @@ class ExportTest(unittest.TestCase):
             ex.parse_query("ai_category=LLM01&order=title;DROP TABLE threats")
         self.assertEqual(ex.main(["--db", self.db, "--out-dir", self.out, "--query", "nope=1"]), 2)
         self.assertFalse(os.path.exists(self.out))
+
+
+class DownloadTest(unittest.TestCase):
+    """GET /v1/threats/export.csv: the list's query, as a file."""
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        self.db = os.path.join(self.tmp, "threats.db")
+        build_db(self.db)
+        from api.app import app
+        self.patch = patch.object(paths, "THREATS_DB", self.db)
+        self.patch.start()
+        self.client = TestClient(app)
+
+    def tearDown(self):
+        self.patch.stop()
+        shutil.rmtree(self.tmp)
+
+    def rows(self, r):
+        return list(csv.reader(io.StringIO(r.content.decode("utf-8-sig"), newline=""), delimiter=";"))
+
+    def test_same_rows_as_the_list_and_as_the_script(self):
+        query = "ai_category=LLM01&ai_category=LLM06&item_type=vulnerability"
+        r = self.client.get(f"/v1/threats/export.csv?{query}")
+        self.assertEqual(r.status_code, 200, r.text)
+        self.assertTrue(r.headers["content-type"].startswith("text/csv"))
+        self.assertRegex(r.headers["content-disposition"], r'^attachment; filename="catalogue_\d{8}_\d{6}\.csv"$')
+        self.assertEqual(r.headers["cache-control"], "no-store")
+        self.assertTrue(r.content.startswith(b"\xef\xbb\xbf"))                  # BOM, for spreadsheets
+        rows = self.rows(r)
+        self.assertEqual(rows[0], list(stats.LIST_COLUMNS))
+        listed = self.client.get(f"/v1/threats?{query}").json()
+        self.assertEqual([x[0] for x in rows[1:]], [i["threat_id"] for i in listed["items"]])
+        script = _read(ex.export(self.db, query, os.path.join(self.tmp, "out"))["path"])
+        self.assertEqual(rows, script)
+        # view parameters and kev, as in the list
+        self.assertEqual(len(self.rows(self.client.get("/v1/threats/export.csv?include_duplicates=true"))) - 1, 5)
+        self.assertEqual(len(self.rows(self.client.get("/v1/threats/export.csv?kev=true"))) - 1, 1)
+
+    def test_formulas_are_neutralised(self):
+        conn = sqlite3.connect(self.db)
+        conn.execute("UPDATE threats SET title = '@SUM(1+1)*cmd|' WHERE threat_id = 'GHSA-aaaa-bbbb-cccc'")
+        conn.commit()
+        conn.close()
+        rows = self.rows(self.client.get("/v1/threats/export.csv?q=vllm"))
+        self.assertEqual(rows[1][list(stats.LIST_COLUMNS).index("title")], "'@SUM(1+1)*cmd|")
+
+    def test_row_limit(self):
+        with patch.object(catalogue_export, "EXPORT_MAX_ROWS", 3):
+            r = self.client.get("/v1/threats/export.csv")                    # 4 rows in the default view
+            self.assertEqual(r.status_code, 413)
+            self.assertIn("scripts/export_catalogue.py", r.json()["detail"])
+            ok = self.client.get("/v1/threats/export.csv?kev=true")
+            self.assertEqual(ok.status_code, 200)
+        with patch.object(stats, "PAGE_SIZE_MAX", 1):                       # every page, not only the first
+            self.assertEqual(len(self.rows(self.client.get("/v1/threats/export.csv"))) - 1, 4)
+
+    def test_read_only_and_same_validation_as_the_list(self):
+        before = _digest(self.db)
+        self.client.get("/v1/threats/export.csv")
+        self.assertEqual(_digest(self.db), before)
+        self.assertFalse(os.path.exists(self.db + "-wal"))
+        self.assertEqual(self.client.get("/v1/threats/export.csv?flag=nope").status_code, 422)
+        self.assertEqual(self.client.post("/v1/threats/export.csv").status_code, 405)
+        # not read as a record id (the route is declared before /threats/{threat_id})
+        self.assertEqual(self.client.get("/v1/threats/export.csv").status_code, 200)
 
 
 if __name__ == "__main__":
