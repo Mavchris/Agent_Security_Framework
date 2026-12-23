@@ -8,7 +8,7 @@ import { Attribution } from '../components/Attribution';
 import { ChartCard } from '../components/ChartCard';
 import { Kpi } from '../components/Kpi';
 import { ViewBadge } from '../components/ViewBadge';
-import { fmt, pct } from '../lib/format';
+import { fmt, pct, productName } from '../lib/format';
 import { PRODUCT_SOURCE_LABELS, label } from '../lib/labels';
 import { pageHref } from '../nav';
 
@@ -101,7 +101,7 @@ export function ProductsPage() {
       {s.exclude.length > 0 && (
         <section className="card banner" role="status" aria-label="Produits exclus des indicateurs">
           <p>
-            <strong>Indicateurs calculés sans {s.exclude.length > 1 ? 'les produits' : 'le produit'} {s.exclude.map((e) => `« ${e} »`).join(', ')}.</strong>{' '}
+            <strong>Indicateurs calculés sans {s.exclude.length > 1 ? 'les produits' : 'le produit'} {s.exclude.map((e) => `« ${productName(e)} »`).join(', ')}.</strong>{' '}
             {base.data && data && (
               <>{fmt(base.data.vulnerabilities - data.vulnerabilities)} vulnérabilité{base.data.vulnerabilities - data.vulnerabilities > 1 ? 's' : ''} laissée{base.data.vulnerabilities - data.vulnerabilities > 1 ? 's' : ''} de côté
                 sur {fmt(base.data.vulnerabilities)}. Les autres pages ne sont pas concernées.</>
@@ -109,7 +109,7 @@ export function ProductsPage() {
           </p>
           <div className="banner-actions">
             {s.exclude.map((e) => (
-              <button key={e} type="button" className="button" onClick={() => restore(e)}>Réintégrer « {e} »</button>
+              <button key={e} type="button" className="button" onClick={() => restore(e)}>Réintégrer « {productName(e)} »</button>
             ))}
             {s.exclude.length > 1 && <button type="button" className="button" onClick={() => restore()}>Tout réintégrer</button>}
           </div>
@@ -134,7 +134,7 @@ function ProductsBody({ data, s, onExclude, onShow, onClose, focus }:
     onClose: () => void; focus: number }) {
   const first = data.top[0];
   const rows: Datum[] = useMemo(() => data.top.slice(0, CHART_ROWS)
-    .map((p) => ({ key: p.product, label: p.product, value: p.count })), [data]);
+    .map((p) => ({ key: p.product, label: p.display, value: p.count })), [data]);
 
   return (
     <>
@@ -145,24 +145,24 @@ function ProductsBody({ data, s, onExclude, onShow, onClose, focus }:
         <div className="card kpi">
           <span className="kpi-label">PART DU PREMIER PRODUIT</span>
           <span className="kpi-value">{first ? pct(first.count, data.with_product) : '—'}</span>
-          <span className="kpi-note">{first ? `${first.product} : ${fmt(first.count)} vulnérabilités` : 'aucun produit renseigné'}</span>
+          <span className="kpi-note">{first ? `${first.display} : ${fmt(first.count)} vulnérabilités` : 'aucun produit renseigné'}</span>
         </div>
       </section>
 
       {first && !s.exclude.length && data.top_share >= DOMINANT_SHARE && (
         <p className="card note small">
-          Le premier produit, « {first.product} », compte pour {pct(first.count, data.with_product)} des vulnérabilités avec produit :
+          Le premier produit, « {first.display} », compte pour {pct(first.count, data.with_product)} des vulnérabilités avec produit :
           il peut masquer les autres.{' '}
-          <button type="button" className="link-button" onClick={() => onExclude(first.product)}>Exclure « {first.product} » des indicateurs</button>
+          <button type="button" className="link-button" onClick={() => onExclude(first.product)}>Exclure « {first.display} » des indicateurs</button>
         </p>
       )}
 
-      <div className="cat-layout">
+      <div className="products-layout">
         <div className="products-main">
           <ChartCard title="Produits les plus touchés" subtitle={`${Math.min(CHART_ROWS, data.top.length)} premiers, vulnérabilités`}
                      rows={rows} total={data.with_product}
                      explanation={first
-                       ? `« ${first.product} » arrive en tête avec ${fmt(first.count)} vulnérabilités, soit ${pct(first.count, data.with_product)} de celles qui ont un produit.`
+                       ? `« ${first.display} » arrive en tête avec ${fmt(first.count)} vulnérabilités, soit ${pct(first.count, data.with_product)} de celles qui ont un produit.`
                        : 'Aucune vulnérabilité n’a de produit renseigné.'}>
             <EChart option={hbarOption(rows, COLORS.slate, data.with_product)} height={Math.max(120, rows.length * 26)}
                     ariaLabel="Vulnérabilités des produits les plus touchés" />
@@ -191,7 +191,7 @@ function ProductsBody({ data, s, onExclude, onShow, onClose, focus }:
                     <td data-label="Rang" className="num">{i + 1}</td>
                     <th scope="row" data-label="Produit">
                       <button type="button" className="row-button" onClick={() => onShow(p.product)}
-                              aria-current={p.product === s.product ? 'true' : undefined}>{p.product}</button>
+                              aria-current={p.product === s.product ? 'true' : undefined}>{p.display}</button>
                       {p.raw_names.length > 1 && <span className="muted xsmall block">{p.raw_names.length} noms bruts</span>}
                     </th>
                     <td data-label="Vulnérabilités" className="num">{fmt(p.count)}</td>
@@ -200,7 +200,7 @@ function ProductsBody({ data, s, onExclude, onShow, onClose, focus }:
                     <td data-label="Actions" className="row-actions">
                       {catalogueHref(p.product) && <a className="small" href={catalogueHref(p.product)}>Catalogue</a>}
                       <button type="button" className="link-button" onClick={() => onExclude(p.product)}
-                              aria-label={`Exclure ${p.product} des indicateurs`}>Exclure</button>
+                              aria-label={`Exclure ${p.display} des indicateurs`}>Exclure</button>
                     </td>
                   </tr>
                 ))}
@@ -251,7 +251,7 @@ function ProductPanel({ item, keyName, excluded, total, onExclude, onClose, focu
       </div>
       <div className="fiche-head">
         <span className="small muted">Produit</span>
-        <h2 id="product-title" ref={heading} tabIndex={-1}>{keyName}</h2>
+        <h2 id="product-title" ref={heading} tabIndex={-1}>{item?.display ?? productName(keyName)}</h2>
       </div>
       {excluded && <p className="pill-warn fiche-note small">Ce produit est exclu des indicateurs de cette page.</p>}
       {!excluded && !item && <p className="small">Aucune vulnérabilité de la vue par défaut n’est rattachée à ce produit.</p>}

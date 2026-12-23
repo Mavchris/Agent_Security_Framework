@@ -11,12 +11,28 @@
       ],
       "why": "WordPress plugin AI Engine by Jordy Meow: vendors meowapps / jordymeow / tigroumeow (his WordPress.org account); the CNA rows without a vendor describe 'The AI Engine WordPress plugin' 3.x, the same version line. Not 'AI Engine for WordPress: ChatGPT, GPT Content Generator' (liquidthemes, another plugin)."
     },
+    "autogpt": {
+      "members": [
+        "autogpt",
+        "autogpt_platform",
+        "autogpt-platform-beta"
+      ],
+      "why": "AutoGPT Platform: 'AutoGPT' and 'autogpt-platform-beta' (CNA, vendor Significant-Gravitas) and 'autogpt_platform' (CPE, vendor agpt) all refer to the repository Significant-Gravitas/AutoGPT and to its platform releases (tags autogpt-platform-beta-v*), and every description is the platform's (OSV records checked 2026-12-23)"
+    },
     "aws-api-mcp-server": {
       "members": [
         "aws-api-mcp-server",
         "aws_api_mcp_server"
       ],
       "why": "same AWS package (vendors AWS / amazon)"
+    },
+    "betterdocs": {
+      "members": [
+        "betterdocs –  ai documentation, knowledge base, docs, wikis, faq with chatbot",
+        "betterdocs – ai documentation, knowledge base, mcp server, docs, wikis, faq & chatbot",
+        "betterdocs –  knowledge base docs & faq solution for elementor & block editor"
+      ],
+      "why": "WordPress plugin BetterDocs, same vendor wpdevteam, titles of successive versions"
     },
     "browser-use": {
       "members": [
@@ -52,6 +68,13 @@
         "flowise"
       ],
       "why": "Flowise (FlowiseAI) is published on npm as flowise"
+    },
+    "geekybot": {
+      "members": [
+        "geekybot — ai copilot, chatbot, woocommerce lead gen & zero-prompt content",
+        "geekybot — generate ai content without prompt, chatbot and lead generation"
+      ],
+      "why": "WordPress plugin GeekyBot, same vendor ahmadgb, titles of successive versions"
     },
     "gradio": {
       "members": [
@@ -259,6 +282,13 @@
       ],
       "why": "Microsoft Semantic Kernel: PyPI package semantic-kernel"
     },
+    "smartsupp": {
+      "members": [
+        "smartsupp – live chat, ai shopping assistant and chatbots",
+        "smartsupp – live chat, chatbots, ai and lead generation"
+      ],
+      "why": "WordPress plugin Smartsupp, vendor smartsupp, titles of successive versions"
+    },
     "smolagents": {
       "members": [
         "pypi/smolagents",
@@ -272,6 +302,13 @@
         "strands-agents-tools"
       ],
       "why": "AWS Strands Agents Tools (vendors AWS / Amazon)"
+    },
+    "supportcandy": {
+      "members": [
+        "supportcandy – ai customer support ticket system & live chatbot agent",
+        "supportcandy – helpdesk, support ticket system & ai chatbot"
+      ],
+      "why": "WordPress plugin SupportCandy, same vendor psmplugins, titles of successive versions"
     },
     "transformers": {
       "members": [
@@ -297,48 +334,19 @@
       ],
       "why": "vLLM (vllm-project): PyPI package, CNA, CPE, repository"
     },
-    "zenml": {
-      "members": [
-        "pypi/zenml",
-        "zenml"
-      ],
-      "why": "ZenML: PyPI package, CPE vendor zenml"
-    },
-    "betterdocs": {
-      "members": [
-        "betterdocs –  ai documentation, knowledge base, docs, wikis, faq with chatbot",
-        "betterdocs – ai documentation, knowledge base, mcp server, docs, wikis, faq & chatbot",
-        "betterdocs –  knowledge base docs & faq solution for elementor & block editor"
-      ],
-      "why": "WordPress plugin BetterDocs, same vendor wpdevteam, titles of successive versions"
-    },
-    "geekybot": {
-      "members": [
-        "geekybot — ai copilot, chatbot, woocommerce lead gen & zero-prompt content",
-        "geekybot — generate ai content without prompt, chatbot and lead generation"
-      ],
-      "why": "WordPress plugin GeekyBot, same vendor ahmadgb, titles of successive versions"
-    },
-    "smartsupp": {
-      "members": [
-        "smartsupp – live chat, ai shopping assistant and chatbots",
-        "smartsupp – live chat, chatbots, ai and lead generation"
-      ],
-      "why": "WordPress plugin Smartsupp, vendor smartsupp, titles of successive versions"
-    },
-    "supportcandy": {
-      "members": [
-        "supportcandy – ai customer support ticket system & live chatbot agent",
-        "supportcandy – helpdesk, support ticket system & ai chatbot"
-      ],
-      "why": "WordPress plugin SupportCandy, same vendor psmplugins, titles of successive versions"
-    },
     "wpbot": {
       "members": [
         "wpbot – ai chatbot for live support, lead generation, ai services",
         "wpbot – ai chatbot for wordpress & growth suite: seo, ai writer, email marketing, social media"
       ],
       "why": "WordPress plugin WPBot, same vendor quantumcloud, titles of successive versions"
+    },
+    "zenml": {
+      "members": [
+        "pypi/zenml",
+        "zenml"
+      ],
+      "why": "ZenML: PyPI package, CPE vendor zenml"
     }
   },
   "_split_by_vendor": "Generic names used by different vendors for different products: each vendor is counted as its own product, keyed 'name (vendor)', 'name (?)' when the vendor is not given. Checked on the references of each CVE (OSV, NVD) on 2026-12-23.",
@@ -405,6 +413,7 @@
     "ai engine for wordpress: chatgpt, gpt content generator": "another plugin (liquidthemes), not Jordy Meow's AI Engine",
     "secure mcp server for claude, chatgpt, gemini and other ai agents": "miniOrange and cyberlord92: nothing in the data shows it is the same plugin",
     "pypi/llama-index-core": "another package of the LlamaIndex project, kept apart from llama-index",
-    "aws mcp server": "'AWS MCP Server' (AWS) is not 'aws-mcp-server' (alexei-led, community project)"
+    "aws mcp server": "'AWS MCP Server' (AWS) is not 'aws-mcp-server' (alexei-led, community project)",
+    "autogpt_classic": "the classic AutoGPT agent (2023, repository Significant-Gravitas/Auto-GPT, vendor agpt), not the platform: another product of the same project"
   }
 }

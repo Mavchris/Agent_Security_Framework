@@ -8,7 +8,7 @@ import {
 import { Attribution } from '../components/Attribution';
 import { aiLabel, asiLabel, ThreatCard, weaknessLabel } from '../components/ThreatCard';
 import { ViewBadge } from '../components/ViewBadge';
-import { cleanTitle, fmt, published } from '../lib/format';
+import { cleanTitle, fmt, productName, published } from '../lib/format';
 import {
   ASI_LABELS, ASI_OTHER_LABELS, AI_OTHER_LABELS, CONFIDENCE_LABELS, FLAG_LABELS, ITEM_TYPE_LABELS, SEVERITY_LABELS,
   SEVERITY_SOURCE_LABELS, WEAKNESS_LABELS, WEAKNESS_OTHER_LABELS, label,
@@ -322,7 +322,7 @@ export function Catalogue() {
                       <div className="muted xsmall">{r.source} · {published(r.published_at, r.published_precision)}</div>
                     </td>
                     <td data-label="Menace">
-                      <div className="strong">{r.product ?? 'Produit non renseigné'}
+                      <div className="strong">{r.product ? productName(r.product) : 'Produit non renseigné'}
                         {r.kev_date_added && <span className="badge badge-kev">KEV</span>}</div>
                       <div className="muted clamp">{r.summary ?? cleanTitle(r.title)}</div>
                     </td>

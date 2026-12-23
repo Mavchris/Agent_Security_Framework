@@ -24,7 +24,7 @@ from typing import Dict, Iterable, List, Optional
 
 from core.collection_log import last_runs
 from core.data_quality import AI_CATEGORIES, RECORD_FLAGS, WEAKNESS_CLASSES
-from core.product_aliases import ecosystem, products as product_keys
+from core.product_aliases import display_names, ecosystem, products as product_keys
 from core.views import View, default_view, exclusion_reasons
 
 VULN = "vulnerability"
@@ -223,8 +223,8 @@ def product_exclusion(exclude: Iterable[str]):
     return f"(product IS NULL OR NOT ({' OR '.join(parts)}))", args, keys
 
 
-def _product_entry(k: str, e: dict) -> dict:
-    return {"product": k, "count": e["count"], "product_sources": sorted(x for x in e["sources"] if x),
+def _product_entry(k: str, e: dict, display: Optional[str] = None) -> dict:
+    return {"product": k, "display": display or k, "count": e["count"], "product_sources": sorted(x for x in e["sources"] if x),
             "raw_names": [{"product": p, "vendor": v, "ecosystem": ecosystem(p), "count": c}
                           for (p, v), c in sorted(e["raw"].items(), key=lambda x: (-x[1], x[0][0], str(x[0][1])))]}
 
@@ -248,13 +248,14 @@ def products(conn, view: View = None, exclude: Iterable[str] = (), top: int = 20
     table = _product_table(conn, w, excl_args)
     with_product = sum(e["count"] for e in table.values())
     ranked = sorted(table.items(), key=lambda kv: (-kv[1]["count"], kv[0]))[:int(top)]
+    names = display_names(table)
     first = ranked[0][1]["count"] if ranked else 0
     return {"view": view.describe(), "excluded_products": excl, "vulnerabilities": n,
             "with_product": with_product, "without_product": n - with_product,
             "distinct_products": len(table),
             "top_share": round(first / with_product, 4) if with_product else 0.0,
-            "top": [_product_entry(k, e) for k, e in ranked],
-            "focus": (_product_entry(focus.strip().lower(), table[focus.strip().lower()])
+            "top": [_product_entry(k, e, names[k]) for k, e in ranked],
+            "focus": (_product_entry(focus.strip().lower(), table[focus.strip().lower()], names[focus.strip().lower()])
                       if focus and focus.strip().lower() in table else None),
             "by_product_source": breakdown(conn, "product_source", view, VULN, cond[1:], excl_args)}
 

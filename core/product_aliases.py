@@ -89,6 +89,18 @@ class Products:
         return (f"(lower(product) IN ({','.join('?' * len(names))}))", names)
 
 
+def display_names(keys):
+    """key -> name shown: the key without its ecosystem prefix ("pypi/torch" ->
+    "torch"), unless another key would then read the same - then both keep
+    their full key, as nothing proves they are one product."""
+    keys = list(keys)
+    short = {k: ECOSYSTEM.sub("", k) for k in keys}
+    seen = {}
+    for k, s in short.items():
+        seen.setdefault(s, []).append(k)
+    return {k: (s if len(seen[s]) == 1 else k) for k, s in short.items()}
+
+
 def products(conf=None):
     return Products(conf) if conf is not None else _default()
 

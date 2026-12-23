@@ -94,6 +94,29 @@ class AliasesReportTest(unittest.TestCase):
 
 
 
+class DisplayNamesTest(unittest.TestCase):
+    def test_prefix_dropped_unless_two_products_would_read_the_same(self):
+        from core.product_aliases import display_names
+        self.assertEqual(display_names(["pypi/torch", "npm/@anthropic-ai/claude-code", "vllm"]),
+                         {"pypi/torch": "torch", "npm/@anthropic-ai/claude-code": "@anthropic-ai/claude-code",
+                          "vllm": "vllm"})
+        self.assertEqual(display_names(["pypi/ray", "ray", "npm/x"]), {"pypi/ray": "pypi/ray", "ray": "ray", "npm/x": "x"})
+
+    def test_no_two_products_of_the_data_read_the_same(self):
+        """On the real database when present: every product key keeps its own name once the prefix is dropped."""
+        from core import paths, stats
+        from core.product_aliases import display_names
+        if not os.path.exists(paths.THREATS_DB):
+            self.skipTest("no database")
+        conn = stats.connect_ro(paths.THREATS_DB)
+        try:
+            keys = stats._product_table(conn, "1 = 1", [])          # every row, not only the default view
+        finally:
+            conn.close()
+        names = display_names(keys)
+        self.assertEqual([k for k, v in names.items() if v == k and rep.ECOSYSTEM.match(k)], [])
+
+
 class ProductKeysInStatsTest(unittest.TestCase):
     """Figures, exclusion and catalogue filter count the same rows per key."""
 

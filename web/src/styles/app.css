@@ -202,9 +202,13 @@ code, .mono { font-family: var(--mono); }
 .row-actions { white-space: nowrap; }
 .row-actions a { margin-right: 12px; color: var(--brand); }
 .raw-table { margin-top: 6px; font-size: 12px; }
-.raw-table td { overflow-wrap: anywhere; padding: 6px 8px; }
+.raw-table td, .raw-table th { overflow-wrap: break-word; padding: 6px 8px; }
+.raw-table td:nth-child(n+2) { white-space: nowrap; }
+.theme-link { color: var(--brand); text-underline-offset: 3px; }
+/* the card grows with its content: everything in it stays reachable with the page's own scrolling */
+.products-layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-items: start; }
 @media (min-width: 1100px) {
-  .fiche { position: sticky; top: 16px; max-height: calc(100vh - 32px); overflow-y: auto; }
+  .products-layout { grid-template-columns: minmax(0, 1fr) minmax(440px, 36%); }
 }
 @media (max-width: 899px) {
   .fiche-empty { display: none; }

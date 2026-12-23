@@ -35,10 +35,10 @@ export const products: Products = {
   view, excluded_products: [], vulnerabilities: 3595, with_product: 3500, without_product: 95, distinct_products: 777,
   top_share: 0.1694,
   top: [
-    { product: 'openclaw', count: 593, product_sources: ['cna', 'package'],
+    { product: 'openclaw', display: 'openclaw', count: 593, product_sources: ['cna', 'package'],
       raw_names: [{ product: 'openclaw', vendor: 'openclaw', ecosystem: null, count: 400 },
                   { product: 'npm/openclaw', vendor: null, ecosystem: 'npm', count: 193 }] },
-    { product: 'open-webui', count: 169, product_sources: ['cpe'],
+    { product: 'open-webui', display: 'open-webui', count: 169, product_sources: ['cpe'],
       raw_names: [{ product: 'open-webui', vendor: 'openwebui', ecosystem: null, count: 169 }] },
   ],
   focus: null,

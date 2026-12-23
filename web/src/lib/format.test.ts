@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cleanTitle, fmt, frDate, pct, pctValue, published, safeUrl } from './format';
+import { cleanTitle, fmt, frDate, pct, pctValue, published, safeUrl, productName } from './format';
 
 describe('format', () => {
   it('groups thousands the French way', () => {
@@ -35,5 +35,14 @@ describe('format', () => {
     expect(safeUrl('data:text/html,x')).toBeNull();
     expect(safeUrl('/relative')).toBeNull();
     expect(safeUrl(null)).toBeNull();
+  });
+});
+
+describe('productName', () => {
+  it('drops the package-ecosystem prefix only', () => {
+    expect(productName('PyPI/torch')).toBe('torch');
+    expect(productName('npm/@anthropic-ai/claude-code')).toBe('@anthropic-ai/claude-code');
+    expect(productName('vllm-project/vllm')).toBe('vllm-project/vllm');
+    expect(productName('mcp_server')).toBe('mcp_server');
   });
 });

@@ -39,6 +39,10 @@ export function published(at: string | null, precision: string | null): string {
 export const cleanTitle = (title: string | null): string =>
   (title ?? '').replace(/^(?:CVE|GHSA|EUVD|PYSEC|GO|MAL|OSV|CNVD|BDU|JVN|ATLAS|AML)[\w.-]*:\s*/i, '').trim();
 
+/** A product name without its package-ecosystem prefix ("PyPI/torch" -> "torch"); the card still gives the raw name and the ecosystem. */
+export const productName = (raw: string): string =>
+  raw.replace(/^(pypi|npm|go|maven|crates\.io|packagist|rubygems|nuget)\//i, '');
+
 /** A link from the data is followed only if it is http(s): never javascript:, data: or a relative path. */
 export function safeUrl(url: string | null | undefined): string | null {
   if (!url) return null;

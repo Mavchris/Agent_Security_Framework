@@ -249,6 +249,7 @@ describe('Catalogue', () => {
     expect(within(row).getByText('Autre (CWE générique)')).toBeInTheDocument();
     // without a summary, the title (identifier prefix removed)
     const other = screen.getByText('GHSA-3x84-qq85-fj65').closest('tr')!;
+    expect(within(other).getByText('openclaw')).toBeInTheDocument();                  // npm/openclaw shown without its prefix
     expect(within(other).getByText('Command approval bypass')).toBeInTheDocument();
   });
 
@@ -279,7 +280,8 @@ describe('Catalogue', () => {
     try {
       at('?fiche=NVD-CVE-2026-110206');
       render(<Catalogue />);
-      const card = (await screen.findByRole('heading', { level: 2, name: 'npm/openclaw' })).closest('aside')!;
+      const card = (await screen.findByRole('heading', { level: 2, name: 'openclaw' })).closest('aside')!;
+      expect(within(card).getByText('npm/openclaw')).toHaveClass('mono');                // raw name kept in the card
       expect(within(card).getByText('Vulnérabilité')).toBeInTheDocument();
       expect(within(card).getByText(/écosystème : npm/)).toBeInTheDocument();
       expect(within(card).getByText('compté dans les chiffres sous « openclaw »')).toBeInTheDocument();

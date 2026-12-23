@@ -63,7 +63,10 @@ export interface ProductRawName {
 }
 
 export interface ProductItem {
+  /** Product key (filters, exclusions, URLs). */
   product: string;
+  /** Name shown: the key without its ecosystem prefix, unless two products would then read the same. */
+  display: string;
   count: number;
   product_sources: string[];
   raw_names: ProductRawName[];

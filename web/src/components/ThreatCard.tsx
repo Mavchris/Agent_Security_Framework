@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useJson } from '../api/client';
 import type { ThreatDetail } from '../api/types';
-import { cleanTitle, frDate, published, safeUrl } from '../lib/format';
+import { cleanTitle, frDate, productName, published, safeUrl } from '../lib/format';
 import {
   ASI_LABELS, ASI_OTHER_LABELS, AI_OTHER_LABELS, CONFIDENCE_LABELS, FLAG_LABELS, ITEM_TYPE_LABEL_ONE, LLM_LABELS,
   METHOD_LABELS, PRECISION_LABELS, PRODUCT_SOURCE_LABELS, SEVERITY_LABELS, SEVERITY_SOURCE_LABELS,
@@ -111,7 +111,7 @@ export function ThreatCard({ id, onSelect, onClose, focus }: Props) {
   // NVD titles are the start of the description, cut mid-sentence: not repeated when the description follows.
   const flat = (x: string) => x.replace(/\s+/g, ' ').trim();
   const titleIsDescriptionStart = !!t.description && !!title && flat(t.description).startsWith(flat(title).replace(/(…|\.\.\.)$/, ''));
-  const product = t.product ?? 'Produit non renseigné';
+  const product = t.product ? productName(t.product) : 'Produit non renseigné';
   const productsHref = pageHref('products');
   const dup = (other: string) => (
     <button key={other} type="button" className="link-button mono" onClick={() => onSelect(other)}>{other}</button>
@@ -194,7 +194,7 @@ export function ThreatCard({ id, onSelect, onClose, focus }: Props) {
             <span className="muted small block">compté dans les chiffres sous « {t.product_key} »</span>
           )}
           {t.product_key && productsHref && (
-            <a className="small block" href={`${productsHref}?produit=${encodeURIComponent(t.product_key)}`}>Voir ce produit dans la page Produits</a>
+            <a className="small block theme-link" href={`${productsHref}?produit=${encodeURIComponent(t.product_key)}`}>Voir ce produit dans la page Produits</a>
           )}
         </Row>
         <Row term="CWE">{t.cwe_ids?.length ? t.cwe_ids.join(', ') : 'aucun'}</Row>

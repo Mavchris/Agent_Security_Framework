@@ -101,6 +101,18 @@ describe('Produits', () => {
     expect(urls()).toContain('/v1/products?top=50&exclude=openclaw&product=openclaw');
   });
 
+  it('shows the display name, not the key with its ecosystem prefix', async () => {
+    const withPrefix: Products = { ...products, top: [...products.top,
+      { product: 'pypi/torch', display: 'torch', count: 30, product_sources: ['package'],
+        raw_names: [{ product: 'PyPI/torch', vendor: null, ecosystem: 'pypi', count: 30 }] }] };
+    fetchMock.mockImplementation(() => json(withPrefix));
+    render(<ProductsPage />);
+    const button = await screen.findByRole('button', { name: 'torch' });
+    fireEvent.click(button);
+    expect(window.location.search).toBe('?produit=pypi%2Ftorch');                 // the key stays in the URL
+    expect(screen.queryByRole('button', { name: 'pypi/torch' })).not.toBeInTheDocument();
+  });
+
   it('a small share is not shown as 0 %', () => {
     expect(text(share(10, 3551))).toBe('< 1 %');
     expect(text(share(0, 3551))).toBe('0 %');
