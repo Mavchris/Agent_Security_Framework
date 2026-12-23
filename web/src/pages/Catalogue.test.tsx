@@ -318,4 +318,21 @@ describe('Catalogue', () => {
       details['NVD-CVE-2026-110206'] = threatDetail;
     }
   });
+
+  it('Markdown headings of a description become sub-headings, bold and code are rendered, never raw "###", "**" or "`"', async () => {
+    details['NVD-CVE-2026-110206'] = { ...threatDetail,
+      description: '### Summary\nRay runs code.\n\n### Impact\nRemote code execution in **the ray head**, see `ray start`.' };
+    try {
+      at('?fiche=NVD-CVE-2026-110206');
+      render(<Catalogue />);
+      const card = (await screen.findByRole('heading', { level: 2, name: 'roo_code' })).closest('aside')!;
+      expect(within(card).getByRole('heading', { level: 4, name: 'Summary' })).toBeInTheDocument();
+      expect(within(card).getByRole('heading', { level: 4, name: 'Impact' })).toBeInTheDocument();
+      expect(within(card).getByText('the ray head', { selector: 'strong' })).toBeInTheDocument();
+      expect(within(card).getByText('ray start', { selector: 'code' })).toBeInTheDocument();
+      expect(card.textContent).not.toMatch(/###|\*\*|`/);
+    } finally {
+      details['NVD-CVE-2026-110206'] = threatDetail;
+    }
+  });
 });

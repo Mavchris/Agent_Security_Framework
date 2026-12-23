@@ -147,6 +147,19 @@ class TestStats(_DB):
         self.assertEqual(s["by_source_and_severity"]["cvss_computed"], {"critical": 1})
         self.assertEqual(s["kev"]["count"], 1)
 
+    def test_severity_by_source_never_averaged_kev_listed(self):
+        s = stats.severity(self.conn)
+        self.assertEqual([x["source"] for x in s["sources"]][:6],
+                         ["cvss", "cvss_computed", "vendor", "estimated", "not_applicable", "unknown"])
+        self.assertEqual(sum(x["total"] for x in s["sources"]), s["vulnerabilities"])     # each vulnerability once
+        self.assertEqual(next(x for x in s["sources"] if x["source"] == "estimated")["total"], 0)  # listed, even empty
+        self.assertNotIn("vulnerability", s["other_item_types"])                         # other types apart
+        self.assertNotRegex(json.dumps(s), r"average|mean|avg")
+        self.assertEqual(len(s["kev"]["items"]), s["kev"]["count"])
+        dates = [k["kev_date_added"] for k in s["kev"]["items"]]
+        self.assertEqual(dates, sorted(dates, reverse=True))
+        self.assertEqual(s["kev"]["ransomware_known"], sum(k["kev_ransomware_use"] == "Known" for k in s["kev"]["items"]))
+
     def test_list_filters_search_and_record(self):
         lst = stats.list_threats(self.conn, filters={"ai_category": ["LLM01", "LLM06"], "item_type": "vulnerability"})
         self.assertEqual(lst["total"], 2)

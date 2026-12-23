@@ -1,4 +1,4 @@
-import type { Axes, Overview, Products, ThreatDetail, ThreatList, ThreatListItem } from '../api/types';
+import type { Axes, Overview, Products, Severity, ThreatDetail, ThreatList, ThreatListItem } from '../api/types';
 
 const view = { default: true, included: [], excluded: ['synthetic placeholder rows'] };
 
@@ -76,4 +76,33 @@ export const threatDetail: ThreatDetail = {
   source_language: null, title_translated: null, description_translated: null,
   excluded_by: [], duplicate_of_threat_id: null, duplicates: ['EUVD-2026-9'], notes_fr: {},
   product_key: 'openclaw', product_ecosystem: null,
+};
+
+const zero = { critical: 0, high: 0, medium: 0, low: 0, none: 0, unknown: 0, not_applicable: 0 };
+
+export const severity: Severity = {
+  view, vulnerabilities: 3596,
+  by_source_and_severity: { cvss: { critical: 351, high: 964, medium: 755, low: 112, none: 5 },
+                            cvss_computed: { critical: 164, high: 579, medium: 516, low: 99 },
+                            vendor: { critical: 3, high: 10, medium: 30 }, unknown: { unknown: 8 } },
+  sources: [
+    { source: 'cvss', total: 2187, by_severity: { ...zero, critical: 351, high: 964, medium: 755, low: 112, none: 5 } },
+    { source: 'cvss_computed', total: 1358, by_severity: { ...zero, critical: 164, high: 579, medium: 516, low: 99 } },
+    { source: 'vendor', total: 43, by_severity: { ...zero, critical: 3, high: 10, medium: 30 } },
+    { source: 'estimated', total: 0, by_severity: zero },
+    { source: 'not_applicable', total: 0, by_severity: zero },
+    { source: 'unknown', total: 8, by_severity: { ...zero, unknown: 8 } },
+  ],
+  other_item_types: { technique: { not_applicable: 151 }, tool: { not_applicable: 137 } },
+  kev: {
+    count: 2, ransomware_known: 1,
+    items: [
+      { threat_id: 'NVD-CVE-2026-110206', title: 'CVE-2026-110206: x', source: 'NVD', product: 'PyPI/litellm', vendor: null,
+        severity: 'high', severity_source: 'cvss_computed', cvss_score: 7.5, kev_date_added: '2026-11-18',
+        kev_ransomware_use: 'Unknown', published_at: '2026-05-11', published_precision: 'day' },
+      { threat_id: 'GHSA-rvqx-wpfh-mfx7', title: 'y', source: 'GHSA', product: 'PyPI/langflow', vendor: null,
+        severity: 'critical', severity_source: 'cvss', cvss_score: 9.8, kev_date_added: '2025-05-05',
+        kev_ransomware_use: 'Known', published_at: '2025-04-01', published_precision: 'day' },
+    ],
+  },
 };

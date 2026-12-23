@@ -181,10 +181,24 @@ code, .mono { font-family: var(--mono); }
 .facts dt { color: var(--muted); }
 .facts dd { margin: 0; overflow-wrap: anywhere; }
 .description { margin-top: 6px; white-space: pre-line; overflow-wrap: anywhere; }
+.description p + p, .description p + .desc-h { margin-top: 8px; }
+.description code { font-family: var(--mono, ui-monospace, monospace); font-size: 0.95em; background: #f1f3f6; padding: 0 3px; border-radius: 3px; }
+.desc-h { margin: 10px 0 2px; font-size: 12px; font-weight: 600; color: var(--ink); }
+.desc-h:first-child { margin-top: 0; }
 .description.folded { max-height: 7.5em; overflow: hidden;
   mask-image: linear-gradient(to bottom, #000 60%, transparent); -webkit-mask-image: linear-gradient(to bottom, #000 60%, transparent); }
 .fiche-bar { display: none; }
 .fiche-actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; }
+/* --- severity ---------------------------------------------------------------- */
+.sev-table th[scope="row"] { min-width: 220px; font-weight: 500; }
+.split { display: flex; gap: 2px; height: 8px; margin-top: 6px; max-width: 260px; }
+.split span { display: block; height: 100%; border-radius: 2px; min-width: 3px; }
+.sev-swatch { box-shadow: inset 0 0 0 1px #8a94a3; }
+.kev-head { padding: 16px 16px 4px; }
+.kev-table td { vertical-align: top; }
+.kev-table tr.selected td { background: #eef4fe; }
+.kev-note { padding: 10px 16px 14px; }
+
 /* --- products ----------------------------------------------------------------- */
 .banner { flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px;
   border-color: #f3c9c2; background: #fff7f5; color: var(--kev); padding: 14px 16px; }
@@ -239,6 +253,17 @@ code, .mono { font-family: var(--mono); }
   .products-table th, .products-table td { padding: 10px 8px; }
   .row-actions { white-space: normal; }
   .row-actions a { display: block; margin: 0 0 2px; }
+  /* severity table: one block per source, "level: count" lines; KEV table: one block per vulnerability */
+  .sev-table thead, .kev-table thead { display: none; }
+  .sev-table, .sev-table tbody, .sev-table tr, .kev-table, .kev-table tbody { display: block; width: auto; }
+  .sev-table tr { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px 12px; padding: 12px 0; border-bottom: 1px solid var(--rule); }
+  .sev-table th[scope="row"] { grid-column: 1 / -1; min-width: 0; border: 0; padding: 0 0 4px; }
+  .sev-table td { border: 0; padding: 0; text-align: left; font-size: 12px; }
+  .sev-table td::before, .kev-table td::before { content: attr(data-label) " : "; color: var(--muted); font-family: var(--sans); }
+  .kev-table tr { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 12px; padding: 12px 16px; border-bottom: 1px solid var(--rule); }
+  .kev-table td { border: 0; padding: 0; font-size: 12px; }
+  .kev-table td:nth-child(1), .kev-table td:nth-child(2) { grid-column: 1 / -1; }
+  .kev-table td:nth-child(1)::before, .kev-table td:nth-child(2)::before { content: none; }
   .facts { grid-template-columns: 1fr; gap: 2px; }
   .facts dd { margin-bottom: 8px; }
 }

@@ -260,18 +260,45 @@ def products(conn, view: View = None, exclude: Iterable[str] = (), top: int = 20
             "by_product_source": breakdown(conn, "product_source", view, VULN, cond[1:], excl_args)}
 
 
+# Every severity source, in the order the pages show them (one column each, never averaged).
+SEVERITY_SOURCES = ("cvss", "cvss_computed", "vendor", "estimated", "not_applicable", "unknown")
+SEVERITIES = ("critical", "high", "medium", "low", "none", "unknown", "not_applicable")
+KEV_COLUMNS = ("threat_id", "title", "source", "product", "vendor", "severity", "severity_source", "cvss_score",
+               "kev_date_added", "kev_ransomware_use", "published_at", "published_precision")
+
+
 def severity(conn, view: View = None) -> dict:
-    """Vulnerabilities by severity, per severity source - no average."""
+    """Vulnerabilities by severity, per severity source - no average. Each
+    source of SEVERITY_SOURCES is listed, with 0 when no vulnerability has it.
+    Other item types are given apart (their severity is not that of a
+    vulnerability), never added to the vulnerabilities. KEV: count, known
+    ransomware use, and the KEV vulnerabilities themselves, latest addition
+    first."""
     view = view or default_view()
     w = _where(view, ["item_type = 'vulnerability'"])
     table = {}
     for src, sev, c in conn.execute(f"SELECT severity_source, severity, COUNT(*) FROM threats WHERE {w} "
                                     f"GROUP BY 1, 2"):
         table.setdefault(src, {})[sev] = c
+    known = list(SEVERITY_SOURCES) + sorted(k for k in table if k not in SEVERITY_SOURCES and k is not None)
+    if None in table:
+        known.append(None)
+    sources = [{"source": src, "total": sum(table.get(src, {}).values()),
+                "by_severity": {sev: table.get(src, {}).get(sev, 0)
+                                for sev in list(SEVERITIES) + sorted(k for k in table.get(src, {})
+                                                                     if k not in SEVERITIES and k is not None)}}
+               for src in known]
+    other, w_other = {}, _where(view, ["item_type != 'vulnerability'"])
+    for it, src, c in conn.execute(f"SELECT item_type, severity_source, COUNT(*) FROM threats "
+                                   f"WHERE {w_other} GROUP BY 1, 2 ORDER BY 1, 2"):
+        other.setdefault(it, {})[src] = c
+    kev_rows = conn.execute(f"SELECT {', '.join(KEV_COLUMNS)} FROM threats WHERE {w} AND kev_date_added IS NOT NULL "
+                            f"ORDER BY kev_date_added DESC, threat_id").fetchall()
     return {"view": view.describe(), "vulnerabilities": total(conn, view, VULN), "by_source_and_severity": table,
-            "kev": {"count": _scalar(conn, f"SELECT COUNT(*) FROM threats WHERE {w} AND kev_date_added IS NOT NULL"),
-                    "ransomware_known": _scalar(conn, f"SELECT COUNT(*) FROM threats WHERE {w} "
-                                                      f"AND kev_ransomware_use = 'Known'")}}
+            "sources": sources, "other_item_types": other,
+            "kev": {"count": len(kev_rows),
+                    "ransomware_known": sum(1 for r in kev_rows if r["kev_ransomware_use"] == "Known"),
+                    "items": [dict(r) for r in kev_rows]}}
 
 
 # --- catalogue -----------------------------------------------------------------

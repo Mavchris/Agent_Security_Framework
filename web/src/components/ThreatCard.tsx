@@ -56,12 +56,55 @@ function Axis({ title, value, method, confidence, reason, fr }:
 /** Long descriptions open on demand ("Lire la suite"), short ones are shown whole. */
 export const DESCRIPTION_FOLD_CHARS = 480;
 
+export type DescriptionBlock = { kind: 'heading' | 'text'; text: string };
+
+/**
+ * Inline Markdown of the source text: **bold** and `code` become React elements (never
+ * injected HTML); other characters stay as written.
+ */
+export function inlineMarkdown(text: string): ReactNode[] {
+  const out: ReactNode[] = [];
+  const re = /\*\*([^*\n]+?)\*\*|`([^`\n]+)`/g;
+  let last = 0;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(text)) !== null) {
+    if (m.index > last) out.push(text.slice(last, m.index));
+    out.push(m[1] !== undefined
+      ? <strong key={m.index}>{m[1].replace(/`/g, '')}</strong>
+      : <code key={m.index}>{m[2]}</code>);
+    last = re.lastIndex;
+  }
+  if (last < text.length) out.push(text.slice(last));
+  return out;
+}
+
+/** Markdown headings of the source text ("### Impact") become sub-headings; the rest stays as written. */
+export function descriptionBlocks(text: string): DescriptionBlock[] {
+  const blocks: DescriptionBlock[] = [];
+  let buf: string[] = [];
+  const flush = () => {
+    const t = buf.join('\n').trim();
+    if (t) blocks.push({ kind: 'text', text: t });
+    buf = [];
+  };
+  for (const line of text.split(/\r?\n/)) {
+    const m = /^\s{0,3}#{1,6}\s+(.+?)\s*#*\s*$/.exec(line);
+    if (m) { flush(); blocks.push({ kind: 'heading', text: m[1]! }); } else buf.push(line);
+  }
+  flush();
+  return blocks;
+}
+
 function Description({ text }: { text: string }) {
   const [open, setOpen] = useState(false);
   const long = text.length > DESCRIPTION_FOLD_CHARS;
   return (
     <>
-      <p id="fiche-desc" className={`description small${long && !open ? ' folded' : ''}`}>{text}</p>
+      <div id="fiche-desc" className={`description small${long && !open ? ' folded' : ''}`}>
+        {descriptionBlocks(text).map((b, i) => (b.kind === 'heading'
+          ? <h4 key={i} className="desc-h">{b.text}</h4>
+          : <p key={i}>{inlineMarkdown(b.text)}</p>))}
+      </div>
       {long && (
         <button type="button" className="link-button" aria-expanded={open} aria-controls="fiche-desc"
                 onClick={() => setOpen((v) => !v)}>{open ? 'Réduire' : 'Lire la suite'}</button>

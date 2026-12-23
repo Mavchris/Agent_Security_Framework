@@ -23,7 +23,7 @@ export function Kpi({ label, value, note, alert = false, href, linkLabel }: Prop
             <path d="M7 5.5v3.2M7 10.4v.2" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
           </svg>
         )}
-        {label}
+        <span>{label}</span>
       </span>
       <span className="kpi-value">{fmt(value)}</span>
       <span className="kpi-note">{note}</span>

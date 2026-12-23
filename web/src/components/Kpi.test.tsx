@@ -19,8 +19,10 @@ describe('Kpi', () => {
     expect(link).toHaveTextContent('Voir la page Gravité et exploitation');
   });
 
-  it('the severity page has no address yet; the catalogue has one', () => {
-    expect(pageHref('severity')).toBeUndefined();
+  it('a page not built yet has no address; the built ones have one', () => {
+    expect(pageHref('axes')).toBeUndefined();
+    expect(pageHref('severity')).toBe('/gravite');
+    expect(pageHref('products')).toBe('/produits');
     expect(pageHref('overview')).toBe('/');
     expect(pageHref('catalogue')).toBe('/catalogue');
   });

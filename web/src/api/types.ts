@@ -87,6 +87,39 @@ export interface Products {
   by_product_source: { value: string | null; count: number }[];
 }
 
+export interface SeveritySource {
+  /** cvss, cvss_computed, vendor, estimated, not_applicable, unknown (every one listed, 0 when absent). */
+  source: string | null;
+  total: number;
+  by_severity: Record<string, number>;
+}
+
+export interface KevItem {
+  threat_id: string;
+  title: string | null;
+  source: string;
+  product: string | null;
+  vendor: string | null;
+  severity: string | null;
+  severity_source: string | null;
+  cvss_score: number | null;
+  kev_date_added: string;
+  kev_ransomware_use: string | null;
+  published_at: string | null;
+  published_precision: string | null;
+}
+
+/** GET /v1/severity (core.stats.severity): vulnerabilities only, by severity source, no average. */
+export interface Severity {
+  view: ViewInfo;
+  vulnerabilities: number;
+  by_source_and_severity: Record<string, Record<string, number>>;
+  sources: SeveritySource[];
+  /** Other item types by severity source: apart, never added to the vulnerabilities. */
+  other_item_types: Record<string, Record<string, number>>;
+  kev: { count: number; ransomware_known: number; items: KevItem[] };
+}
+
 /** One row of GET /v1/threats (core.stats.LIST_COLUMNS). */
 export interface ThreatListItem {
   threat_id: string;

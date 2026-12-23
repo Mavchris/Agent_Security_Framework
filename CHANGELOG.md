@@ -57,6 +57,20 @@ is done; the documentation is rewritten just before the tag.
 - The catalogue card grows with its content (no inner scrolling, nothing cut
   off); the product card is wider, aligned at the top, without words broken
   in the middle; the card's link to the Products page uses the theme colour.
+- Gravité et exploitation page (/gravite): severity split by
+  its source (published CVSS, CVSS computed from the vector, vendor, estimated,
+  not applicable, unknown; every source listed, even when empty), no average
+  anywhere; other item types counted apart; the KEV vulnerabilities with
+  product, date added and ransomware use, each opening its card (kept in the
+  URL). The overview's KEV tile leads to the page. `/v1/severity` gives
+  `sources`, `other_item_types` and the KEV `items`. Severities use one blue
+  from light to dark (critical darkest), apart from the KEV red; "none" is a
+  neutral grey and "unknown" a grey hatching; the ramp passes the palette
+  validator (one hue, monotone lightness, lightest step 2.06:1 on white).
+- Tile labels stay in one piece ("EXPLOITÉES (KEV)").
+- Card descriptions: Markdown headings of the source text ("### Impact")
+  become sub-headings, `**bold**` and inline code are rendered (as React
+  elements, never injected HTML); no raw "###", "**" or backticks left.
 - CI front job on Linux and Windows (tests, lint, typecheck, build, audit).
 
 ### Classification and collection
@@ -73,6 +87,6 @@ is done; the documentation is rewritten just before the tag.
 
 ### Still to come before v2.0.0
 
-- Pages: Gravité et exploitation, Trois axes, Méthode et sources, then step 8
+- Pages: Trois axes, Méthode et sources, then step 8
   (threat_type).
 - Documentation overhaul, version number 2.0.0, tag and release.

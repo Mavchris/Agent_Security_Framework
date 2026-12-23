@@ -49,10 +49,13 @@ describe('Vue d’ensemble', () => {
     expect(await screen.findByText(/^Dernière collecte : /)).toHaveTextContent('Dernière collecte : 14 déc. 2026');
   });
 
-  it('the KEV tile is not a link while the severity page does not exist', async () => {
+  it('the KEV tile and the products tile lead to their pages', async () => {
     render(<Overview />);
     const kev = (await screen.findByText('KEV')).closest('.kpi')!;
-    expect(kev.tagName).toBe('DIV');
+    expect(kev.tagName).toBe('A');
+    expect(kev).toHaveAttribute('href', '/gravite');
+    expect(within(kev as HTMLElement).getByText('Voir la page Gravité et exploitation')).toHaveClass('sr-only');
+    expect(screen.getByText('PRODUITS DISTINCTS').closest('.kpi')).toHaveAttribute('href', '/produits');
   });
 
   it('the KEV tile reads "EXPLOITÉES (KEV)", with the full name of the catalogue in its tooltip', async () => {
