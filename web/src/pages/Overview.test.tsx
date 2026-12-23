@@ -49,6 +49,28 @@ describe('Vue d’ensemble', () => {
     expect(await screen.findByText(/^Dernière collecte : /)).toHaveTextContent('Dernière collecte : 14 déc. 2026');
   });
 
+  it('says nothing about freshness when the last successful collection is recent', async () => {
+    render(<Overview />);
+    await screen.findByText('MENACES SUIVIES');
+    expect(screen.queryByText('Données à rafraîchir.')).toBeNull();
+  });
+
+  it('alerts when the last successful collection is more than 48 hours old', async () => {
+    const stale = { last_success_at: '2026-12-14T10:28:57+00:00', age_hours: 227.5, stale: true, threshold_hours: 48 };
+    mockApi({ ...overview, tiles: { ...overview.tiles, collection_freshness: stale } });
+    render(<Overview />);
+    const banner = (await screen.findByText('Données à rafraîchir.')).closest('[role="status"]')!;
+    expect(text(banner.textContent!)).toContain('La dernière collecte réussie date du 14 déc. 2026, il y a 9 jours (seuil : 48 heures).');
+  });
+
+  it('alerts when no successful collection is recorded', async () => {
+    const none = { last_success_at: null, age_hours: null, stale: true, threshold_hours: 48 };
+    mockApi({ ...overview, tiles: { ...overview.tiles, collection_freshness: none } });
+    render(<Overview />);
+    const banner = (await screen.findByText('Données à rafraîchir.')).closest('[role="status"]')!;
+    expect(banner).toHaveTextContent('Aucune collecte réussie n’est enregistrée');
+  });
+
   it('the KEV tile and the products tile lead to their pages', async () => {
     render(<Overview />);
     const kev = (await screen.findByText('KEV')).closest('.kpi')!;

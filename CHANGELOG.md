@@ -121,6 +121,16 @@ is done; the documentation is rewritten just before the tag.
   confidence) differs from the current rules, over every non-synthetic row
   classified by the rules and within the view; manual and unclassified rows
   are counted apart. For the Méthode et sources page.
+- Planned collection: `scripts/run_collection.ps1` (Windows Task Scheduler)
+  and `scripts/run_collection.sh` (cron) run `scripts/run_collection.py`. It
+  takes the write lock and collects only the sources that are due according
+  to the collection journal: NVD, GHSA/OSV, EUVD and KEV daily (20-hour
+  minimum interval), MITRE ATLAS monthly (28 days). A failed source stays due.
+  It logs to `logs/collection_*.log` and masks key values. Exit codes: 0 done
+  or nothing due, 1 run failed, 3 write lock taken, 4 a source failed.
+  Task commands in DEPLOYMENT.md (no task created by the project).
+- Overview: alert when the last successful collection is more than 48 hours
+  old, or missing (`collection_freshness` in `/v1/overview`).
 
 ### Still to come before v2.0.0
 

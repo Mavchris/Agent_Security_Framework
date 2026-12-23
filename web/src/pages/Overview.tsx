@@ -47,6 +47,7 @@ export function Overview() {
           <span className="small">{res.message}. L&rsquo;API en lecture seule doit tourner en local (python -m api.app).</span>
         </div>
       )}
+      {res.state === 'ready' && <StaleCollection overview={res.data.overview} />}
       {res.state === 'ready' && <OverviewBody data={res.data} />}
       <Attribution />
     </main>
@@ -59,6 +60,29 @@ export const KEV_FULL_NAME = 'Known Exploited Vulnerabilities : catalogue des vu
 function lastCollection(o: OverviewData): string {
   const last = o.tiles.last_collection.last_success;
   return last?.finished_at ? `Dernière collecte : ${frDate(last.finished_at)}` : 'Dernière collecte : aucune enregistrée';
+}
+
+/** Alert when the last successful collection is older than the threshold (48 h), or missing. */
+export function staleMessage(o: OverviewData): string | null {
+  const f = o.tiles.collection_freshness;
+  if (!f?.stale) return null;
+  if (!f.last_success_at || f.age_hours === null) {
+    return 'Aucune collecte réussie n’est enregistrée : les chiffres ne sont pas tenus à jour.';
+  }
+  const days = Math.floor(f.age_hours / 24);
+  const age = days >= 2 ? `${fmt(days)}\u00a0jours` : `${fmt(Math.floor(f.age_hours))}\u00a0heures`;
+  return `La dernière collecte réussie date du ${frDate(f.last_success_at)}, il y a ${age} (seuil\u00a0: ${f.threshold_hours}\u00a0heures). `
+    + 'Les vulnérabilités publiées depuis ne sont pas comptées.';
+}
+
+function StaleCollection({ overview }: { overview: OverviewData }) {
+  const msg = staleMessage(overview);
+  if (!msg) return null;
+  return (
+    <div className="card banner stale" role="status">
+      <p><strong>Données à rafraîchir.</strong> {msg}</p>
+    </div>
+  );
 }
 
 function OverviewBody({ data }: { data: Data }) {

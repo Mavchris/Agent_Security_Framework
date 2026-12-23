@@ -28,6 +28,8 @@ export interface Overview {
     vulnerabilities_kev: number;
     distinct_products: number;
     last_collection: { last_success: CollectionRun | null; last_run: CollectionRun | null };
+    /** Age of the last successful collection; stale past threshold_hours, or when there is none. */
+    collection_freshness: { last_success_at: string | null; age_hours: number | null; stale: boolean; threshold_hours: number };
   };
   agents: {
     linked: number;

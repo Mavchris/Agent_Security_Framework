@@ -22,7 +22,7 @@ import sqlite3
 from pathlib import Path
 from typing import Dict, Iterable, List, Optional
 
-from core.collection_log import last_runs
+from core.collection_log import freshness, last_runs
 from core.data_quality import AI_CATEGORIES, RECORD_FLAGS, WEAKNESS_CLASSES
 from core.product_aliases import display_names, ecosystem, products as product_keys
 from core.views import View, default_view, exclusion_reasons
@@ -86,7 +86,8 @@ def breakdown(conn, column, view: View = None, item_type: Optional[str] = None,
 
 # --- overview ------------------------------------------------------------------
 
-def overview(conn, view: View = None) -> dict:
+def overview(conn, view: View = None, now=None) -> dict:
+    """now: clock of the freshness alert (tests)."""
     view = view or default_view()
     vuln = ["item_type = 'vulnerability'"]
     n_vuln = total(conn, view, VULN)
@@ -112,6 +113,7 @@ def overview(conn, view: View = None) -> dict:
                                                  f"AND kev_date_added IS NOT NULL"),
             "distinct_products": len(_product_table(conn, w_vuln, [])),
             "last_collection": last_runs(conn),
+            "collection_freshness": freshness(conn, now),
         },
         "agents": agents(conn, view),
         "by_source": breakdown(conn, "source", view),

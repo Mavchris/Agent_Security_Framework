@@ -95,3 +95,20 @@ def last_runs(conn) -> dict:
 def last_success_time(conn) -> Optional[str]:
     run = last_runs(conn)["last_success"]
     return run["finished_at"] if run else None
+
+
+STALE_AFTER_HOURS = 48
+
+
+def freshness(conn, now: Optional[datetime] = None, threshold_hours: int = STALE_AFTER_HOURS) -> dict:
+    """Age of the last successful collection (status success): stale when it
+    ended more than threshold_hours ago, or when there is none."""
+    last = last_success_time(conn)
+    if not last:
+        return {"last_success_at": None, "age_hours": None, "stale": True, "threshold_hours": threshold_hours}
+    now = now or datetime.now(timezone.utc)
+    ended = datetime.fromisoformat(last)
+    ended = ended if ended.tzinfo else ended.replace(tzinfo=timezone.utc)
+    age = (now - ended).total_seconds() / 3600
+    return {"last_success_at": last, "age_hours": round(age, 1), "stale": age > threshold_hours,
+            "threshold_hours": threshold_hours}

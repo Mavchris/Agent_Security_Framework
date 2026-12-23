@@ -8,6 +8,7 @@ export const overview: Overview = {
     total: 4025, vulnerabilities: 3595, vulnerabilities_classic: 3028, vulnerabilities_ai_specific: 567,
     vulnerabilities_ai_unclassified: 0, vulnerabilities_kev: 11, distinct_products: 828,
     last_collection: { last_success: null, last_run: null },
+    collection_freshness: { last_success_at: '2026-12-23T02:31:00+00:00', age_hours: 7.5, stale: false, threshold_hours: 48 },
   },
   // vulnerabilities only, like the agent axis: 185 = ASI02 130 + ASI05 55 in `axes`
   agents: { linked: 1839, agent_specific: 185, classic: 1627, undetermined: 27,
