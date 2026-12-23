@@ -1,0 +1,114 @@
+{
+  "generated_by": "python -m core.reason_templates --write",
+  "functions": {
+    "core.classification_rules.classify": {
+      "field": "classification_reason",
+      "templates": [
+        "f'weakness: {wwhy} | ai: {awhy}'"
+      ]
+    },
+    "core.classification_rules.classify_weakness": {
+      "field": "weakness",
+      "templates": [
+        "'OpenSSF malicious-package record'",
+        "'flaw with no CWE and no family named in the text'",
+        "'repository: no flaw named'",
+        "f\"CWE not in the table ({', '.join(unknown_cwes)})\"",
+        "f\"only generic CWE ({', '.join((c for c, _ in known))}) -> {cls}\"",
+        "f\"only generic CWE ({', '.join(cwes)}); text gives a consequence ({cls})\"",
+        "f\"only generic CWE ({', '.join(cwes)}); text names {cls}\"",
+        "f' (also {strong})'",
+        "f'; also {sorted(classes - {cls})}'",
+        "f'no CWE; text gives only a consequence ({cls})'",
+        "f'no CWE; text names {cls}'",
+        "f'{item_type}: not a flaw'",
+        "f'{why} -> {cls}{extra}'"
+      ]
+    },
+    "core.classification_rules._atlas_category": {
+      "field": "ai",
+      "templates": [
+        "f\"ATLAS case study, from its procedure steps ({e.get('why', '')})\"",
+        "f\"ATLAS {k}: {tech[k].get('why', '')}\""
+      ]
+    },
+    "core.classification_rules.classify_ai": {
+      "field": "ai",
+      "templates": [
+        "\"technique with no AI mechanism named (AI as the attacker's tool?)\"",
+        "'ATLAS id missing from the map'",
+        "'flaw with no AI mechanism named in the text'",
+        "'malicious package of an AI component'",
+        "'model loaded from an untrusted source'",
+        "'no AI mechanism named'",
+        "f\"injected content ({', '.join((allc.pop(c) for c in injected))}) displayed without escaping\"",
+        "f\"{_agent_guardrail_bypass(text)}: guardrail of an agent product ({_agent_product(row.get('product'))})\"",
+        "f\"{cat}: {allc[cat]}; detected: {', '.join(sorted(set(allc) | set(hits)))}\"",
+        "f\"{hits['LLM06']}: guardrail on agent actions\"",
+        "f'deserialization of a model artifact ({_MODEL_ARTIFACT.search(text).group(0)})'",
+        "f'resource exhaustion on model serving ({_LLM10_TERMS.search(text).group(0)})'",
+        "f'sandbox of a code-execution tool ({_GENERATED_CODE_TOOL.search(text).group(0)}) bypassed: bounds model-written code'"
+      ]
+    },
+    "core.agent_rules.is_agent_row": {
+      "field": "agent",
+      "templates": [
+        "'no agent product, no strong agent signal'",
+        "f'agent product {p} ({agent_products()[p]})'",
+        "f'{name} in text ({m.group(0)})'"
+      ]
+    },
+    "core.agent_rules.classify_asi": {
+      "field": "asi",
+      "templates": [
+        "' (detected)'",
+        "'LLM01: injected content steers the agent'",
+        "'LLM05: sandbox of a code tool bypassed'",
+        "'malicious package'",
+        "f\"LLM06{(' (detected)' if ai != 'LLM06' else '')}: guardrail on the agent's tools/actions\"",
+        "f\"{cat}: {cand[cat]}; detected: {', '.join(sorted(cand))}; agent: {why_agent}\"",
+        "f\"{wc} on the agent's identity/tokens/permissions ({m.group(0)[:60]})\"",
+        "f'LLM01 into memory/context ({_MEMORY.search(text).group(0)})'",
+        "f'LLM01 that makes the agent use its tools ({_STEERS_TOOLS.search(text).group(0)})'",
+        "f'agent row, AI axis {ai}: no ASI signal; agent: {why_agent}'",
+        "f'classic flaw in an agent product or component; agent: {why_agent}'",
+        "f'deceptive approval ({m.group(0)[:60]})'",
+        "f'inter-agent communication ({m.group(0)})'",
+        "f'malicious component ({m.group(0)})'",
+        "f'{ai} with {wc}'"
+      ]
+    },
+    "core.relevance.assess_relevance": {
+      "field": "relevance",
+      "templates": [
+        "'AI mentioned only as a development tool or in a credit line'",
+        "'ATLAS technique inherited from ATT&CK, no explicit AI term'",
+        "'no explicit AI term'",
+        "'weak_term_only:' + ','.join(weak)",
+        "f\"trusted source: listed AI package {', '.join(listed[:3])}\"",
+        "f\"two weak AI terms: {', '.join(weak)}\"",
+        "f\"weak AI term + 'AI': {', '.join(weak)}\"",
+        "f'explicit AI term: {term!r}'",
+        "f'trusted source: {TRUSTED_AI_SOURCES[source]}'"
+      ]
+    }
+  },
+  "values": {
+    "agent_signal": [
+      "agent action",
+      "agent framework",
+      "mcp",
+      "tool calling"
+    ],
+    "trusted_source": [
+      "CVE source is queried by AI vendor/product (scrapers/cve_scraper.py)",
+      "MITRE ATLAS only documents attacks on AI systems (scrapers/atlas_scraper.py)"
+    ],
+    "exclusion": [
+      "duplicates linked to another row",
+      "rows not relevant to AI security",
+      "rows of disabled sources",
+      "synthetic placeholder rows"
+    ]
+  }
+}

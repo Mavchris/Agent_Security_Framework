@@ -119,6 +119,10 @@ code, .mono { font-family: var(--mono); }
   color: var(--ink); font: inherit; font-size: 13px; cursor: pointer; }
 .pill-button[aria-pressed="true"] { background: var(--brand); border-color: var(--brand); color: #fff; }
 .filters-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr)); gap: 12px; }
+.export .button-link { margin-right: 10px; display: inline-block; margin-bottom: 4px; }
+.advanced { margin-top: 12px; border-top: 1px solid var(--rule); }
+.advanced summary { cursor: pointer; padding: 12px 0; min-height: 44px; font-weight: 600; font-size: 13px; }
+.advanced p { margin: 8px 0 0; }
 .field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .filters-foot { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; font-size: 13px; color: var(--muted); }
 .filters-actions { display: flex; flex-wrap: wrap; gap: 8px; }
@@ -164,6 +168,11 @@ code, .mono { font-family: var(--mono); }
 .why { display: flex; flex-direction: column; gap: 12px; padding: 14px; border-radius: 8px; background: var(--content); }
 .axis h4 { margin: 0 0 2px; font-size: 12px; font-weight: 500; color: var(--muted); }
 .reason { margin-top: 4px; color: #3b4658; overflow-wrap: anywhere; }
+.tech { margin-top: 10px; }
+.tech summary { cursor: pointer; padding: 10px 0; font-size: 13px; color: #3b4658; }
+.tech-list { margin: 0; font-size: 12px; }
+.tech-list dt { font-family: var(--mono); color: var(--muted); margin-top: 6px; }
+.tech-list dd { margin: 2px 0 0; overflow-wrap: anywhere; }
 .facts { display: grid; grid-template-columns: minmax(110px, max-content) 1fr; gap: 8px 14px; margin: 0; font-size: 13px; }
 .facts dt { color: var(--muted); }
 .facts dd { margin: 0; overflow-wrap: anywhere; }

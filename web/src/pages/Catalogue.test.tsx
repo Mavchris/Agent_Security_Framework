@@ -103,8 +103,18 @@ describe('Catalogue', () => {
     expect(within(why).getByText(/Méthode : table CWE · confiance : basse/)).toBeInTheDocument();
     expect(within(why).getByText(/Méthode : mots-clés · confiance : moyenne/)).toBeInTheDocument();
     expect(within(why).getByText(/Méthode : déduite de la catégorie IA · confiance : basse/)).toBeInTheDocument();
-    expect(within(why).getByText(/LLM01: prompt injection; detected: LLM01, LLM06/)).toBeInTheDocument();
-    expect(within(why).getByText(/only generic CWE/)).toBeInTheDocument();
+    // reasons in French, from the rules' templates
+    expect(within(why).getByText('Seulement des CWE génériques (CWE-436), rattachés par la table à la classe « Autre ».'))
+      .toBeVisible();
+    expect(within(why).getByText(/^LLM01 \(Injection de prompt\) : terme « prompt injection » trouvé dans le texte\. Autres catégories détectées : LLM06/))
+      .toBeVisible();
+    expect(within(why).getByText(/^ASI02 \(Mauvais usage des outils\) : LLM06 \(détectée\) : garde-fou sur les outils ou les actions de l’agent\./))
+      .toBeVisible();
+    expect(within(card).getByText('Terme d’IA explicite dans le texte : « indirect prompt ».')).toBeInTheDocument();
+    // the raw text stays in the technical detail, folded
+    const tech = within(why).getByText('Détail technique').closest('details')!;
+    expect(tech).not.toHaveAttribute('open');
+    expect(within(tech).getByText(/^weakness: only generic CWE \(CWE-436\) -> other \| ai: LLM01/)).toHaveAttribute('lang', 'en');
     expect(within(card).getByText(/CVSS publié/)).toBeInTheDocument();
     expect(within(card).getByText('CWE-436')).toBeInTheDocument();
     expect(within(card).getByText(/absente du catalogue CISA KEV/)).toBeInTheDocument();
@@ -112,6 +122,19 @@ describe('Catalogue', () => {
     expect(link).toHaveAttribute('href', 'https://nvd.nist.gov/vuln/detail/CVE-2026-110206');
     expect(link).toHaveAttribute('rel', 'noopener noreferrer');
     await waitFor(() => expect(within(card).getByRole('heading', { name: 'roo_code' })).toHaveFocus());
+  });
+
+  it('a reason no sentence pattern reads is shown as written; exclusions are in French', async () => {
+    details['NVD-OLD-1'] = {
+      ...threatDetail, threat_id: 'NVD-OLD-1', classification_reason: 'weakness: set by hand in 2025 | ai: LLM01: prompt injection',
+      excluded_by: ['duplicates linked to another row'],
+    };
+    at('?fiche=NVD-OLD-1');
+    render(<Catalogue />);
+    const card = await screen.findByRole('complementary', { name: 'roo_code' });
+    expect(within(card).getByText('Raison non traduite (texte d’origine) :')).toBeInTheDocument();
+    expect(within(card).getByText('set by hand in 2025')).toHaveAttribute('lang', 'en');
+    expect(within(card).getByText('Hors de la vue par défaut : doublon relié à une autre fiche.')).toBeInTheDocument();
   });
 
   it('a linked duplicate opens in the card; a link that is not http(s) is never followed', async () => {
@@ -154,6 +177,52 @@ describe('Catalogue', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Exporter la sélection (CSV)' }));
     expect(screen.getByText('python scripts/export_catalogue.py --query "kev=true&source=NVD"')).toBeInTheDocument();
     expect(screen.getByText('local_exports/')).toBeInTheDocument();
+  });
+
+  it('the CSV download asks the read-only export route with the same query; over the limit, only the script', async () => {
+    at('?filtre=kev&source=NVD');
+    render(<Catalogue />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Exporter la sélection (CSV)' }));
+    const link = await screen.findByRole('link', { name: 'Télécharger le CSV (60 lignes)' });
+    expect(link).toHaveAttribute('href', '/v1/threats/export.csv?kev=true&source=NVD');
+    expect(link).toHaveAttribute('download');
+    // nothing is fetched by the page itself: the browser downloads the file
+    expect(urls().some((u) => u.includes('export.csv'))).toBe(false);
+
+    fetchMock.mockImplementation((...args: unknown[]) => {
+      const url = String(args[0]);
+      if (url.startsWith('/v1/threats?')) return json({ ...threatList, total: 2001, pages: 81 });
+      if (url.startsWith('/v1/overview')) return json(overview);
+      return json(products);
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Toutes' }));          // new query, new total
+    expect(await screen.findByText(/La sélection compte 2 001 lignes : le téléchargement s’arrête à 2 000 lignes/))
+      .toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /Télécharger le CSV/ })).toBeNull();
+    expect(screen.getByText('python scripts/export_catalogue.py --query "source=NVD"')).toBeInTheDocument();
+  });
+
+  it('advanced filters: folded by default, in the URL and the query, opened by a link that carries one', async () => {
+    render(<Catalogue />);
+    const summary = await screen.findByText('Filtres avancés');
+    const section = summary.closest('details')!;
+    expect(section).not.toHaveAttribute('open');
+    fireEvent.change(within(section).getByLabelText('Publiée à partir du'), { target: { value: '2026-01-01' } });
+    fireEvent.change(within(section).getByLabelText('Confiance : catégorie IA'), { target: { value: 'low' } });
+    fireEvent.change(within(section).getByLabelText('Marqueur'), { target: { value: 'role_review' } });
+    expect(window.location.search).toBe('?du=2026-01-01&conf_ia=low&marqueur=role_review');
+    await waitFor(() => expect(threatQueries().at(-1)).toContain(
+      'published_from=2026-01-01&ai_confidence=low&flag=role_review'));
+    expect(screen.getByText('Filtres avancés (3 actifs)')).toBeInTheDocument();
+    expect(screen.getByText('3 filtres actifs')).toBeInTheDocument();
+  });
+
+  it('a shared link with an advanced filter opens the section', async () => {
+    at('?au=2025-12-31');
+    render(<Catalogue />);
+    const summary = await screen.findByText('Filtres avancés (1 actif)');
+    expect(summary.closest('details')).toHaveAttribute('open');
+    expect(screen.getByLabelText('Publiée jusqu’au')).toHaveValue('2025-12-31');
   });
 
   it('pages through the list', async () => {

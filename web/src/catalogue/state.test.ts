@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
-  AGENT_LINKED, AI_SPECIFIC, EMPTY, PAGE_SIZE, activeCount, apiParams, exportCommand, parseState, reset, toSearch,
-  withFilter, type CatalogueState,
+  AGENT_LINKED, AI_SPECIFIC, EMPTY, PAGE_SIZE, activeCount, advancedCount, apiParams, exportCommand, exportPath,
+  parseState, reset, toSearch, withFilter, type CatalogueState,
 } from './state';
 
 const s = (patch: Partial<CatalogueState>): CatalogueState => ({ ...EMPTY, ...patch });
@@ -76,5 +76,43 @@ describe('CSV export command', () => {
     const cmd = exportCommand(s({ q: 'a" $(rm -rf ~) `x` & b' }))!;
     const inner = cmd.slice(cmd.indexOf('"') + 1, -1);
     expect(inner).not.toMatch(/["\s$`]/);
+  });
+});
+
+describe('advanced filters', () => {
+  const adv = s({ from: '2026-01-01', to: '2026-03-31', confWeakness: 'low', confAi: 'medium', confAsi: 'high',
+                  flag: 'relevance_review' });
+
+  it('round-trip through the URL under French names, and count as active filters', () => {
+    expect(toSearch(adv)).toBe('?du=2026-01-01&au=2026-03-31&conf_faille=low&conf_ia=medium&conf_agent=high'
+      + '&marqueur=relevance_review');
+    expect(parseState(toSearch(adv))).toEqual(adv);
+    expect(advancedCount(adv)).toBe(6);
+    expect(activeCount(adv)).toBe(6);
+    expect(reset(adv)).toEqual(EMPTY);
+  });
+
+  it('a hand-edited link never sends a value the API refuses', () => {
+    expect(parseState('?du=2026-02-30&au=31/03/2026&conf_ia=sure&marqueur=nope&conf_agent=low')).toEqual(
+      s({ confAsi: 'low' }));
+  });
+
+  it('map to the API parameters; a period that ends before it starts gives no request', () => {
+    const p = apiParams(adv)!;
+    expect(Object.fromEntries([...p].filter(([k]) => !k.startsWith('page')))).toEqual({
+      published_from: '2026-01-01', published_to: '2026-03-31', weakness_confidence: 'low', ai_confidence: 'medium',
+      asi_confidence: 'high', flag: 'relevance_review',
+    });
+    expect(apiParams(s({ from: '2026-04-01', to: '2026-03-31' }))).toBeNull();
+    expect(apiParams(s({ from: '2026-03-31', to: '2026-03-31' }))).not.toBeNull();   // one day
+  });
+});
+
+describe('CSV download', () => {
+  it('asks the export route with the query of the list, without the page', () => {
+    expect(exportPath(EMPTY)).toBe('/threats/export.csv');
+    expect(exportPath(s({ quick: 'kev', from: '2026-01-01', page: 4 }))).toBe(
+      '/threats/export.csv?kev=true&published_from=2026-01-01');
+    expect(exportPath(s({ quick: 'classic', ai: 'LLM01' }))).toBeNull();
   });
 });

@@ -1,17 +1,17 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import { useJson } from '../api/client';
+import { API_BASE, useJson } from '../api/client';
 import type { Overview as OverviewData, Products, ThreatList, ThreatListItem } from '../api/types';
 import {
-  AI_SPECIFIC, PAGE_SIZE, QUICK_FILTERS, activeCount, apiParams, exportCommand, parseState, reset,
-  toSearch, withFilter, type CatalogueState, type ListFilter,
+  AI_SPECIFIC, CONFIDENCES, EXPORT_MAX_ROWS, FLAGS, PAGE_SIZE, QUICK_FILTERS, activeCount, advancedCount, apiParams,
+  exportCommand, exportPath, parseState, reset, toSearch, withFilter, type CatalogueState, type ListFilter,
 } from '../catalogue/state';
 import { Attribution } from '../components/Attribution';
 import { aiLabel, asiLabel, ThreatCard, weaknessLabel } from '../components/ThreatCard';
 import { ViewBadge } from '../components/ViewBadge';
 import { cleanTitle, fmt, published } from '../lib/format';
 import {
-  ASI_LABELS, ASI_OTHER_LABELS, AI_OTHER_LABELS, ITEM_TYPE_LABELS, SEVERITY_LABELS, SEVERITY_SOURCE_LABELS,
-  WEAKNESS_LABELS, WEAKNESS_OTHER_LABELS, label,
+  ASI_LABELS, ASI_OTHER_LABELS, AI_OTHER_LABELS, CONFIDENCE_LABELS, FLAG_LABELS, ITEM_TYPE_LABELS, SEVERITY_LABELS,
+  SEVERITY_SOURCE_LABELS, WEAKNESS_LABELS, WEAKNESS_OTHER_LABELS, label,
 } from '../lib/labels';
 
 type Option = { value: string; label: string };
@@ -124,17 +124,80 @@ function SearchBox({ value, onChange }: { value: string; onChange: (v: string) =
   );
 }
 
-function ExportPanel({ command }: { command: string | null }) {
+const CONFIDENCE_OPTIONS: Option[] = CONFIDENCES.map((c) => ({ value: c, label: label(CONFIDENCE_LABELS, c) }));
+
+/** Publication period, confidence per axis, marker: folded by default, opened when a link carries one of them. */
+function AdvancedFilters({ uid, s, set }:
+  { uid: string; s: CatalogueState; set: (patch: Partial<CatalogueState>) => void }) {
+  const n = advancedCount(s);
+  const [open, setOpen] = useState(n > 0);
+  const conf = (k: 'confWeakness' | 'confAi' | 'confAsi', title: string) => (
+    <div className="field">
+      <label htmlFor={`${uid}-${k}`}>{title}</label>
+      <select id={`${uid}-${k}`} value={s[k]} className={s[k] ? 'is-set' : undefined} onChange={(e) => set({ [k]: e.target.value })}>
+        <option value="">Toutes les confiances</option>
+        {CONFIDENCE_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+      </select>
+    </div>
+  );
+  const period = (k: 'from' | 'to', title: string) => (
+    <div className="field">
+      <label htmlFor={`${uid}-${k}`}>{title}</label>
+      <input id={`${uid}-${k}`} type="date" value={s[k]} className={s[k] ? 'is-set' : undefined}
+             min={k === 'to' ? s.from || undefined : undefined} max={k === 'from' ? s.to || undefined : undefined}
+             aria-describedby={`${uid}-period-help`}
+             onChange={(e) => { const v = e.target.value; if (v === '' || /^\d{4}-\d{2}-\d{2}$/.test(v)) set({ [k]: v }); }} />
+    </div>
+  );
+  return (
+    <details className="advanced" open={open} onToggle={(e) => setOpen((e.target as HTMLDetailsElement).open)}>
+      <summary>Filtres avancés{n ? ` (${n} actif${n > 1 ? 's' : ''})` : ''}</summary>
+      <div className="filters-grid">
+        {period('from', 'Publiée à partir du')}
+        {period('to', 'Publiée jusqu’au')}
+        {conf('confWeakness', 'Confiance : type de faille')}
+        {conf('confAi', 'Confiance : catégorie IA')}
+        {conf('confAsi', 'Confiance : risque agent')}
+        <div className="field">
+          <label htmlFor={`${uid}-flag`}>Marqueur</label>
+          <select id={`${uid}-flag`} value={s.flag} className={s.flag ? 'is-set' : undefined} onChange={(e) => set({ flag: e.target.value })}>
+            <option value="">Tous les éléments</option>
+            {FLAGS.map((f) => <option key={f} value={f}>{label(FLAG_LABELS, f)}</option>)}
+          </select>
+        </div>
+      </div>
+      <p id={`${uid}-period-help`} className="xsmall muted">
+        Les deux jours sont inclus. Une date connue seulement au mois ou à l’année compte pour le premier jour de ce mois ou de cette année.
+      </p>
+    </details>
+  );
+}
+
+function ExportPanel({ path, command, total }: { path: string | null; command: string | null; total: number | null }) {
   const [copied, setCopied] = useState(false);
-  if (command === null) return <p className="small muted">Aucune ligne à exporter avec ces filtres.</p>;
+  if (path === null || command === null) return <p className="small muted">Aucune ligne à exporter avec ces filtres.</p>;
   const copy = () => {
     void navigator.clipboard?.writeText(command).then(() => setCopied(true), () => setCopied(false));
   };
+  const lines = total === null ? null : `${fmt(total)} ligne${total > 1 ? 's' : ''}`;
   return (
     <div className="export">
-      <p className="small">
-        L’export écrit un fichier CSV dans <code>local_exports/</code>, sur ce poste, avec toutes les lignes de la sélection
-        (toutes les pages). Rien n’est écrit en base ni par le navigateur : lancez cette commande à la racine du projet.
+      {total === null && <p className="small muted">Comptage des lignes de la sélection…</p>}
+      {total !== null && total <= EXPORT_MAX_ROWS && (
+        <p className="small">
+          <a className="button-link" href={`${API_BASE}${path}`} download>Télécharger le CSV ({lines})</a>
+          <span className="muted"> Séparateur point-virgule, UTF-8. Les cellules qui ressemblent à une formule de tableur sont neutralisées.</span>
+        </p>
+      )}
+      {total !== null && total > EXPORT_MAX_ROWS && (
+        <p className="small">
+          La sélection compte {lines} : le téléchargement s’arrête à {fmt(EXPORT_MAX_ROWS)} lignes.
+          Affinez les filtres, ou faites l’export complet avec la commande ci-dessous.
+        </p>
+      )}
+      <p className="small muted">
+        Export complet, sans limite de lignes : cette commande, lancée à la racine du projet, écrit le fichier
+        dans <code>local_exports/</code>, sur ce poste. Rien n’est écrit en base.
       </p>
       <div className="command">
         <code className="mono small">{command}</code>
@@ -178,7 +241,7 @@ export function Catalogue() {
     .map((c) => ({ value: c.value, label: `${label(ITEM_TYPE_LABELS, c.value)} (${fmt(c.count)})` }));
 
   let count: string;
-  if (!params) count = 'Aucune menace : ces filtres s’excluent (par exemple un filtre rapide et une catégorie incompatible).';
+  if (!params) count = 'Aucune menace : ces filtres s’excluent (par exemple un filtre rapide et une catégorie incompatible, ou une période qui finit avant de commencer).';
   else if (list.error) count = 'La liste n’a pas pu être chargée.';
   else if (!data) count = 'Chargement de la liste…';
   else count = `${fmt(data.total)} menace${data.total > 1 ? 's' : ''} correspond${data.total > 1 ? 'ent' : ''}`
@@ -214,6 +277,7 @@ export function Catalogue() {
           <SelectFilter id={`${uid}-source`} k="source" value={s.source} options={sourceOptions} onChange={(source) => set({ source })} />
           <SelectFilter id={`${uid}-type`} k="itemType" value={s.itemType} options={typeOptions} onChange={(itemType) => set({ itemType })} />
         </div>
+        <AdvancedFilters uid={uid} s={s} set={set} />
         <div className="filters-foot">
           <span>{n ? `${n} filtre${n > 1 ? 's' : ''} actif${n > 1 ? 's' : ''}` : 'Aucun filtre actif'}</span>
           <div className="filters-actions">
@@ -222,7 +286,7 @@ export function Catalogue() {
             <button type="button" className="button" onClick={() => setS(reset(s))} disabled={n === 0}>Réinitialiser les filtres</button>
           </div>
         </div>
-        <div id={`${uid}-export`} hidden={!showExport}>{showExport && <ExportPanel command={exportCommand(s)} />}</div>
+        <div id={`${uid}-export`} hidden={!showExport}>{showExport && <ExportPanel path={exportPath(s)} command={exportCommand(s)} total={data && !list.loading ? data.total : null} />}</div>
       </section>
 
       <div className="cat-layout">

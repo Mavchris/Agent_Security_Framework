@@ -7,6 +7,7 @@ import {
   METHOD_LABELS, PRECISION_LABELS, PRODUCT_SOURCE_LABELS, SEVERITY_LABELS, SEVERITY_SOURCE_LABELS,
   WEAKNESS_LABELS, WEAKNESS_OTHER_LABELS, label, llmCode,
 } from '../lib/labels';
+import { aiReasonFr, asiReasonFr, exclusionFr, relevanceReasonFr, weaknessReasonFr } from '../lib/reasons';
 
 /** The two parts of classification_reason: "weakness: ... | ai: ...". */
 export function splitReason(reason: string | null): { weakness: string; ai: string } {
@@ -25,8 +26,20 @@ export const asiLabel = (v: string | null): string =>
 export const weaknessLabel = (v: string | null): string =>
   v === null ? 'Non classé' : label({ ...WEAKNESS_LABELS, ...WEAKNESS_OTHER_LABELS }, v);
 
-function Axis({ title, value, method, confidence, reason }:
-  { title: string; value: string; method: string | null; confidence: string | null; reason: string }) {
+/** A reason in French; the original text when no sentence pattern reads it (older rule version). */
+function Reason({ raw, fr }: { raw: string; fr: string | null }) {
+  if (!raw) return null;
+  if (fr !== null) return <p className="reason small"><span className="sr-only">Raison : </span>{fr}</p>;
+  return (
+    <p className="reason small">
+      <span className="muted">Raison non traduite (texte d’origine) : </span><span lang="en">{raw}</span>
+    </p>
+  );
+}
+
+function Axis({ title, value, method, confidence, reason, fr }:
+  { title: string; value: string; method: string | null; confidence: string | null; reason: string;
+    fr: string | null }) {
   return (
     <div className="axis">
       <h4>{title}</h4>
@@ -34,7 +47,7 @@ function Axis({ title, value, method, confidence, reason }:
       <p className="muted small">
         Méthode : {method ? label(METHOD_LABELS, method) : 'non renseignée'} · confiance : {confidence ? label(CONFIDENCE_LABELS, confidence) : 'non renseignée'}
       </p>
-      {reason && <p className="reason small"><span className="sr-only">Raison : </span>{reason}</p>}
+      <Reason raw={reason} fr={fr} />
     </div>
   );
 }
@@ -93,19 +106,34 @@ export function ThreatCard({ id, onSelect, onClose, focus }: Props) {
           {(t.record_flags ?? []).map((f) => <span key={f} className="badge">{label(FLAG_LABELS, f)}</span>)}
         </div>
         {t.excluded_by.length > 0 && (
-          <p className="pill-warn fiche-note small">Hors de la vue par défaut : {t.excluded_by.join(', ')}.</p>
+          <p className="pill-warn fiche-note small">
+            Hors de la vue par défaut : {t.excluded_by.map((e) => exclusionFr(e) ?? e).join(', ')}.
+          </p>
         )}
       </div>
 
       <section className="why" aria-labelledby="why-t">
         <h3 id="why-t">Pourquoi ce classement</h3>
         <Axis title="Type de faille (CWE)" value={weaknessLabel(t.weakness_class)} method={t.weakness_method}
-              confidence={t.weakness_confidence} reason={reasons.weakness} />
+              confidence={t.weakness_confidence} reason={reasons.weakness} fr={weaknessReasonFr(reasons.weakness)} />
         <Axis title="Mécanisme propre à l’IA (OWASP LLM 2025)" value={aiLabel(t.ai_category)} method={t.ai_method}
-              confidence={t.ai_confidence} reason={reasons.ai} />
+              confidence={t.ai_confidence} reason={reasons.ai} fr={aiReasonFr(reasons.ai)} />
         <Axis title="Risque agent (OWASP Agentic 2026)" value={asiLabel(t.asi_category)} method={t.asi_method}
-              confidence={t.asi_confidence} reason={t.asi_reason ?? ''} />
-        <p className="muted small">Les raisons sont celles écrites par les règles de classement (en anglais), avec toutes les catégories détectées.</p>
+              confidence={t.asi_confidence} reason={t.asi_reason ?? ''} fr={asiReasonFr(t.asi_reason ?? '')} />
+        <p className="muted small">
+          Raisons traduites de celles écrites par les règles de classement, avec toutes les catégories détectées.
+          Entre guillemets : les mots cités du texte source ou des tables de correspondance, tels quels.
+        </p>
+        <details className="tech">
+          <summary>Détail technique</summary>
+          <p className="muted small">Texte brut écrit par les règles (en anglais).</p>
+          <dl className="tech-list">
+            <dt>classification_reason</dt><dd lang="en">{t.classification_reason ?? '—'}</dd>
+            <dt>asi_reason</dt><dd lang="en">{t.asi_reason ?? '—'}</dd>
+            <dt>relevance_reason</dt><dd lang="en">{t.relevance_reason ?? '—'}</dd>
+            {t.excluded_by.length > 0 && <><dt>excluded_by</dt><dd lang="en">{t.excluded_by.join('; ')}</dd></>}
+          </dl>
+        </details>
       </section>
 
       <dl className="facts">
@@ -139,7 +167,11 @@ export function ThreatCard({ id, onSelect, onClose, focus }: Props) {
           {t.duplicates.length > 0 && <span className="block">Doublons rattachés : {t.duplicates.map(dup)}</span>}
           {!t.duplicate_of_threat_id && t.duplicates.length === 0 && 'aucun'}
         </Row>
-        {t.relevance_reason && <Row term="Pertinence IA">{t.relevance_reason}</Row>}
+        {t.relevance_reason && (
+          <Row term="Pertinence IA">
+            {relevanceReasonFr(t.relevance_reason) ?? <span lang="en">{t.relevance_reason}</span>}
+          </Row>
+        )}
       </dl>
 
       {t.description && (

@@ -62,7 +62,8 @@ export const threatDetail: ThreatDetail = {
   relevance_reason: "explicit AI term: 'indirect prompt'", weakness_method: 'cwe_map', ai_method: 'keywords',
   asi_method: 'ai_map',
   classification_reason: 'weakness: only generic CWE (CWE-436) -> other | ai: LLM01: prompt injection; detected: LLM01, LLM06',
-  asi_reason: 'ASI02: LLM06 (detected): guardrail on the agent tools; detected: ASI01, ASI02',
+  asi_reason: "ASI02: LLM06 (detected): guardrail on the agent's tools/actions; detected: ASI01, ASI02; "
+    + 'agent: tool calling in text (tool calls)',
   source_language: null, title_translated: null, description_translated: null,
   excluded_by: [], duplicate_of_threat_id: null, duplicates: ['EUVD-2026-9'],
 };
