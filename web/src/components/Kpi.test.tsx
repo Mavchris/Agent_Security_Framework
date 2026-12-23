@@ -20,7 +20,8 @@ describe('Kpi', () => {
   });
 
   it('a page not built yet has no address; the built ones have one', () => {
-    expect(pageHref('method')).toBeUndefined();
+    expect(pageHref('method')).toBe('/methode');
+    expect(pageHref('scanner')).toBeUndefined();
     expect(pageHref('axes')).toBe('/axes');
     expect(pageHref('severity')).toBe('/gravite');
     expect(pageHref('products')).toBe('/produits');

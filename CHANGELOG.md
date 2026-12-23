@@ -92,6 +92,13 @@ is done; the documentation is rewritten just before the tag.
   in a new tab, `rel="noopener noreferrer nofollow"`) or plain text, never raw.
 - Percentages keep their sign on the same line (no-break
   space before "%"); attribution adds MITRE CWE.
+- Méthode et sources page (/methode): sources by status
+  (kept, filtered, disabled, dropped) with licence (checked, or marked "à
+  vérifier"), frequency (read from the planned collection), last collection from the journal and rows (in the
+  view and in all); the published measure (32/40, 95 % interval 65 to 90 %,
+  per axis, its limits); the changes made after it; the rule-drift counter
+  (cached per state of the database); known limits; attributions.
+  `GET /v1/method`, `core/method.py`, `core.stats.method`.
 - CI front job on Linux and Windows (tests, lint, typecheck, build, audit).
 
 ### Classification and collection
@@ -103,6 +110,12 @@ is done; the documentation is rewritten just before the tag.
   a prompt injection in the text, without the word "agent"); changes 4 rows
   (NVD-CVE-2026-30304, 30306, 30308, 30310). Change made after the test
   measurement; the agent axis is not part of the published 32/40.
+- 57 EUVD rows classified before their CWE was loaded
+  rewritten on the weakness and AI axes with `--refresh --only` (37 weakness
+  class changes, 6 AI category changes), then the 3 agent-axis rows that
+  follow from the new AI category; backups, logs, second passes 0. The
+  rule-drift counter is 0 on the three axes. Change made after the test
+  measurement.
 - A weakness class `other` is never high confidence: capped at medium (even a
   specific CWE entry mapped to `other`, such as CWE-829, does not name the
   flaw); 126 rows rewritten (confidence only), backup, log, second pass 0.
@@ -134,6 +147,5 @@ is done; the documentation is rewritten just before the tag.
 
 ### Still to come before v2.0.0
 
-- Pages: Méthode et sources (with the rule-drift counter), then step 8
-  (threat_type).
+- Step 8 (threat_type).
 - Documentation overhaul, version number 2.0.0, tag and release.

@@ -343,3 +343,33 @@ code, .mono { font-family: var(--mono); }
   .tab { flex: 1 1 0; min-width: 0; padding: 10px 6px; white-space: normal; }
   .tab-name { font-size: 13px; }
 }
+
+/* --- Méthode et sources -------------------------------------------------------- */
+.method-toc { display: flex; flex-direction: row; flex-wrap: wrap; gap: 8px 18px; font-size: 13px; }
+.method-toc a { min-height: 28px; display: inline-flex; align-items: center; }
+.source-group + .source-group { margin-top: 8px; }
+.source-table th[scope="row"] { min-width: 240px; max-width: 420px; font-weight: 400; }
+.source-table td { vertical-align: top; }
+.source-table td.small { max-width: 240px; }
+.badge-warn { margin-left: 6px; background: #fff4db; color: #7a4b00; }
+.measure { display: flex; flex-wrap: wrap; gap: 16px 40px; align-items: flex-start; margin: 8px 0 4px; }
+.measure-figure { min-width: 180px; }
+.measure-facts { flex: 1 1 320px; margin: 0; display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; font-size: 13px; }
+.measure-facts dd { margin: 0; }
+.method-list { margin: 8px 0 0; padding-left: 18px; display: grid; gap: 6px; font-size: 13px; }
+.change-table th.change-text { font-weight: 400; }
+.nowrap { white-space: nowrap; }
+.drift-table { max-width: 720px; }
+@media (max-width: 639px) {
+  .source-table thead, .change-table thead, .drift-table thead { display: none; }
+  .source-table, .source-table tbody, .change-table, .change-table tbody, .drift-table, .drift-table tbody { display: block; width: auto; }
+  .source-table tr, .change-table tr, .drift-table tr { display: grid; grid-template-columns: 1fr; gap: 4px; padding: 12px 0;
+    border-bottom: 1px solid var(--rule); }
+  .source-table th[scope="row"], .change-table th, .drift-table th { min-width: 0; max-width: none; border: 0; padding: 0; }
+  .source-table td, .change-table td, .drift-table td { border: 0; padding: 0; text-align: left; max-width: none; }
+  .source-table td::before, .change-table td::before, .drift-table td::before { content: attr(data-label) " : "; color: var(--muted);
+    font-family: var(--sans); }
+  .source-table td.num, .drift-table td.num, .change-table td.num { text-align: left; }
+  .measure-facts { grid-template-columns: 1fr; gap: 2px; }
+  .measure-facts dd { margin-bottom: 6px; }
+}

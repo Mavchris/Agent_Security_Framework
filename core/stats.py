@@ -496,6 +496,86 @@ def rule_drift(conn, view: View = None) -> dict:
     return {"view": view.describe(), "scope": "non-synthetic rows classified by the rules", **out}
 
 
+_DRIFT_CACHE: Dict[tuple, dict] = {}
+
+
+def rule_drift_cached(conn, db_path, view: View = None) -> dict:
+    """rule_drift(), computed once per state of the database file (path, mtime of the file and of its
+    WAL) and view: every rule is re-run on every row (several seconds), so a page reads the cached
+    result; any write to the database changes the key. `computed_at` says when it was computed."""
+    import os
+    from datetime import datetime, timezone
+    view = view or default_view()
+    path = os.path.abspath(str(db_path))
+    stamp = tuple(os.path.getmtime(p) if os.path.exists(p) else None for p in (path, path + "-wal"))
+    key = (path, stamp, json.dumps(view.describe(), sort_keys=True))
+    if key not in _DRIFT_CACHE:
+        _DRIFT_CACHE.clear()
+        _DRIFT_CACHE[key] = {**rule_drift(conn, view),
+                             "computed_at": datetime.now(timezone.utc).isoformat(timespec="seconds")}
+    return _DRIFT_CACHE[key]
+
+
+def source_rows(conn, view: View = None) -> dict:
+    """Per `source` value: rows in the database, synthetic ones, rows in the view, last row collected."""
+    view = view or default_view()
+    out = {}
+    for src, n, syn, last in conn.execute("SELECT source, COUNT(*), SUM(COALESCE(is_synthetic, 0)), "
+                                          "MAX(collected_at) FROM threats GROUP BY source"):
+        out[src] = {"rows": n, "synthetic": syn or 0, "in_view": 0, "last_row_collected": last}
+    for src, n in conn.execute(f"SELECT source, COUNT(*) FROM threats WHERE {view.where} GROUP BY source"):
+        out[src]["in_view"] = n
+    return out
+
+
+def collections_by_source(conn) -> dict:
+    """Pipeline source name -> the last run of the journal that collected it
+    ({finished_at, status, count, failed}); a source no run names is absent."""
+    has = conn.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'collection_runs'").fetchone()
+    if not has:
+        return {}
+    out = {}
+    for fin, status, counts, failed in conn.execute(
+            "SELECT finished_at, status, source_counts, failed_sources FROM collection_runs "
+            "WHERE finished_at IS NOT NULL ORDER BY finished_at, id"):
+        failed = json.loads(failed) if failed else []
+        for name, n in (json.loads(counts) if counts else {}).items():
+            out[name] = {"finished_at": fin, "status": status, "count": n, "failed": name in failed}
+        for name in failed:
+            out.setdefault(name, {"finished_at": fin, "status": status, "count": 0, "failed": True})["failed"] = True
+    return out
+
+
+def method(conn, db_path, view: View = None) -> dict:
+    """Page Méthode et sources: the sources (core.method) with their figures, the published measure,
+    the changes made after it, the rule-drift counter (cached), the known limits."""
+    from core import method as M
+    view = view or default_view()
+    rows, runs = source_rows(conn, view), collections_by_source(conn)
+    kev = {"marked": _scalar(conn, "SELECT COUNT(*) FROM threats WHERE kev_date_added IS NOT NULL"),
+           "marked_in_view": _scalar(conn, f"SELECT COUNT(*) FROM threats WHERE {view.where} "
+                                           f"AND kev_date_added IS NOT NULL")}
+    sources = []
+    for src in M.SOURCES:
+        mine = [rows[s] for s in src["db_sources"] if s in rows]
+        last_rows = [r["last_row_collected"] for r in mine if r["last_row_collected"]]
+        sources.append({**src,
+                        "rows": sum(r["rows"] for r in mine), "synthetic": sum(r["synthetic"] for r in mine),
+                        "in_view": sum(r["in_view"] for r in mine),
+                        "by_db_source": {s: rows[s] for s in src["db_sources"] if s in rows},
+                        "last_collection": runs.get(src["pipeline"]) if src["pipeline"] else None,
+                        "last_row_collected": max(last_rows) if last_rows else None,
+                        **({"kev": kev} if src["id"] == "kev" else {})})
+    listed = {s for src in M.SOURCES for s in src["db_sources"]}
+    lo, hi = M.wilson(M.MEASURE["test"]["right"], M.MEASURE["test"]["rows"])
+    return {"view": view.describe(), "statuses": list(M.STATUSES), "sources": sources,
+            "unlisted_sources": sorted(set(rows) - listed),
+            "measure": {**M.MEASURE, "interval_95": [lo, hi], "limits": M.MEASURE_LIMITS},
+            "changes": M.CHANGES, "limits": M.LIMITS,
+            "rule_drift": rule_drift_cached(conn, db_path, view),
+            "last_collection": last_runs(conn)}
+
+
 def audit(conn, view: View = None) -> dict:
     """Everything the pages show, in one dict - what scripts/audit_counts.py prints."""
     view = view or default_view()

@@ -152,6 +152,13 @@ def get_threat(threat_id: str, conn=Depends(ro_conn)):
     return row
 
 
+@router.get("/method")
+def get_method(view: View = Depends(view_params), conn=Depends(ro_conn)):
+    """Méthode et sources: sources by status with their figures, the published measure, the changes made
+    after it, the rule-drift counter (cached per state of the database), the known limits."""
+    return stats.method(conn, paths.THREATS_DB, view)
+
+
 @router.get("/axis-reference")
 def get_axis_reference():
     """The standard each axis follows: official names, links, licence; the CWE entries of each weakness family.

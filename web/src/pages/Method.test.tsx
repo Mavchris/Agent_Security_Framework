@@ -1,0 +1,79 @@
+import { render, screen, within } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { method } from '../test/fixtures';
+import { MethodPage, licenceNote } from './Method';
+
+const json = (body: unknown, status = 200) =>
+  Promise.resolve(new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } }));
+const text = (s: string | null | undefined) => (s ?? '').replace(/\s+/g, ' ');
+
+let fetchMock: ReturnType<typeof vi.fn>;
+
+describe('Méthode et sources', () => {
+  beforeEach(() => {
+    fetchMock = vi.fn((...args: unknown[]) => (String(args[0]) === '/v1/method' ? json(method) : json({}, 404)));
+    vi.stubGlobal('fetch', fetchMock);
+    window.history.replaceState(null, '', '/methode');
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('reads only /v1/method, GET without credentials', async () => {
+    render(<MethodPage />);
+    await screen.findByRole('heading', { name: 'Sources' });
+    expect(fetchMock.mock.calls.map((c) => String(c[0]))).toEqual(['/v1/method']);
+    const init = fetchMock.mock.calls[0]![1] as RequestInit;
+    expect(init.method).toBe('GET');
+    expect(init.credentials).toBe('omit');
+  });
+
+  it('sources by status, in order, with licence, frequency, last collection and rows', async () => {
+    render(<MethodPage />);
+    await screen.findByRole('heading', { name: 'Sources' });
+    expect(screen.getAllByRole('heading', { level: 3 }).map((h) => text(h.textContent)).slice(0, 4))
+      .toEqual(['Gardées (2)', 'Filtrées (1)', 'Désactivées (2)', 'Abandonnées (1)']);
+    const osv = screen.getByRole('table', { name: 'Sources gardées' });
+    const row = within(osv).getAllByRole('row')[1]!;
+    expect(text(row.textContent)).toContain('CC BY 4.0 (vérifiée le 11 déc. 2026)');
+    expect(text(row.textContent)).toContain('prévue chaque jour');
+    expect(text(row.textContent)).toContain('14 déc. 2026');
+    expect(text(row.textContent)).toMatch(/1 402\s*dans la vue, sur 1 964/);
+    const kev = within(osv).getAllByRole('row')[2]!;
+    expect(text(kev.textContent)).toMatch(/11\s*vulnérabilités marquées \(16 en tout\)/);
+    const euvd = within(screen.getByRole('table', { name: 'Sources filtrées' })).getAllByRole('row')[1]!;
+    expect(within(euvd).getByText('à vérifier')).toHaveClass('badge-warn');
+    expect(text(euvd.textContent)).toContain('en échec');
+    const off = within(screen.getByRole('table', { name: 'Sources désactivées' })).getAllByRole('row');
+    expect(text(off[1]!.textContent)).toContain('dernière ligne reçue (avant le journal)');
+    expect(text(off[2]!.textContent)).toContain('dont 25 factices');
+  });
+
+  it('the published measure with its margin and limits', async () => {
+    render(<MethodPage />);
+    const sec = (await screen.findByRole('heading', { name: 'Mesure publiée du classement' })).closest('section')!;
+    const t = text(sec.textContent);
+    expect(t).toContain('32/40');
+    expect(t).toContain('intervalle de confiance à 95 % : 65 % à 90 %');
+    expect(t).toContain('type de faille 35/40, catégorie IA 37/40');
+    expect(t).toContain('L’axe agent n’est pas mesuré.');
+  });
+
+  it('changes after the measure, the rule-drift counter, limits and attributions', async () => {
+    render(<MethodPage />);
+    const changes = await screen.findByRole('table', { name: 'Changements faits après la mesure' });
+    expect(within(changes).getAllByRole('row')).toHaveLength(3);
+    expect(text(changes.textContent)).toContain('Type de faille');
+    expect(text(changes.textContent)).toContain('règle');
+    const drift = screen.getByRole('table', { name: 'Écarts aux règles par axe' });
+    const rows = within(drift).getAllByRole('row').slice(1).map((r) => text(r.textContent));
+    expect(rows[2]).toContain('3 / 5 451');
+    expect(text(drift.closest('section')!.textContent)).toContain('recalculé à chaque écriture');
+    expect(screen.getByText('« Faille classique » est une valeur par défaut.')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'CISA KEV' })).toHaveAttribute('rel', 'noopener noreferrer');
+  });
+
+  it('a licence: checked with its date, or plain (the badge marks it to check)', () => {
+    expect(licenceNote(method.sources[0]!)).toBe('CC BY 4.0 (vérifiée le 11 déc. 2026)');
+    expect(licenceNote(method.sources[2]!)).toBe('ENISA');
+    expect(licenceNote(method.sources[4]!)).toBe('sans objet (aucune donnée réelle)');
+  });
+});

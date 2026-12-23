@@ -225,3 +225,34 @@ export interface ThreatDetail extends ThreatListItem {
   /** Package ecosystem read from the raw name ("npm/openclaw" -> npm), null when the name has none. */
   product_ecosystem: string | null;
 }
+
+export interface DriftAxis {
+  checked: number; differs: number; value_differs: number; manual: number; unclassified: number;
+  in_view: { checked: number; differs: number; value_differs: number };
+}
+
+export interface MethodRun { finished_at: string; status: string; count: number; failed: boolean }
+
+export interface MethodSource {
+  id: string; name: string; status: 'kept' | 'filtered' | 'disabled' | 'dropped';
+  db_sources: string[]; pipeline: string | null; content: string;
+  licence: string | null; licence_checked: string | null; frequency: string | null; url: string | null;
+  rows: number; synthetic: number; in_view: number;
+  last_collection: MethodRun | null; last_row_collected: string | null;
+  kev?: { marked: number; marked_in_view: number };
+}
+
+export interface Ratio { right: number; rows: number }
+
+/** GET /v1/method (page Méthode et sources). */
+export interface Method {
+  view: ViewInfo;
+  statuses: string[];
+  sources: MethodSource[];
+  unlisted_sources: string[];
+  measure: { date: string; reference_rows: number; dev: Ratio; test: Ratio; test_weakness: Ratio; test_ai: Ratio;
+             log: string; interval_95: [number, number]; limits: string[] };
+  changes: { date: string; axis: string; rows: number | null; ref: string; text: string }[];
+  limits: string[];
+  rule_drift: { scope: string; computed_at: string; weakness: DriftAxis; ai: DriftAxis; asi: DriftAxis };
+}

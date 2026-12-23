@@ -1,4 +1,4 @@
-import type { AxisReference, Axes, Crosstab, Overview, Products, Severity, ThreatDetail, ThreatList, ThreatListItem } from '../api/types';
+import type { AxisReference, Axes, Crosstab, Method, MethodSource, Overview, Products, Severity, ThreatDetail, ThreatList, ThreatListItem } from '../api/types';
 
 const view = { default: true, included: [], excluded: ['synthetic placeholder rows'] };
 
@@ -166,4 +166,41 @@ export const axisReference: AxisReference = {
     categories: [['ASI01', 'Agent Goal Hijack'], ['ASI02', 'Tool Misuse and Exploitation'], ['ASI08', 'Cascading Failures'],
                  ['ASI10', 'Rogue Agents']].map(([id, name]) => ({ id: id!, name: name!, url: owaspAsi })),
   },
+};
+
+const src = (p: Partial<MethodSource> & Pick<MethodSource, 'id' | 'name' | 'status'>): MethodSource => ({
+  db_sources: [], pipeline: null, content: 'contenu', licence: null, licence_checked: null, frequency: null, url: null,
+  rows: 0, synthetic: 0, in_view: 0, last_collection: null, last_row_collected: null, ...p,
+});
+const drift = (differs: number) => ({ checked: 5451, differs, value_differs: differs, manual: 0, unclassified: 0,
+  in_view: { checked: 4028, differs: 0, value_differs: 0 } });
+
+/** GET /v1/method (page Méthode et sources). */
+export const method: Method = {
+  view, statuses: ['kept', 'filtered', 'disabled', 'dropped'], unlisted_sources: [],
+  sources: [
+    src({ id: 'osv', name: 'GHSA / OSV', status: 'kept', db_sources: ['GHSA', 'OSV'], pipeline: 'OSV',
+          licence: 'CC BY 4.0', licence_checked: '2026-12-11', frequency: 'prévue chaque jour', url: 'https://osv.dev/',
+          rows: 1964, in_view: 1402, last_collection: { finished_at: '2026-12-14T10:28:57+00:00', status: 'success', count: 1964, failed: false } }),
+    src({ id: 'kev', name: 'CISA KEV (enrichissement)', status: 'kept', pipeline: 'KEV', licence: 'CC0 1.0',
+          licence_checked: '2026-12-11', frequency: 'quotidien', kev: { marked: 16, marked_in_view: 11 } }),
+    src({ id: 'euvd', name: 'EUVD (ENISA)', status: 'filtered', db_sources: ['EUVD'], pipeline: 'EUVD', licence: 'ENISA',
+          frequency: 'prévue chaque jour', rows: 185, in_view: 12,
+          last_collection: { finished_at: '2026-12-14T10:28:57+00:00', status: 'partial', count: 0, failed: true } }),
+    src({ id: 'attack', name: 'MITRE ATT&CK', status: 'disabled', db_sources: ['MITRE ATT&CK'], licence: 'conditions MITRE',
+          rows: 51, last_row_collected: '2026-06-02T15:07:21' }),
+    src({ id: 'censys', name: 'Censys', status: 'disabled', db_sources: ['Censys'], rows: 25, synthetic: 25 }),
+    src({ id: 'aiid', name: 'AI Incident Database', status: 'dropped', licence: 'aucune licence de données ouverte',
+          licence_checked: '2026-12-11' }),
+  ],
+  measure: { date: '2026-12-12', reference_rows: 80, dev: { right: 35, rows: 40 }, test: { right: 32, rows: 40 },
+             test_weakness: { right: 35, rows: 40 }, test_ai: { right: 37, rows: 40 },
+             log: 'logs/golden_test_measure_20261212.json', interval_95: [0.652, 0.895], limits: ['L’axe agent n’est pas mesuré.'] },
+  changes: [
+    { date: '2026-12-13', axis: 'weakness', rows: 11, ref: 'CWE-1321', text: 'Table CWE : CWE-1321 et CWE-1236 → injection de code.' },
+    { date: '2026-12-23', axis: 'ai', rows: null, ref: 'x', text: 'Une règle.' },
+  ],
+  limits: ['« Faille classique » est une valeur par défaut.'],
+  rule_drift: { scope: 'non-synthetic rows classified by the rules', computed_at: '2026-12-23T21:38:23+00:00',
+                weakness: drift(0), ai: drift(0), asi: drift(3) },
 };
