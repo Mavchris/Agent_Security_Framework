@@ -151,6 +151,8 @@ class TestStats(_DB):
         self.assertEqual(stats.list_threats(self.conn, filters={"q": "100%"})["total"], 1)
         self.assertEqual(stats.list_threats(self.conn, filters={"q": "match_term"})["total"], 1)
         self.assertEqual(stats.list_threats(self.conn, filters={"q": "_"})["total"], 1)   # literal underscore
+        self.assertEqual([i["threat_id"] for i in stats.list_threats(self.conn, filters={"q": "VLLM"})["items"]],
+                         ["GHSA-aaaa-bbbb-cccc"])                                      # found by its product only
         self.assertEqual(stats.list_threats(self.conn, filters={"kev": "1"})["total"], 1)
         self.assertEqual(stats.list_threats(self.conn, filters={"flag": "relevance_review"})["total"], 1)
         with self.assertRaises(ValueError):

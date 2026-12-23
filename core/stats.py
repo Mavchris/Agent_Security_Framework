@@ -267,8 +267,10 @@ def _list_conditions(filters: dict):
         args.append(str(f["published_to"]))
     if "q" in f:
         term = "%" + str(f["q"]).replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
-        cond.append("(threat_id LIKE ? ESCAPE '\\' OR title LIKE ? ESCAPE '\\' OR description LIKE ? ESCAPE '\\')")
-        args += [term] * 3
+        # identifier, title, description and product (the catalogue searches "an identifier, a product...")
+        cond.append("(threat_id LIKE ? ESCAPE '\\' OR title LIKE ? ESCAPE '\\' OR description LIKE ? ESCAPE '\\' "
+                    "OR product LIKE ? ESCAPE '\\')")
+        args += [term] * 4
     return cond, args
 
 
