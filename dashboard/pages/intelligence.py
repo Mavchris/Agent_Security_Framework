@@ -57,7 +57,8 @@ def get_threat_stats(flags=DEFAULT_FLAGS):
         view = view_of(flags)
         total = core_stats.total(conn, view)
         by_severity = {r["value"]: r["count"] for r in core_stats.breakdown(conn, "severity", view)}
-        by_type = {r["value"]: r["count"] for r in core_stats.breakdown(conn, "threat_type", view)}
+        # OWASP LLM 2025 category (ai_category); threat_type is a legacy field, no longer charted
+        by_type = {(r["value"] or "unclassified"): r["count"] for r in core_stats.breakdown(conn, "ai_category", view)}
         by_source = {r["value"]: r["count"] for r in core_stats.breakdown(conn, "source", view)}
 
         return {
@@ -89,7 +90,7 @@ def get_latest_threats(limit=10, flags=DEFAULT_FLAGS):
         conn = get_db_connection()
         cursor = conn.cursor()
         cursor.execute('''
-            SELECT threat_id, title, threat_type, severity, source, created_at
+            SELECT threat_id, title, COALESCE(ai_category, 'unclassified') AS ai_category, severity, source, created_at
             FROM threats
             WHERE ''' + view_of(flags).where + '''
             ORDER BY created_at DESC
@@ -207,8 +208,8 @@ with tab1:
         with col5:
             categories = len(stats['by_type'])
             st.markdown(
-                kpi_card("Catégories", categories, severity="neutral",
-                         trend="neutral", trend_label="Classifiées"),
+                kpi_card("Catégories OWASP LLM", categories, severity="neutral",
+                         trend="neutral", trend_label="présentes"),
                 unsafe_allow_html=True
             )
 
@@ -311,14 +312,14 @@ with tab1:
         with col2:
             type_df = pd.DataFrame(
                 list(stats['by_type'].items()),
-                columns=['Type', 'Nombre']
+                columns=['Catégorie', 'Nombre']
             ).sort_values('Nombre', ascending=False)
 
             fig_type = px.bar(
                 type_df,
-                x='Type',
+                x='Catégorie',
                 y='Nombre',
-                title="Par Type de Menace"
+                title="Par catégorie OWASP LLM 2025"
             )
             apply_plotly_theme(fig_type, legend=False)
             fig_type.update_traces(marker_color=ACCENT)
@@ -393,8 +394,8 @@ with tab2:
         col1, col2 = st.columns(2)
 
         with col1:
-            threat_types = ['Toutes'] + sorted(set(t['threat_type'] for t in latest))
-            selected_type = st.selectbox("Filtrer par type", threat_types)
+            threat_types = ['Toutes'] + sorted(set(t['ai_category'] for t in latest))
+            selected_type = st.selectbox("Filtrer par catégorie OWASP LLM", threat_types)
 
         with col2:
             severities = ['Toutes'] + sorted(set(t['severity'] for t in latest))
@@ -403,7 +404,7 @@ with tab2:
         # Filtrer
         filtered = latest
         if selected_type != 'Toutes':
-            filtered = [t for t in filtered if t['threat_type'] == selected_type]
+            filtered = [t for t in filtered if t['ai_category'] == selected_type]
         if selected_severity != 'Toutes':
             filtered = [t for t in filtered if t['severity'] == selected_severity]
 
@@ -412,7 +413,7 @@ with tab2:
             {
                 'ID': t['threat_id'],
                 'Titre': t['title'][:50],
-                'Type': t['threat_type'],
+                'OWASP LLM': t['ai_category'],
                 'Sévérité': t['severity'],
                 'Source': t['source'],
                 'Date': t['created_at'][:10]

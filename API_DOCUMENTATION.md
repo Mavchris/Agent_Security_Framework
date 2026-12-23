@@ -191,6 +191,8 @@ See [SECURITY.md](SECURITY.md) for the full hardening guide.
 
 ## Threat Endpoints
 
+> **Since v2 (step 8 of Vague D1 part 5): default view, `threat_type` legacy.** `/threats`, `/stats` and `/sources` count and list only the **default view** (real, AI-relevant, unique rows of active sources), like the `/v1` routes; the same `include_synthetic`, `include_duplicates`, `include_non_relevant` and `include_disabled_sources` parameters widen it, and each response carries `view` (what is included and excluded). Every column is returned, including the three axes (`weakness_class`, `ai_category`, `asi_category`) with their `*_confidence`, `product`/`vendor`, `kev_date_added` and `item_type`. **`threat_type` is a legacy field**: the old keyword classification, kept in the responses, in the `threat_type` filter, in `/stats.by_threat_type` and in `/threat-types` for compatibility only, and no longer used by any chart; responses name it in `legacy_fields`. `/threats/{id}` still returns a record outside the view, with `in_default_view` and `excluded_because`. `/stats` adds `by_item_type` (item types are counted apart, never added up). The examples below predate this change (no `view`, totals over the whole table); the dashboards' figures come from `GET /v1/overview` and `GET /v1/axes`.
+
 ### 1. List All Threats
 
 **Endpoint:**
@@ -205,8 +207,10 @@ Get all threats from the database with optional filtering and pagination.
 
 | Parameter | Type | Required | Default | Description |
 |-----------|------|----------|---------|-------------|
-| `threat_type` | string | No | None | Filter by exact threat type (e.g. `prompt_injection`) |
+| `threat_type` | string | No | None | Filter by exact legacy threat type (e.g. `prompt_injection`) |
 | `source` | string | No | None | Filter by exact source (e.g. `CVE`, `GitHub`, `NVD` - see [Get CTI Sources](#5-get-cti-sources) for the real list) |
+| `item_type` | string | No | None | Filter by exact item type (`vulnerability`, `technique`, `research`...) |
+| `include_synthetic`, `include_duplicates`, `include_non_relevant`, `include_disabled_sources` | boolean | No | false | Widen the default view, as in `/v1` |
 | `limit` | integer | No | 100 | Max results per page (1-1000) |
 | `offset` | integer | No | 0 | Pagination offset |
 

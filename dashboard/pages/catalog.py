@@ -64,7 +64,8 @@ def get_filter_options(flags=DEFAULT_FLAGS):
         cursor = conn.cursor()
 
         where = view_of(flags).where
-        cursor.execute(f'SELECT DISTINCT threat_type FROM threats WHERE {where} ORDER BY threat_type')
+        # OWASP LLM 2025 category (ai_category); threat_type is a legacy field, no longer shown
+        cursor.execute(f"SELECT DISTINCT COALESCE(ai_category, 'unclassified') FROM threats WHERE {where} ORDER BY 1")
         types = [row[0] for row in cursor.fetchall()]
 
         cursor.execute(f'SELECT DISTINCT source FROM threats WHERE {where} ORDER BY source')
@@ -112,7 +113,7 @@ with st.container(border=True):
 
     with col1:
         selected_types = st.multiselect(
-            "Threat Type",
+            "OWASP LLM category",
             options=threat_types,
             default=[]
         )
@@ -149,7 +150,7 @@ filtered_threats = threats.copy()
 
 # Apply type filter
 if selected_types:
-    filtered_threats = [t for t in filtered_threats if t['threat_type'] in selected_types]
+    filtered_threats = [t for t in filtered_threats if (t['ai_category'] or 'unclassified') in selected_types]
 
 # Apply source filter
 if selected_sources:
@@ -216,7 +217,7 @@ if filtered_threats:
             st.markdown(
                 f"<div style='display:flex;align-items:center;gap:8px;margin-bottom:-8px;'>"
                 f"{badge(severity.upper(), severity)}"
-                f"{badge(threat['threat_type'], 'neutral')}"
+                f"{badge(threat['ai_category'] or 'unclassified', 'neutral')}"
                 f"<span class='mono' style='font-size:12px;color:var(--text-tertiary);'>"
                 f"{threat['threat_id']}</span></div>",
                 unsafe_allow_html=True
@@ -228,7 +229,8 @@ if filtered_threats:
                 with col1:
                     st.markdown("<p class='asif-caption'>Details</p>", unsafe_allow_html=True)
                     st.markdown(f"**ID:** `{threat['threat_id']}`")
-                    st.markdown(f"**Type:** `{threat['threat_type']}`")
+                    st.markdown(f"**OWASP LLM:** `{threat['ai_category'] or 'unclassified'}` · "
+                                f"**CWE class:** `{threat['weakness_class'] or 'unclassified'}`")
                     st.markdown(f"**Source:** `{threat['source']}`")
                     st.markdown(f"**Severity:** {badge(severity, severity)}", unsafe_allow_html=True)
 

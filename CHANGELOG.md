@@ -145,7 +145,17 @@ is done; the documentation is rewritten just before the tag.
 - Overview: alert when the last successful collection is more than 48 hours
   old, or missing (`collection_freshness` in `/v1/overview`).
 
+### Old routes and `threat_type` (step 8)
+
+- `/threats`, `/stats` and `/sources` read the default view, like `/v1`
+  (`include_*` parameters widen it; `view` in each response). `/threats`
+  gains an `item_type` filter; `/stats` gains `by_item_type`;
+  `/threats/{id}` says `in_default_view` and `excluded_because`.
+- `threat_type` is a legacy field: kept in the responses, its filter,
+  `/stats.by_threat_type` and `/threat-types` for compatibility, named in
+  `legacy_fields`, and no longer charted. The Streamlit pages show the OWASP
+  LLM 2025 category instead.
+
 ### Still to come before v2.0.0
 
-- Step 8 (threat_type).
 - Documentation overhaul, version number 2.0.0, tag and release.

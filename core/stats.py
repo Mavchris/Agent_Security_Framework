@@ -41,7 +41,7 @@ CONFIDENCES = ("high", "medium", "low")
 # Columns a breakdown may group by (never user-chosen SQL).
 GROUPABLE = {"source", "item_type", "severity", "severity_source", "product_source", "weakness_class",
              "ai_category", "asi_category", "published_precision",
-             "threat_type"}  # threat_type: legacy field, still on the Streamlit pages until step 8
+             "threat_type"}  # threat_type: legacy field (old keyword classification), kept for compatibility only
 LIST_COLUMNS = ("threat_id", "title", "source", "item_type", "published_at", "published_precision", "severity",
                 "severity_source", "cvss_score", "weakness_class", "weakness_confidence", "ai_category",
                 "ai_confidence", "asi_category", "asi_confidence", "product", "vendor", "product_source",
