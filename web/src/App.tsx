@@ -1,5 +1,6 @@
 import { Sidebar } from './components/Sidebar';
 import { pageForPath } from './nav';
+import { AxesPage } from './pages/Axes';
 import { Catalogue } from './pages/Catalogue';
 import { Overview } from './pages/Overview';
 import { ProductsPage } from './pages/Products';
@@ -12,7 +13,7 @@ export function App() {
     <div className="shell">
       <a className="skip" href="#contenu">Aller au contenu</a>
       <Sidebar active={page} />
-      {page === 'catalogue' ? <Catalogue /> : page === 'products' ? <ProductsPage />
+      {page === 'catalogue' ? <Catalogue /> : page === 'axes' ? <AxesPage /> : page === 'products' ? <ProductsPage />
         : page === 'severity' ? <SeverityPage /> : <Overview />}
     </div>
   );

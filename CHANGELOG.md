@@ -71,6 +71,27 @@ is done; the documentation is rewritten just before the tag.
 - Card descriptions: Markdown headings of the source text ("### Impact")
   become sub-headings, `**bold**` and inline code are rendered (as React
   elements, never injected HTML); no raw "###", "**" or backticks left.
+- Trois axes page (/axes): one tab per axis (type of flaw /
+  CWE, AI category / OWASP LLM 2025, agent risk / OWASP Agentic 2026, kept in
+  the URL), short labels with the official names, our own definitions and
+  links to the standards; every id of the standard listed, those without a
+  vulnerability too; out-of-category values in their own table ("faille
+  classique" included on the AI axis); each bar split by confidence (low
+  hatched) and the low-confidence share per axis and per value; the CWE
+  entries of each weakness family, linked to MITRE; a crosstab weakness type
+  x AI category (log-scale blue, sticky first column). Every bar, count, cell
+  and header opens the Catalogue filtered on its values (vulnerabilities only).
+- `/v1/axes` gives each value's confidence split
+  (`by_confidence`); new static `/v1/axis-reference` (core/taxonomy.py:
+  standards, official names, links, licences, CWE entries per family).
+- The overview's agent figures count vulnerabilities only, like the Trois axes
+  page and the agent chart (316 agent-specific across every item type became
+  281 vulnerabilities; other item types linked to an agent stay listed apart
+  in `agents.by_item_type`); a test checks both agree.
+- Card descriptions: Markdown links become links (http and https only, opened
+  in a new tab, `rel="noopener noreferrer nofollow"`) or plain text, never raw.
+- Percentages keep their sign on the same line (no-break
+  space before "%"); attribution adds MITRE CWE.
 - CI front job on Linux and Windows (tests, lint, typecheck, build, audit).
 
 ### Classification and collection
@@ -82,11 +103,27 @@ is done; the documentation is rewritten just before the tag.
   a prompt injection in the text, without the word "agent"); changes 4 rows
   (NVD-CVE-2026-30304, 30306, 30308, 30310). Change made after the test
   measurement; the agent axis is not part of the published 32/40.
+- A weakness class `other` is never high confidence: capped at medium (even a
+  specific CWE entry mapped to `other`, such as CWE-829, does not name the
+  flaw); 126 rows rewritten (confidence only), backup, log, second pass 0.
+  Change made after the test measurement; the 32/40 is unchanged (classes do
+  not move). `classify_2026_12.py --only <id>` limits a run to approved rows.
 - `classify_asi_2026_12.py --refresh` (recompute rows already classified by the
   rules, never manual ones) and `--only <id>` (limit a run to approved rows).
+- 20 more rows whose stored agent category predated the
+  current rules rewritten with `--refresh --only` (15 change category, all
+  from `not_applicable`: 11 -> `not_agent_specific`, 2 -> ASI02, 1 -> ASI05,
+  1 -> ASI04; 5 keep it with an updated reason or confidence); backup, log,
+  second pass 0 over every rule-classified row. Change made after the test
+  measurement.
+- `core.stats.rule_drift()` and `scripts/audit_counts.py`
+  count, per axis, the rows whose stored classification (value, method,
+  confidence) differs from the current rules, over every non-synthetic row
+  classified by the rules and within the view; manual and unclassified rows
+  are counted apart. For the Méthode et sources page.
 
 ### Still to come before v2.0.0
 
-- Pages: Trois axes, Méthode et sources, then step 8
+- Pages: Méthode et sources (with the rule-drift counter), then step 8
   (threat_type).
 - Documentation overhaul, version number 2.0.0, tag and release.

@@ -36,8 +36,8 @@ export function explainLeader(rows: Count[], name: (v: string) => string, what: 
 }
 
 export function explainAgents(linked: number, classic: number, specific: number): string {
-  return `Sur ${fmt(linked)} menaces liées à un agent, ${fmt(classic)} sont des failles classiques et `
-    + `${fmt(specific)} portent un risque propre aux agents. ASI08 à ASI10 relèvent du comportement en `
+  return `Sur ${fmt(linked)} vulnérabilités liées à un agent, ${fmt(classic)} sont des failles classiques et `
+    + `${fmt(specific)} portent un risque propre aux agents. ASI08 et ASI10 relèvent du comportement en `
     + 'fonctionnement : le scanner les couvrira.';
 }
 

@@ -59,19 +59,28 @@ export const DESCRIPTION_FOLD_CHARS = 480;
 export type DescriptionBlock = { kind: 'heading' | 'text'; text: string };
 
 /**
- * Inline Markdown of the source text: **bold** and `code` become React elements (never
- * injected HTML); other characters stay as written.
+ * Inline Markdown of the source text: **bold**, `code` and links become React elements
+ * (never injected HTML). A link [text](url) or <url> is a link only for http and https;
+ * any other address is shown as its text alone. Other characters stay as written.
  */
 export function inlineMarkdown(text: string): ReactNode[] {
   const out: ReactNode[] = [];
-  const re = /\*\*([^*\n]+?)\*\*|`([^`\n]+)`/g;
+  const re = /\[([^\]\n]+)\]\(\s*([^)\s]+)\s*\)|<(https?:\/\/[^>\s]+)>|\*\*([^*\n]+?)\*\*|`([^`\n]+)`/g;
   let last = 0;
   let m: RegExpExecArray | null;
   while ((m = re.exec(text)) !== null) {
     if (m.index > last) out.push(text.slice(last, m.index));
-    out.push(m[1] !== undefined
-      ? <strong key={m.index}>{m[1].replace(/`/g, '')}</strong>
-      : <code key={m.index}>{m[2]}</code>);
+    if (m[1] !== undefined || m[3] !== undefined) {
+      const label = m[1] !== undefined ? m[1].replace(/`/g, '').trim() : m[3]!;
+      const href = safeUrl(m[2] ?? m[3]);
+      out.push(href
+        ? <a key={m.index} className="theme-link" href={href} target="_blank" rel="noopener noreferrer nofollow">{label}</a>
+        : label);
+    } else {
+      out.push(m[4] !== undefined
+        ? <strong key={m.index}>{m[4].replace(/`/g, '')}</strong>
+        : <code key={m.index}>{m[5]}</code>);
+    }
     last = re.lastIndex;
   }
   if (last < text.length) out.push(text.slice(last));

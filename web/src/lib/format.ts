@@ -7,7 +7,7 @@ export const fmt = (n: number): string => INT.format(n);
 /** part / whole as a whole percentage, "84 %"; "–" when whole is 0. */
 export function pct(part: number, whole: number): string {
   if (!whole) return '–';
-  return `${PCT.format((part / whole) * 100)} %`;
+  return `${PCT.format((part / whole) * 100)}\u00a0%`; // no line break before the sign
 }
 
 /** The number of pct() without its sign, for a display that sets the % apart: "84"; "–" when whole is 0. */

@@ -20,6 +20,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from core import catalogue_export, paths, stats
 from core.agent_rules import ASI_DEFINITIONS, ASI_NAMES
 from core.data_quality import RECORD_FLAGS
+from core.taxonomy import axis_reference
 from core.views import View, default_view
 
 router = APIRouter(prefix="/v1", tags=["v1 (read only)"])
@@ -149,6 +150,13 @@ def get_threat(threat_id: str, conn=Depends(ro_conn)):
     if row is None:
         raise HTTPException(status_code=404, detail="Threat not found")
     return row
+
+
+@router.get("/axis-reference")
+def get_axis_reference():
+    """The standard each axis follows: official names, links, licence; the CWE entries of each weakness family.
+    Static (code and config/cwe_weakness_map.json), never the database."""
+    return axis_reference()
 
 
 @router.get("/asi-categories")

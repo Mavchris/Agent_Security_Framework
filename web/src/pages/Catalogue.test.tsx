@@ -319,6 +319,28 @@ describe('Catalogue', () => {
     }
   });
 
+  it('Markdown links of a description are links (http, https) or plain text, never raw', async () => {
+    details['NVD-CVE-2026-110206'] = { ...threatDetail,
+      description: 'Fixed in [ `v1.83.10` ](https://github.com/BerriAI/litellm/releases/tag/v1.83.10) and <https://example.org/a>; '
+        + 'see [the note](javascript:alert) and [local](ftp://host/x).' };
+    try {
+      at('?fiche=NVD-CVE-2026-110206');
+      render(<Catalogue />);
+      const card = (await screen.findByRole('heading', { level: 2, name: 'roo_code' })).closest('aside')!;
+      const desc = card.querySelector('#fiche-desc')!;
+      const rel = within(desc as HTMLElement).getByRole('link', { name: 'v1.83.10' });
+      expect(rel).toHaveAttribute('href', 'https://github.com/BerriAI/litellm/releases/tag/v1.83.10');
+      expect(rel).toHaveAttribute('rel', 'noopener noreferrer nofollow');
+      expect(within(desc as HTMLElement).getByRole('link', { name: 'https://example.org/a' })).toBeInTheDocument();
+      expect(within(desc as HTMLElement).getAllByRole('link')).toHaveLength(2);
+      expect(desc.textContent).toContain('see the note and local.');
+      expect(desc.innerHTML).not.toContain('javascript:');
+      expect(desc.textContent).not.toMatch(/\]\(|<https?:|`/);
+    } finally {
+      details['NVD-CVE-2026-110206'] = threatDetail;
+    }
+  });
+
   it('Markdown headings of a description become sub-headings, bold and code are rendered, never raw "###", "**" or "`"', async () => {
     details['NVD-CVE-2026-110206'] = { ...threatDetail,
       description: '### Summary\nRay runs code.\n\n### Impact\nRemote code execution in **the ray head**, see `ray start`.' };

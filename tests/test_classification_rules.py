@@ -49,6 +49,14 @@ class TestWeakness(unittest.TestCase):
         cls, _, conf, _ = self.w(cwe_ids='["CWE-22", "CWE-89"]')
         self.assertEqual((cls, conf), ("injection_sql", "medium"))
 
+    def test_other_is_never_high_confidence(self):
+        # CWE-829 is a specific entry of the table that maps to 'other': the flaw is still not named
+        self.assertEqual(self.w(cwe_ids='["CWE-829"]')[:3], ("other", "cwe_map", "medium"))
+        for cwes in ('["CWE-829"]', '["CWE-20"]', '["CWE-99999"]', '[]'):
+            cls, _, conf, _ = self.w(cwe_ids=cwes)
+            if cls == "other":
+                self.assertNotEqual(conf, "high", cwes)
+
     def test_cwe_434_is_medium_confidence(self):
         self.assertEqual(self.w(cwe_ids='["CWE-434"]')[2], "medium")
 
@@ -385,6 +393,18 @@ class TestClassifyScript(_TempDB):
         self.assertEqual((rep["selected"], rep["source"]), (1, "EUVD"))
         self.assertNotEqual(self.q("SELECT weakness_class FROM threats WHERE threat_id='EUVD-2026-1'"), [("other",)])
         self.assertEqual(self.q("SELECT weakness_class FROM threats WHERE threat_id='NVD-CVE-2026-0001'"), [("other",)])
+
+    def test_refresh_can_be_limited_to_named_rows(self):
+        self.mod.run(self.db, apply=True, log_dir=self.logs)
+        conn = sqlite3.connect(self.db)
+        conn.execute("UPDATE threats SET weakness_class = 'other' WHERE threat_id IN ('NVD-CVE-2026-0001', 'EUVD-2026-1')")
+        conn.commit()
+        conn.close()
+        rep = self.mod.run(self.db, apply=True, log_dir=self.logs, refresh=True, only=["NVD-CVE-2026-0001"])
+        self.assertEqual((rep["selected"], rep["only"]), (1, ["NVD-CVE-2026-0001"]))
+        self.assertEqual(self.q("SELECT weakness_class FROM threats WHERE threat_id='NVD-CVE-2026-0001'"),
+                         [("injection_sql",)])
+        self.assertEqual(self.q("SELECT weakness_class FROM threats WHERE threat_id='EUVD-2026-1'"), [("other",)])
 
     def test_two_runs_in_the_same_second_keep_both_logs(self):
         first = self.mod.run(self.db, apply=True, log_dir=self.logs)["log"]

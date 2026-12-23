@@ -40,11 +40,44 @@ export interface Overview {
   by_item_type: Count[];
 }
 
+export type ConfidenceSplit = { high: number; medium: number; low: number };
+
+/** One value of an axis with its own confidence split (optional: older answers lack it). */
+export interface AxisCount extends Count {
+  by_confidence?: ConfidenceSplit;
+}
+
 export interface Axis {
   total: number;
-  categories: Count[];
-  out_of_category: Count[];
+  categories: AxisCount[];
+  out_of_category: AxisCount[];
+  by_confidence?: ConfidenceSplit;
   low_confidence_share: number;
+}
+
+/** weakness_class x ai_category on vulnerabilities (GET /v1/crosstab). */
+export interface Crosstab {
+  view: ViewInfo;
+  item_type: string | null;
+  cells: Record<string, Record<string, number>>;
+  total: number;
+}
+
+export interface Standard {
+  name: string;
+  url: string;
+  license: string;
+  note?: string;
+  extra?: { name: string; url: string; license: string };
+}
+
+export interface CweEntry { id: string; name: string; url: string; generic: boolean }
+
+/** GET /v1/axis-reference: the standards, official names and links (static). */
+export interface AxisReference {
+  weakness: { standard: Standard; categories: { id: string; cwes: CweEntry[] }[] };
+  ai: { standard: Standard; categories: { id: string; name: string | null; url: string | null }[] };
+  asi: { standard: Standard; categories: { id: string; name: string; url: string }[] };
 }
 
 export interface Axes {

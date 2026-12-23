@@ -285,3 +285,61 @@ code, .mono { font-family: var(--mono); }
   .main { padding-top: 20px; }
   .page-title h1 { font-size: 24px; }
 }
+
+/* --- Trois axes ------------------------------------------------------------------ */
+.axes-card { padding-top: 0; }
+.tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--rule); margin: 0 -4px 16px; overflow-x: auto; }
+.tab { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-height: 52px; padding: 10px 14px;
+  border: 0; border-bottom: 3px solid transparent; background: none; color: var(--muted); font: inherit; cursor: pointer;
+  white-space: nowrap; }
+.tab[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--brand); }
+.tab-name { font-size: 14px; font-weight: 600; }
+.tab-std { font-size: 11px; font-family: var(--mono); }
+.axis-summary { display: grid; gap: 4px; margin-bottom: 10px; }
+.legend-inline { flex-direction: row; flex-wrap: wrap; gap: 6px 16px; font-size: 12px; margin: 6px 0 4px; }
+.legend-inline li { align-items: center; gap: 6px; }
+.conf-swatch { margin-top: 0; box-shadow: inset 0 0 0 1px #1757ac; }
+.axis-table th[scope="row"] { min-width: 260px; max-width: 520px; font-weight: 400; }
+.axis-table td[data-label="Vulnérabilités"] { width: 38%; min-width: 180px; }
+.axis-name { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+.axis-name .code { font-family: var(--mono); font-size: 12px; color: var(--muted); }
+.axis-table tr.is-zero .axis-name .strong { color: var(--muted); }
+.axis-table .xsmall.block { margin-top: 2px; }
+.bar-link { display: flex; align-items: center; gap: 8px; color: var(--ink); text-decoration: none; min-height: 28px; }
+.bar-link:hover .num, .bar-link:focus-visible .num { text-decoration: underline; }
+.bar-link .num { font-family: var(--mono); }
+.hbar { display: flex; gap: 2px; height: 12px; flex: none; max-width: calc(100% - 64px); }
+.hbar span { display: block; height: 100%; min-width: 4px; border-radius: 2px; }
+.hbar span:last-child { border-radius: 2px 4px 4px 2px; }
+.axis-sub { margin: 20px 0 2px; font-size: 14px; font-weight: 600; }
+.axis-note { margin-top: 10px; }
+.cwe-list { margin-top: 4px; }
+.cwe-list summary { cursor: pointer; color: var(--brand); min-height: 24px; }
+.cwe-list ul { margin: 4px 0 0; padding-left: 16px; }
+.cwe-list li { margin: 2px 0; }
+.cross-wrap { margin-top: 8px; }
+.cross-table { width: auto; min-width: 100%; }
+.cross-table th, .cross-table td { padding: 6px 8px; }
+.cross-table thead th.cross-col { vertical-align: bottom; min-width: 64px; white-space: normal; font-family: var(--sans);
+  font-size: 11px; line-height: 1.25; text-align: right; overflow-wrap: normal; }
+.cross-table thead th.cross-col .block { font-family: var(--mono); }
+.cross-corner, .cross-row, .cross-table tfoot th { position: sticky; left: 0; background: #fff; z-index: 1; }
+.cross-row { min-width: 150px; white-space: nowrap; }
+.cross-cell a { color: inherit; text-decoration: none; display: block; min-width: 28px; }
+.cross-cell a:hover, .cross-cell a:focus-visible { text-decoration: underline; }
+.cross-sep { border-left: 2px solid var(--rule); }
+.scroll-hint { display: none; }
+@media (max-width: 899px) { .scroll-hint { display: inline; } }
+.cross-table tfoot th, .cross-table tfoot td { border-top: 1px solid var(--rule); border-bottom: 0; }
+@media (max-width: 639px) {
+  .axis-table thead { display: none; }
+  .axis-table, .axis-table tbody { display: block; width: auto; }
+  .axis-table tr { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; padding: 12px 0; border-bottom: 1px solid var(--rule); }
+  .axis-table th[scope="row"] { grid-column: 1 / -1; min-width: 0; max-width: none; border: 0; padding: 0; }
+  .axis-table td { border: 0; padding: 0; font-size: 12px; text-align: left; }
+  .axis-table td[data-label="Vulnérabilités"] { grid-column: 1 / -1; width: auto; min-width: 0; }
+  .axis-table td.num::before { content: attr(data-label) " : "; color: var(--muted); font-family: var(--sans); }
+  .tabs { overflow-x: visible; }
+  .tab { flex: 1 1 0; min-width: 0; padding: 10px 6px; white-space: normal; }
+  .tab-name { font-size: 13px; }
+}

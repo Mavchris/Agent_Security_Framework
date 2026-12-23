@@ -1,4 +1,4 @@
-import type { Axes, Overview, Products, Severity, ThreatDetail, ThreatList, ThreatListItem } from '../api/types';
+import type { AxisReference, Axes, Crosstab, Overview, Products, Severity, ThreatDetail, ThreatList, ThreatListItem } from '../api/types';
 
 const view = { default: true, included: [], excluded: ['synthetic placeholder rows'] };
 
@@ -9,7 +9,8 @@ export const overview: Overview = {
     vulnerabilities_ai_unclassified: 0, vulnerabilities_kev: 11, distinct_products: 828,
     last_collection: { last_success: null, last_run: null },
   },
-  agents: { linked: 1896, agent_specific: 312, classic: 1557, undetermined: 27,
+  // vulnerabilities only, like the agent axis: 185 = ASI02 130 + ASI05 55 in `axes`
+  agents: { linked: 1839, agent_specific: 185, classic: 1627, undetermined: 27,
             by_item_type: { vulnerability: 1839, tool: 25 } },
   by_source: [
     { value: 'NVD', count: 2170 }, { value: 'GHSA', count: 1365 }, { value: 'MITRE ATLAS', count: 208 },
@@ -104,5 +105,64 @@ export const severity: Severity = {
         severity: 'critical', severity_source: 'cvss', cvss_score: 9.8, kev_date_added: '2025-05-05',
         kev_ransomware_use: 'Known', published_at: '2025-04-01', published_precision: 'day' },
     ],
+  },
+};
+
+const split = (high: number, medium: number, low: number) => ({ high, medium, low });
+
+/** /v1/axes?item_type=vulnerability with each value's confidence split (page Trois axes). */
+export const axesDetailed: Axes = {
+  view, item_type: 'vulnerability',
+  weakness: { total: 1000, low_confidence_share: 0.25, by_confidence: split(600, 150, 250),
+    categories: [{ value: 'authz', count: 500, by_confidence: split(450, 50, 0) },
+                 { value: 'ssrf', count: 200, by_confidence: split(100, 100, 0) }],
+    out_of_category: [{ value: 'other', count: 250, by_confidence: split(0, 0, 250) },
+                      { value: 'unknown', count: 50, by_confidence: split(50, 0, 0) }] },
+  ai: { total: 1000, low_confidence_share: 0.8, by_confidence: split(100, 100, 800),
+    // as the API gives it: "not_ai_specific" among the categories (core.stats.AXES)
+    categories: [{ value: 'not_ai_specific', count: 800, by_confidence: split(0, 0, 800) },
+                 { value: 'LLM01', count: 150, by_confidence: split(100, 50, 0) },
+                 { value: 'adversarial_ml', count: 50, by_confidence: split(0, 50, 0) }],
+    out_of_category: [] },
+  asi: { total: 1000, low_confidence_share: 0.3, by_confidence: split(600, 100, 300),
+    categories: [{ value: 'ASI02', count: 80, by_confidence: split(0, 20, 60) }],
+    out_of_category: [{ value: 'not_applicable', count: 600, by_confidence: split(600, 0, 0) },
+                      { value: 'not_agent_specific', count: 320, by_confidence: split(0, 80, 240) }] },
+};
+
+export const crosstab: Crosstab = {
+  view, item_type: 'vulnerability', total: 1000,
+  cells: { authz: { not_ai_specific: 450, LLM01: 50 }, ssrf: { not_ai_specific: 200 },
+           other: { not_ai_specific: 150, LLM01: 100 }, unknown: { adversarial_ml: 50 } },
+};
+
+const LLM = ['Prompt Injection', 'Sensitive Information Disclosure', 'Supply Chain', 'Data and Model Poisoning',
+  'Improper Output Handling', 'Excessive Agency', 'System Prompt Leakage', 'Vector and Embedding Weaknesses',
+  'Misinformation', 'Unbounded Consumption'];
+const owaspLlm = 'https://genai.owasp.org/llm-top-10/';
+const owaspAsi = 'https://genai.owasp.org/top-10-for-agentic-applications-2026/';
+
+export const axisReference: AxisReference = {
+  weakness: {
+    standard: { name: 'MITRE CWE (Common Weakness Enumeration)', url: 'https://cwe.mitre.org/', license: 'CWE terms of use' },
+    categories: ['authz', 'ssrf', 'xss', 'other', 'not_applicable', 'unknown'].map((id) => ({
+      id, cwes: id === 'authz'
+        ? [{ id: 'CWE-639', name: 'Authorization Bypass Through User-Controlled Key', url: 'https://cwe.mitre.org/data/definitions/639.html', generic: false },
+           { id: 'CWE-285', name: 'Improper Authorization', url: 'https://cwe.mitre.org/data/definitions/285.html', generic: true }]
+        : [] })),
+  },
+  ai: {
+    standard: { name: 'OWASP Top 10 for LLM Applications 2025', url: owaspLlm, license: 'CC BY-SA 4.0',
+                extra: { name: 'MITRE ATLAS', url: 'https://atlas.mitre.org/', license: 'Apache 2.0' } },
+    categories: [
+      ...LLM.map((name, i) => ({ id: `LLM${String(i + 1).padStart(2, '0')}`, name, url: owaspLlm })),
+      { id: 'adversarial_ml', name: 'Adversarial machine learning', url: 'https://atlas.mitre.org/' },
+      { id: 'not_ai_specific', name: null, url: null }, { id: 'unknown', name: null, url: null },
+    ],
+  },
+  asi: {
+    standard: { name: 'OWASP Top 10 for Agentic Applications 2026', url: owaspAsi, license: 'CC BY-SA 4.0' },
+    categories: [['ASI01', 'Agent Goal Hijack'], ['ASI02', 'Tool Misuse and Exploitation'], ['ASI08', 'Cascading Failures'],
+                 ['ASI10', 'Rogue Agents']].map(([id, name]) => ({ id: id!, name: name!, url: owaspAsi })),
   },
 };

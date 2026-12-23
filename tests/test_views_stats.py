@@ -186,6 +186,125 @@ class TestStats(_DB):
             self.conn.execute("DELETE FROM threats")
 
 
+class TestAgentFiguresAgree(_DB):
+    """The overview and the Trois axes page give the same agent figures: vulnerabilities only."""
+
+    def test_overview_agents_match_the_agent_axis(self):
+        rw = sqlite3.connect(self.db)
+        # an agent-linked technique must not be added to the vulnerabilities
+        rw.execute("UPDATE threats SET asi_category = 'ASI01' WHERE threat_id = 'ATLAS-AML.T0051'")
+        rw.commit()
+        rw.close()
+        ag = stats.overview(self.conn)["agents"]
+        asi = stats.axes(self.conn, item_type="vulnerability")["asi"]
+        values = {i["value"]: i["count"] for i in asi["categories"] + asi["out_of_category"]}
+        specific = sum(n for v, n in values.items() if v and v.startswith("ASI"))
+        self.assertEqual(ag["agent_specific"], specific)
+        self.assertEqual(ag["classic"], values.get("not_agent_specific", 0))
+        self.assertEqual(ag["undetermined"], values.get("unknown", 0))
+        self.assertEqual(ag["linked"], asi["total"] - values.get("not_applicable", 0))
+        self.assertEqual(ag["by_item_type"].get("technique"), 1)
+        self.assertEqual(ag["linked"], ag["by_item_type"]["vulnerability"])
+
+
+class TestAxisReference(_DB):
+    """Page Trois axes: each value with its confidence split; the standards' names and links (static)."""
+
+    def test_each_value_has_its_confidence_split(self):
+        a = stats.axes(self.conn, item_type="vulnerability")
+        for axis in stats.AXES:
+            for item in a[axis]["categories"] + a[axis]["out_of_category"]:
+                self.assertEqual(sum(item["by_confidence"].values()), item["count"], (axis, item))
+            self.assertEqual(sum(i["by_confidence"]["low"] for i in a[axis]["categories"] + a[axis]["out_of_category"]),
+                             a[axis]["by_confidence"]["low"])
+        ai = {i["value"]: i for i in a["ai"]["categories"] + a["ai"]["out_of_category"]}
+        self.assertEqual(ai["not_ai_specific"]["by_confidence"], {"high": 0, "medium": 0, "low": 1})
+
+    def test_reference_names_links_and_cwes(self):
+        from core.data_quality import AI_CATEGORIES, WEAKNESS_CLASSES
+        from core.taxonomy import axis_reference
+        r = axis_reference()
+        self.assertEqual([c["id"] for c in r["weakness"]["categories"]], list(WEAKNESS_CLASSES))
+        self.assertEqual([c["id"] for c in r["ai"]["categories"]], list(AI_CATEGORIES))
+        self.assertEqual(len(r["asi"]["categories"]), 10)
+        ai = {c["id"]: c for c in r["ai"]["categories"]}
+        self.assertEqual(ai["LLM01"]["name"], "Prompt Injection")
+        self.assertEqual(ai["LLM10"]["name"], "Unbounded Consumption")
+        self.assertIn("atlas.mitre.org", ai["adversarial_ml"]["url"])
+        self.assertIsNone(ai["not_ai_specific"]["name"])
+        w = {c["id"]: c for c in r["weakness"]["categories"]}
+        self.assertIn("CWE-22", [c["id"] for c in w["path_traversal"]["cwes"]])
+        self.assertEqual(w["path_traversal"]["cwes"][0]["url"].split("/")[-1], f"{w['path_traversal']['cwes'][0]['id'][4:]}.html")
+        for c in w["other"]["cwes"]:  # specific entries come before the generic ones
+            if not c["generic"]:
+                self.assertFalse(any(x["generic"] for x in w["other"]["cwes"][:w["other"]["cwes"].index(c)]))
+        for axis in ("weakness", "ai", "asi"):
+            self.assertTrue(r[axis]["standard"]["url"].startswith("https://"))
+            self.assertTrue(r[axis]["standard"]["license"])
+
+
+class TestRuleDrift(_DB):
+    """Rows whose stored classification differs from the current rules, per axis (Méthode et sources)."""
+
+    def _align_to_rules(self):
+        from core.agent_rules import classify_asi
+        from core.classification_rules import classify
+        rw = sqlite3.connect(self.db)
+        rw.row_factory = sqlite3.Row
+        # weakness and AI first: the agent axis reads the stored AI category, as --refresh does
+        for axes, rule in ((("weakness", "ai"), classify), (("asi",), classify_asi)):
+            cols = [c for ax in axes for c in stats.DRIFT_AXES[ax]]
+            for r in rw.execute("SELECT * FROM threats").fetchall():
+                now = rule(dict(r))
+                rw.execute(f"UPDATE threats SET {', '.join(c + ' = ?' for c in cols)} WHERE id = ?",
+                           [now[c] for c in cols] + [r["id"]])
+            rw.commit()
+        self.addCleanup(rw.close)
+        return rw
+
+    def test_counts_per_axis_never_manual_unclassified_or_synthetic(self):
+        rw = self._align_to_rules()
+        d = stats.rule_drift(self.conn)
+        for axis in stats.DRIFT_AXES:
+            self.assertEqual((d[axis]["differs"], d[axis]["in_view"]["differs"]), (0, 0), axis)
+        self.assertEqual(d["weakness"]["checked"], len(ROWS) - 1)  # every row but the synthetic one
+        self.assertEqual(d["weakness"]["in_view"]["checked"], 4)    # the default view
+        upd = lambda sql, tid: rw.execute(sql, (tid,))  # noqa: E731
+        upd("UPDATE threats SET weakness_class = 'xss' WHERE threat_id = ?", "NVD-CVE-2026-0001")   # value, in view
+        upd("UPDATE threats SET ai_confidence = 'high' WHERE threat_id = ?", "GHSA-aaaa-bbbb-cccc")  # confidence only
+        upd("UPDATE threats SET weakness_class = 'xss' WHERE threat_id = ?", "EUVD-2026-1")         # duplicate
+        upd("UPDATE threats SET asi_category = 'ASI09', asi_method = 'manual' WHERE threat_id = ?",
+            "NVD-CVE-2026-0002")                                                                     # by hand
+        upd("UPDATE threats SET asi_category = NULL WHERE threat_id = ?", "ATLAS-AML.T0051")       # not classified
+        upd("UPDATE threats SET weakness_class = 'xss', ai_category = 'LLM09' WHERE threat_id = ?", "CENSYS-1")
+        rw.commit()
+        rw.close()
+        d = stats.rule_drift(self.conn)
+        w, ai, asi = d["weakness"], d["ai"], d["asi"]
+        self.assertEqual((w["differs"], w["value_differs"], w["in_view"]["differs"]), (2, 2, 1))
+        self.assertEqual({e["threat_id"] for e in w["examples"]}, {"NVD-CVE-2026-0001", "EUVD-2026-1"})
+        self.assertEqual((ai["differs"], ai["value_differs"], ai["in_view"]["differs"]), (1, 0, 1))
+        self.assertEqual((asi["differs"], asi["manual"], asi["unclassified"]), (0, 1, 1))
+        self.assertEqual(asi["checked"], len(ROWS) - 3)
+        self.assertIn("rule_drift", stats.audit(self.conn))
+
+    def test_audit_script_prints_the_counter(self):
+        self._align_to_rules().close()
+        import contextlib
+        import importlib.util
+        import io
+        spec = importlib.util.spec_from_file_location("audit_counts", ROOT / "scripts" / "audit_counts.py")
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            mod.main(["--db", self.db])
+        line = [x for x in buf.getvalue().splitlines() if x.startswith("Stored classification differing")]
+        self.assertEqual(len(line), 1)
+        self.assertIn("weakness 0/7", line[0])
+        self.assertIn("in the view 0/4", line[0])
+
+
 class TestApiMatchesAudit(_DB):
     """The /v1 figures are those of scripts/audit_counts.py: same functions."""
 
@@ -234,14 +353,15 @@ class TestApiMatchesAudit(_DB):
         conn.close()
         got = self.get("/v1/overview")["agents"]
         self.assertEqual(got, self.norm(self.audit.collect(self.db))["overview"]["agents"])
+        # vulnerabilities only: the ATLAS technique (not_agent_specific) is listed in by_item_type, not added
         self.assertEqual({k: got[k] for k in ("linked", "agent_specific", "classic", "undetermined")},
-                         {"linked": 4, "agent_specific": 2, "classic": 1, "undetermined": 1})
+                         {"linked": 3, "agent_specific": 2, "classic": 0, "undetermined": 1})
         self.assertEqual(got["agent_specific"] + got["classic"] + got["undetermined"], got["linked"])
         self.assertEqual(got["by_item_type"], {"vulnerability": 3, "technique": 1})
         # independent count, straight SQL on the default view
         raw = sqlite3.connect(self.db)
         n = raw.execute(f"SELECT COUNT(*) FROM threats WHERE {default_view().where} "
-                        "AND asi_category LIKE 'ASI%'").fetchone()[0]
+                        "AND item_type = 'vulnerability' AND asi_category LIKE 'ASI%'").fetchone()[0]
         raw.close()
         self.assertEqual(n, got["agent_specific"])
         # the duplicate counts only when duplicates are included

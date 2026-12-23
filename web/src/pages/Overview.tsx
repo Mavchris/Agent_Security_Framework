@@ -98,7 +98,7 @@ function OverviewBody({ data }: { data: Data }) {
         <Kpi label="MENACES SUIVIES" value={t.total} note="réelles, pertinentes, uniques" />
         <Kpi label="VULNÉRABILITÉS" value={vuln} note="le reste : techniques, outils, recherche, incidents" />
         <Kpi label="LIÉES À UN AGENT" value={o.agents.linked}
-             note={`dont ${fmt(o.agents.agent_specific)} avec un risque propre aux agents`} />
+             note={`vulnérabilités, dont ${fmt(o.agents.agent_specific)} avec un risque propre aux agents`} />
         <Kpi label={<>EXPLOITÉES (<abbr title={KEV_FULL_NAME}>KEV</abbr>)</>} value={t.vulnerabilities_kev} note="vulnérabilités exploitées dans la réalité" alert
              href={pageHref('severity')} linkLabel="Voir la page Gravité et exploitation" />
         <Kpi label="PRODUITS DISTINCTS" value={t.distinct_products} note={top ? `premier produit : ${top}` : 'aucun produit renseigné'}

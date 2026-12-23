@@ -70,7 +70,7 @@ describe('Vue d’ensemble', () => {
     render(<Overview />);
     const tiles = await screen.findByRole('region', { name: 'Indicateurs clés' });
     const t = text(tiles.textContent ?? '');
-    for (const s of ['4 025', '3 595', '1 896', 'dont 312 avec un risque propre aux agents', '11', '828',
+    for (const s of ['4 025', '3 595', '1 839', 'vulnérabilités, dont 185 avec un risque propre aux agents', '11', '828',
                      'premier produit : openclaw']) {
       expect(t).toContain(s);
     }

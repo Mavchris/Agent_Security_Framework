@@ -125,12 +125,14 @@ def agents(conn, view: View = None) -> dict:
     """Threats linked to an AI agent (core.agent_rules: an agent product or a
     strong agent signal - asi_category other than not_applicable), split by the
     agent axis: an agent-specific risk (ASI01-ASI10), a classic flaw in an
-    agent component (not_agent_specific), undetermined (unknown). Counts every
-    item type of the view (a technique can concern an agent); by_item_type
-    keeps them apart."""
+    agent component (not_agent_specific), undetermined (unknown). The counts are
+    vulnerabilities only, like the agent axis of axes(item_type='vulnerability')
+    (item types are never added up); by_item_type lists every item type linked
+    to an agent, each apart."""
     view = view or default_view()
     linked = ["asi_category IS NOT NULL", "asi_category != 'not_applicable'"]
-    count = lambda extra: _scalar(conn, f"SELECT COUNT(*) FROM threats WHERE {_where(view, linked + extra)}")
+    vuln = [f"item_type = '{VULN}'"]
+    count = lambda extra: _scalar(conn, f"SELECT COUNT(*) FROM threats WHERE {_where(view, linked + vuln + extra)}")
     out = {"linked": count([]),
            "agent_specific": count(["asi_category LIKE 'ASI%'"]),
            "classic": count(["asi_category = 'not_agent_specific'"]),
@@ -168,7 +170,13 @@ def axes(conn, view: View = None, item_type: Optional[str] = None,
                             f"GROUP BY {col} ORDER BY count DESC, value", args).fetchall()
         by_conf = dict(conn.execute(f"SELECT {conf}, COUNT(*) FROM threats WHERE {_where(view, cond)} "
                                     f"GROUP BY {conf}", args).fetchall())
-        items = [{"value": r["value"], "count": r["count"]} for r in rows]
+        per_value = collections.defaultdict(dict)
+        for v, c, k in conn.execute(f"SELECT {col}, {conf}, COUNT(*) FROM threats WHERE {_where(view, cond)} "
+                                    f"GROUP BY 1, 2", args):
+            per_value[v][c] = k
+        # each value with its own confidence split: the low-confidence share is visible per bar
+        items = [{"value": r["value"], "count": r["count"],
+                  "by_confidence": {c: per_value[r["value"]].get(c, 0) for c in CONFIDENCES}} for r in rows]
         low = by_conf.get("low", 0)
         out[axis] = {
             "total": n,
@@ -437,11 +445,61 @@ def get_threat(conn, threat_id: str) -> Optional[dict]:
     return row
 
 
+# The three axes as the rules write them: (value, method, confidence). The reason text is not
+# compared: it is an explanation, not the classification.
+DRIFT_AXES = {
+    "weakness": ("weakness_class", "weakness_method", "weakness_confidence"),
+    "ai": ("ai_category", "ai_method", "ai_confidence"),
+    "asi": ("asi_category", "asi_method", "asi_confidence"),
+}
+
+
+def rule_drift(conn, view: View = None) -> dict:
+    """
+    Rows whose stored classification differs from what the current rules give, per axis.
+    Scope: every non-synthetic row classified by the rules (the rows the maintenance scripts
+    may refresh); rows classified by hand (method 'manual') and rows not classified yet on an
+    axis are counted apart, never as a difference. `in_view` repeats the counts for the rows
+    of the view. Read only: nothing is rewritten here (that is `--refresh`, with a backup).
+    """
+    from core.agent_rules import classify_asi
+    from core.classification_rules import classify
+
+    view = view or default_view()
+    in_view = {r[0] for r in conn.execute(f"SELECT id FROM threats WHERE {view.where}")}
+    rows = conn.execute("SELECT * FROM threats WHERE COALESCE(is_synthetic, 0) = 0 ORDER BY id").fetchall()
+    zero = {"checked": 0, "differs": 0, "value_differs": 0}
+    out = {axis: {**zero, "manual": 0, "unclassified": 0, "in_view": dict(zero), "examples": []}
+           for axis in DRIFT_AXES}
+    for r in rows:
+        row = dict(r)
+        now = {**classify(row), **classify_asi(row)}
+        for axis, cols in DRIFT_AXES.items():
+            a = out[axis]
+            if row.get(cols[0]) is None:
+                a["unclassified"] += 1
+                continue
+            if row.get(cols[1]) == "manual":
+                a["manual"] += 1
+                continue
+            scopes = [a, a["in_view"]] if row["id"] in in_view else [a]
+            differs = any(row.get(c) != now[c] for c in cols)
+            for sc in scopes:
+                sc["checked"] += 1
+                sc["differs"] += differs
+                sc["value_differs"] += row.get(cols[0]) != now[cols[0]]
+            if differs and len(a["examples"]) < 20:
+                a["examples"].append({"threat_id": row["threat_id"],
+                                      "stored": [row.get(c) for c in cols], "rules": [now[c] for c in cols]})
+    return {"view": view.describe(), "scope": "non-synthetic rows classified by the rules", **out}
+
+
 def audit(conn, view: View = None) -> dict:
     """Everything the pages show, in one dict - what scripts/audit_counts.py prints."""
     view = view or default_view()
     return {"overview": overview(conn, view), "axes": axes(conn, view), "crosstab": crosstab(conn, view),
-            "products": products(conn, view), "severity": severity(conn, view)}
+            "products": products(conn, view), "severity": severity(conn, view),
+            "rule_drift": rule_drift(conn, view)}
 
 
 assert set(WEAKNESS_CLASSES) >= set(AXES["weakness"]["out_of_category"])

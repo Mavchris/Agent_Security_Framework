@@ -69,6 +69,11 @@ def main(argv=None):
     print("Severity by source: " + "; ".join(f"{src}: " + ", ".join(f"{k} {c}" for k, c in sorted(sev.items(), key=str))
                                             for src, sev in s["by_source_and_severity"].items()))
     print(f"KEV: {s['kev']['count']} (ransomware use known: {s['kev']['ransomware_known']})")
+    d = data["rule_drift"]
+    print("Stored classification differing from the current rules (" + d["scope"] + "): " + "; ".join(
+        f"{axis} {d[axis]['differs']}/{d[axis]['checked']} (value {d[axis]['value_differs']}; "
+        f"in the view {d[axis]['in_view']['differs']}/{d[axis]['in_view']['checked']}; "
+        f"manual {d[axis]['manual']}, unclassified {d[axis]['unclassified']})" for axis in ("weakness", "ai", "asi")))
     return 0
 
 

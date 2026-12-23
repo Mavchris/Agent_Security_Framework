@@ -18,7 +18,7 @@ describe('explanations are written from the figures', () => {
     expect(explainLeader([], (v) => v, 'famille')).toBe('Aucune famille dans cette vue.');
   });
   it('gives the agent figures it is passed', () => {
-    expect(explainAgents(1896, 1557, 312).replace(/\s/g, ' ')).toContain('Sur 1 896 menaces liées à un agent, 1 557 sont des failles classiques et 312');
+    expect(explainAgents(1896, 1557, 312).replace(/\s/g, ' ')).toContain('Sur 1 896 vulnérabilités liées à un agent, 1 557 sont des failles classiques et 312');
   });
   it('says when the first source gives more than half', () => {
     expect(explainSources([{ value: 'NVD', count: 2170 }], 4025)).toBe('NVD fournit plus de la moitié des menaces.');

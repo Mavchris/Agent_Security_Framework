@@ -16,7 +16,7 @@ export interface Page {
 export const PAGES: readonly Page[] = [
   { id: 'overview', name: 'Vue d’ensemble', group: 'VEILLE', href: '/' },
   { id: 'catalogue', name: 'Catalogue', group: 'VEILLE', href: '/catalogue' },
-  { id: 'axes', name: 'Trois axes', group: 'VEILLE' },
+  { id: 'axes', name: 'Trois axes', group: 'VEILLE', href: '/axes' },
   { id: 'products', name: 'Produits', group: 'VEILLE', href: '/produits' },
   { id: 'severity', name: 'Gravité et exploitation', group: 'VEILLE', href: '/gravite' },
   { id: 'method', name: 'Méthode et sources', group: 'VEILLE' },

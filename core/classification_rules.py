@@ -274,6 +274,8 @@ def classify_weakness(row) -> Tuple[str, str, str, str]:
             cls = _first_by(order, classes)
             caps = [e.get("confidence") for c, e in specific if e["class"] == cls and e.get("confidence")]
             conf = "medium" if (len(classes) > 1 or caps) else "high"
+            if cls == "other" and conf == "high":
+                conf = "medium"  # 'other' says the flaw is not named: never high confidence
             why = ", ".join(c for c, e in specific if e["class"] == cls)
             extra = f"; also {sorted(classes - {cls})}" if len(classes) > 1 else ""
             return cls, "cwe_map", conf, f"{why} -> {cls}{extra}"
