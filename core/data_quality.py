@@ -242,10 +242,13 @@ def link_duplicates(conn) -> dict:
                 target[m["id"]] = ref
     changes = [(t, rid) for rid, t in target.items() if current[rid] != t]
     conn.executemany("UPDATE threats SET duplicate_of = ? WHERE id = ?", changes)
+    # the reference shows the most precise AI / agent category of its group (2026-12-24)
+    from core.group_classification import apply_group_classification
     return {
         "groups": linked_groups,
         "linked_rows": sum(1 for t in target.values() if t is not None),
         "changed": len(changes),
+        "group_classification": apply_group_classification(conn),
     }
 
 
@@ -301,6 +304,11 @@ NEW_COLUMNS = [
     # are kept, marked, and left out of the default view (core.views).
     ("advisory_status", "TEXT"),
     ("source_modified_at", "TEXT"),
+    # The classification a duplicate group shows (core.group_classification,
+    # 2026-12-24): when the reference takes a member's more precise AI or
+    # agent category (method 'group'), the threat_id of that member.
+    ("ai_origin", "TEXT"),
+    ("asi_origin", "TEXT"),
 ]
 
 WEAKNESS_CLASSES = ("injection_code", "injection_command", "injection_sql", "xss", "ssrf", "path_traversal",
@@ -310,7 +318,8 @@ WEAKNESS_CLASSES = ("injection_code", "injection_command", "injection_sql", "xss
                     # study, paper, repository); unknown: a flaw with no usable CWE.
                     "not_applicable", "unknown")
 AI_CATEGORIES = tuple(f"LLM{i:02d}" for i in range(1, 11)) + ("adversarial_ml", "not_ai_specific", "unknown")
-CLASSIFICATION_METHODS = ("native", "cwe_map", "keywords", "combined", "manual", "default")
+CLASSIFICATION_METHODS = ("native", "cwe_map", "keywords", "combined", "manual", "default",
+                          "group")  # group: taken from a duplicate (core.group_classification)
 CLASSIFICATION_CONFIDENCES = ("high", "medium", "low")
 PRODUCT_SOURCES = ("cpe", "cna", "package", "repo")
 

@@ -208,6 +208,9 @@ export interface ThreatDetail extends ThreatListItem {
   canonical_id: string | null;
   /** Status at the source (Vague E step 2): published, rejected, withdrawn; null = never checked. */
   advisory_status?: string | null;
+  /** When the category was taken from a duplicate (method 'group'): that duplicate's threat_id. */
+  ai_origin?: string | null;
+  asi_origin?: string | null;
   relevance_reason: string | null;
   weakness_method: string | null;
   ai_method: string | null;
@@ -229,7 +232,7 @@ export interface ThreatDetail extends ThreatListItem {
 }
 
 export interface DriftAxis {
-  checked: number; differs: number; value_differs: number; manual: number; unclassified: number;
+  checked: number; differs: number; value_differs: number; manual: number; group?: number; unclassified: number;
   in_view: { checked: number; differs: number; value_differs: number };
 }
 

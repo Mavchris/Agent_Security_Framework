@@ -98,6 +98,25 @@ class TestWithheldRows(_Run):
         self.assertNotIn("EUVD", collected)  # stays due for the next run
         self.assertIn("NVD", collected)
 
+    def test_withheld_row_is_stored_by_the_next_run(self):
+        """Never lost: the EUVD scraper is not windowed by date (it queries text and
+        pages), so the next run gets the row again; its source stayed due."""
+        with patch.dict(os.environ, {"ASIF_OFFLINE": "1"}):
+            first = self.run_pipeline()
+        self.assertEqual(first["withheld"], 1)
+        self.assertNotIn("EUVD-2026-1", self.rows())
+        second = self.run_pipeline(enrich_get=fake_get)
+        self.assertEqual(second["withheld"], 0)
+        self.assertNotIn("EUVD", second["failed_sources"])
+        weakness, ai, asi, _ = self.rows()["EUVD-2026-1"]
+        self.assertTrue(weakness and ai and asi)
+        self.assertEqual(self.last_run()[0], "success")
+        c = sqlite3.connect(self.db)
+        try:
+            self.assertIn("EUVD", last_collected(c))
+        finally:
+            c.close()
+
     def test_error_in_the_enrichment_of_one_row(self):
         from core import enrichment
         real = enrichment.enrich_rows

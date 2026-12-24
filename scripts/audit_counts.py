@@ -73,7 +73,8 @@ def main(argv=None):
     print("Stored classification differing from the current rules (" + d["scope"] + "): " + "; ".join(
         f"{axis} {d[axis]['differs']}/{d[axis]['checked']} (value {d[axis]['value_differs']}; "
         f"in the view {d[axis]['in_view']['differs']}/{d[axis]['in_view']['checked']}; "
-        f"manual {d[axis]['manual']}, unclassified {d[axis]['unclassified']})" for axis in ("weakness", "ai", "asi")))
+        f"manual {d[axis]['manual']}, from the duplicate group {d[axis].get('group', 0)}, "
+        f"unclassified {d[axis]['unclassified']})" for axis in ("weakness", "ai", "asi")))
     return 0
 
 

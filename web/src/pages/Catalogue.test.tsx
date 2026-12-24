@@ -158,6 +158,20 @@ describe('Catalogue', () => {
     expect(await screen.findByText('Hors de la vue par défaut : avis rejeté ou retiré par sa source.')).toBeInTheDocument();
   });
 
+  it('a category taken from a duplicate names the row it comes from, which opens in the card', async () => {
+    details['NVD-CVE-2023-36189'] = {
+      ...threatDetail, threat_id: 'NVD-CVE-2023-36189', source: 'NVD', ai_category: 'LLM01', ai_method: 'group',
+      ai_confidence: 'medium', ai_origin: 'GHSA-8h5w-f6q9-wg35', excluded_by: [],
+    };
+    details['GHSA-8h5w-f6q9-wg35'] = { ...threatDetail, threat_id: 'GHSA-8h5w-f6q9-wg35', source: 'GHSA', excluded_by: [] };
+    at('?fiche=NVD-CVE-2023-36189');
+    render(<Catalogue />);
+    expect(await screen.findByText(/reprise d’un doublon/)).toBeInTheDocument();
+    expect(screen.getByText(/Classement le plus précis du groupe de doublons, repris de la fiche/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'GHSA-8h5w-f6q9-wg35' }));
+    expect(await screen.findByText('GHSA-8h5w-f6q9-wg35', { selector: '.mono' })).toBeInTheDocument();
+  });
+
   it('a linked duplicate opens in the card; a link that is not http(s) is never followed', async () => {
     at('?fiche=NVD-CVE-2026-110206');
     render(<Catalogue />);

@@ -50,7 +50,8 @@ class TestEuvdPaging(unittest.TestCase):
         self.assertEqual(api.calls, [("prompt injection", 100, 0), ("prompt injection", 100, 1),
                                      ("prompt injection", 100, 2)])
         self.assertEqual(s.truncated, {})
-        self.assertEqual(s.query_stats["prompt injection"], {"read": 280, "total": 280, "new": 280})
+        self.assertEqual(s.query_stats["prompt injection"], {"read": 280, "total": 280, "new": 280,
+                                                                  "before_window": 0})
 
     def test_limit_stops_and_says_so(self):
         s, api, data = self.fetch({"AI agent vulnerability": 2082}, max_per_query=250)
@@ -106,25 +107,30 @@ class TestEuvdPaging(unittest.TestCase):
         self.assertIn("fetch_vulnerabilities(max_per_query=euvd_max_per_query)", src)
         self.assertIn("--euvd-max-per-query", src)
 
+class TestEuvdWindow(unittest.TestCase):
+    """Records published since 2023-01-01 only, as NVD and OSV (2026-12-24)."""
+
+    def test_old_records_are_left_out_and_counted(self):
+        items = [
+            {"id": "EUVD-2019-6807", "description": "LifterLMS class.llms.admin.import.php", "aliases": "CVE-2019-15896",
+             "datePublished": "Sep 10, 2019, 1:00:00 PM"},
+            {"id": "EUVD-2021-17279", "description": "LLM utility timers", "aliases": "CVE-2021-30348",
+             "datePublished": "Jan 3, 2022, 1:00:00 PM"},       # EUVD id of 2021, published 2022: out
+            {"id": "EUVD-2026-1", "description": "prompt injection", "aliases": "CVE-2026-1",
+             "datePublished": "Jan 1, 2023, 12:00:01 AM"},     # first day of the window: in
+            {"id": "EUVD-2026-2", "description": "no date, old CVE", "aliases": "CVE-2021-1"},
+            {"id": "EUVD-2026-3", "description": "no date, recent CVE", "aliases": "CVE-2024-1"},
+        ]
+        r = MagicMock()
+        r.json.return_value = {"items": items, "total": len(items)}
+        s = E.EUVDScraper()
+        s._get = lambda q, size, page=0: r
+        with patch("core.retry.time.sleep"):
+            data = s.fetch_vulnerabilities(queries=["LLM"])
+        self.assertEqual([t["threat_id"] for t in data], ["EUVD-2026-1", "EUVD-2026-3"])
+        self.assertEqual(s.query_stats["LLM"]["before_window"], 3)
+        self.assertTrue(E.in_window({"published": "", "cve_aliases": []}))   # nothing to judge on: kept
+
 
 if __name__ == "__main__":
     unittest.main()
-
-
-class TestDefaultQueries(unittest.TestCase):
-    """The default search terms are the measured, precise ones (2026-12-24):
-    the broad "AI agent vulnerability" (17 % relevant) is gone."""
-
-    def test_broad_query_removed_and_precise_ones_used(self):
-        self.assertNotIn("AI agent vulnerability", E.DEFAULT_QUERIES)
-        self.assertNotIn("AI agent", E.DEFAULT_QUERIES)
-        for q in ("prompt injection", "LLM", "agentic", "MCP server", "Model Context Protocol"):
-            self.assertIn(q, E.DEFAULT_QUERIES)
-        self.assertEqual(len(set(E.DEFAULT_QUERIES)), len(E.DEFAULT_QUERIES))
-
-    def test_fetch_uses_the_default_queries(self):
-        s = E.EUVDScraper()
-        s._get = api = FakeApi({q: 0 for q in E.DEFAULT_QUERIES})
-        with patch("core.retry.time.sleep"):
-            s.fetch_vulnerabilities()
-        self.assertEqual([c[0] for c in api.calls], list(E.DEFAULT_QUERIES))

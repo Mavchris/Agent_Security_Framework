@@ -129,6 +129,7 @@ class TestCreateDatabase(unittest.TestCase):
             'weakness_method', 'weakness_confidence', 'ai_method', 'ai_confidence', 'classification_reason',
             'asi_category', 'asi_method', 'asi_confidence', 'asi_reason',  # agent category (core.agent_rules)
             'advisory_status', 'source_modified_at',  # Vague E step 2 (core.advisory_updates)
+            'ai_origin', 'asi_origin',  # classification shown by a duplicate group (core.group_classification)
         }
         self.assertEqual(columns, expected)
 

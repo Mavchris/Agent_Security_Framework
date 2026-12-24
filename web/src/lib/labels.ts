@@ -173,6 +173,7 @@ export const METHOD_LABELS: Record<string, string> = {
   ai_map: 'déduite de la catégorie IA',
   default: 'valeur par défaut',
   manual: 'relue à la main',
+  group: 'reprise d’un doublon',
 };
 
 export const CONFIDENCE_LABELS: Record<string, string> = { high: 'haute', medium: 'moyenne', low: 'basse' };

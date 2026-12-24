@@ -196,14 +196,16 @@ def reclassify(conn, row: Dict) -> Dict:
     if row.get("weakness_method") != "manual" and row.get("ai_method") != "manual":
         c = classify(row)
         before = {k: row.get(k) for k in ("weakness_class", "ai_category")}
-        conn.execute(f"UPDATE threats SET {', '.join(k + ' = ?' for k in CLASS_COLUMNS)} WHERE id = ? "
+        # a value taken from the duplicate group stays: core.group_classification owns it
+        cols = [k for k in CLASS_COLUMNS if not (row.get("ai_method") == "group" and k.startswith("ai_"))]
+        conn.execute(f"UPDATE threats SET {', '.join(k + ' = ?' for k in cols)} WHERE id = ? "
                      "AND COALESCE(weakness_method, '') != 'manual' AND COALESCE(ai_method, '') != 'manual'",
-                     tuple(c[k] for k in CLASS_COLUMNS) + (row["id"],))
-        row.update({k: c[k] for k in CLASS_COLUMNS})
+                     tuple(c[k] for k in cols) + (row["id"],))
+        row.update({k: c[k] for k in cols})
         done["axes"] = {"before": before, "after": {k: c[k] for k in ("weakness_class", "ai_category")}}
     else:
         done["axes"] = "manual: left as is"
-    if row.get("asi_method") != "manual":
+    if row.get("asi_method") not in ("manual", "group"):
         a = classify_asi(row)
         conn.execute(f"UPDATE threats SET {', '.join(k + ' = ?' for k in ASI_COLUMNS)} WHERE id = ? "
                      "AND COALESCE(asi_method, '') != 'manual'", tuple(a[k] for k in ASI_COLUMNS) + (row["id"],))

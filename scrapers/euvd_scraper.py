@@ -21,6 +21,12 @@ PAGE_SIZE = 100
 # Results kept per query at most; ASIF_EUVD_MAX_PER_QUERY or the pipeline's
 # --euvd-max-per-query change it. A query with more results says so.
 DEFAULT_MAX_PER_QUERY = 1000  # 'MCP server' had 930 results on 2026-12-24
+# Window, as NVD and OSV: records published since 2023-01-01 (maintainer
+# decision 2026-12-24 - the free-text search returned 2019-2021 records whose
+# only "AI" term was a file name: class.llms.admin, llm.php). With no
+# publication date, a CVE alias from 2023 or later proves the window (a CVE
+# is published in its year or later); with neither, the record is kept.
+SINCE = "2023-01-01"
 
 
 # Search terms. EUVD's free-text search is broad (it matches the words
@@ -44,6 +50,16 @@ DEFAULT_QUERIES = (
     "MCP server",
     "Model Context Protocol",
 )
+
+
+def in_window(threat, since=SINCE):
+    """The record was published since `since` (YYYY-MM-DD)."""
+    published = threat.get("published") or ""
+    if published:
+        return published >= since
+    years = [int(a[4:8]) for a in threat.get("cve_aliases") or []
+             if a.upper().startswith("CVE-") and a[4:8].isdigit()]
+    return not years or min(years) >= int(since[:4])
 
 
 def max_per_query_default():
@@ -110,7 +126,7 @@ class EUVDScraper(BaseScraper):
 
         for idx, query in enumerate(queries, 1):
             print(f"    - Searching: '{query}'...")
-            read, found, total, page = 0, 0, None, 0
+            read, found, total, page, early = 0, 0, None, 0, 0
             try:
                 while read < limit:
                     # always PAGE_SIZE: the API places page p at offset p * size
@@ -125,8 +141,12 @@ class EUVDScraper(BaseScraper):
                         euvd_id = item.get("id")
                         if not euvd_id or euvd_id in seen_ids:
                             continue
-                        self.data.append(self._to_threat(item, query))
+                        threat = self._to_threat(item, query)
                         seen_ids.add(euvd_id)
+                        if not in_window(threat):
+                            early += 1
+                            continue
+                        self.data.append(threat)
                         found += 1
                     read += len(items)
                     page += 1
@@ -135,8 +155,8 @@ class EUVDScraper(BaseScraper):
             except Exception as e:
                 self._record_error(e)
             total = read if total is None else total
-            self.query_stats[query] = {"read": read, "total": total, "new": found}
-            print(f"      Found {found} new entries ({read} of {total} read)")
+            self.query_stats[query] = {"read": read, "total": total, "new": found, "before_window": early}
+            print(f"      Found {found} new entries ({read} of {total} read, {early} published before {SINCE})")
             if total > read and read >= limit:
                 self.truncated[query] = {"read": read, "total": total}
                 print(f"      [WARN] limit {limit} reached: {total - read} older results not read")

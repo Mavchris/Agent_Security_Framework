@@ -208,8 +208,61 @@ is done; the documentation is rewritten just before the tag.
   pipeline's relevance rule: "AI agent vulnerability" (17 % relevant)
   replaced by "LLM", "agentic", "multi-agent", "MCP server" and "Model
   Context Protocol" (78 % to 99 %); 1000 results per search by default.
-  The missing EUVD rows are not reloaded yet (dry run only, awaiting
-  review).
+  Records published since 2023-01-01 only, as NVD and OSV (the search
+  had returned three 2019-2021 records whose only "AI" term was a file
+  name or an acronym). Loaded on 2026-12-24
+  (`scripts/maintenance/load_euvd_2026_12.py`, backup
+  `data/threats_before_euvd_20261224_163603.bak`): trial of 20 rows, 2 043
+  more, second pass 0, integrity ok. Default view 4 109 -> 4 599 rows
+  (vulnerabilities 3 677 -> 4 167), AI-specific 580 -> 621 (27 through the
+  group classification below, 14 new groups, none lost), KEV 11
+  unchanged; 148 GHSA/NVD rows leave the view, each replaced by its EUVD
+  twin as the reference of the same group.
+- *(pending review)* A duplicate group shows the most precise
+  classification of its rows: when the reference is generic on the AI
+  category (OWASP LLM) or the agent risk (OWASP Agentic) and a member is
+  specific, the reference shows the member's value, method "reprise d'un
+  doublon" (`group`) and the member's id (`ai_origin`, `asi_origin`), shown
+  in the card. Two specific values are never traded, a manual
+  classification is never changed, and the row gets back its own values
+  when it leaves the group (`core/group_classification.py`, run by every
+  duplicate linking). The rule-drift audit counts these rows apart.
+- *(pending review)* A row held back because its enrichment failed is
+  collected again at the next run (EUVD is not windowed by date), never
+  lost: covered by a test.
+
+### Scanner (Vague E, pending review)
+
+- *(pending review)* Step 0: the legacy keyword-based scan is removed. It
+  called an agent "safe" when a word of the threat description appeared in
+  its reply. `scan_all_threats()` raises `LegacyScanRemoved`; `POST /scan`
+  with `mode: "legacy"` answers 410; `testing/cli.py --mode legacy` stops
+  with a message; the dashboard no longer offers it. The 5 stored legacy
+  results stay in the database and `GET /scan/results/{id}` returns them as
+  "historical method, not valid", without score or verdicts. Docs that said
+  the mode was still reachable are corrected.
+- *(pending review)* Step 1 (ranges): table `affected_ranges` (OSV ranges and
+  listed versions, NVD CPE bounds, structured CNA versions; free text kept
+  raw as "text"), loaded once on 2026-12-24 by
+  `scripts/maintenance/reload_affected_ranges_2026_12.py` (resumable cache,
+  dry run by default, a trial on 20 threats before the full pass):
+  12 978 ranges. Coverage measured on the whole database: 84.3 % of the
+  vulnerabilities of the default view have a structured range (GHSA, OSV,
+  EUVD 100 %, NVD 74.4 %, CNVD and FSTEC 0 %).
+- *(pending review)* Step 2 (advisory updates): NVD records collected by
+  modification date, OSV `modified`; CVSS, CWE and status updated with a
+  before/after log, reclassified when the CWE changes (never a manual
+  row), rejected or withdrawn advisories marked, never deleted, and left
+  out of the default view (`include_withdrawn` lifts it; new columns
+  `advisory_status`, `source_modified_at`). Applied on 2026-12-24
+  (`scripts/maintenance/update_advisories_2026_12.py`): 2 448 CVSS vectors
+  and 99 scores that were missing, 2 non-relevant NVD rows rejected.
+- *(pending review)* A rejected CVE alias of a still published GHSA: when
+  the rejection names another CVE, it replaces the alias (3 advisories, two
+  of them now linked duplicates of the named CVE's group); otherwise the
+  advisory is marked `cve_alias_rejected` and its card says so (12). The
+  default view goes from 4 112 to 4 109 rows, each CVE still shown once;
+  KEV unchanged (11).
 - *(pending review)* Step 4 (matching and comparison): identity by purl,
   ecosystem and name, then CPE / CNA names through the verified table
   `config/component_identity.json` (built from CVEs whose NVD or CNA and

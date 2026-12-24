@@ -460,8 +460,10 @@ def rule_drift(conn, view: View = None) -> dict:
     """
     Rows whose stored classification differs from what the current rules give, per axis.
     Scope: every non-synthetic row classified by the rules (the rows the maintenance scripts
-    may refresh); rows classified by hand (method 'manual') and rows not classified yet on an
-    axis are counted apart, never as a difference. `in_view` repeats the counts for the rows
+    may refresh); rows classified by hand (method 'manual'), rows showing a value taken from a
+    duplicate (method 'group', core.group_classification - compared on their own values instead
+    would always differ) and rows not classified yet on an axis are counted apart, never as a
+    difference. `in_view` repeats the counts for the rows
     of the view. Read only: nothing is rewritten here (that is `--refresh`, with a backup).
     """
     from core.agent_rules import classify_asi
@@ -471,11 +473,15 @@ def rule_drift(conn, view: View = None) -> dict:
     in_view = {r[0] for r in conn.execute(f"SELECT id FROM threats WHERE {view.where}")}
     rows = conn.execute("SELECT * FROM threats WHERE COALESCE(is_synthetic, 0) = 0 ORDER BY id").fetchall()
     zero = {"checked": 0, "differs": 0, "value_differs": 0}
-    out = {axis: {**zero, "manual": 0, "unclassified": 0, "in_view": dict(zero), "examples": []}
+    out = {axis: {**zero, "manual": 0, "group": 0, "unclassified": 0, "in_view": dict(zero), "examples": []}
            for axis in DRIFT_AXES}
     for r in rows:
         row = dict(r)
-        now = {**classify(row), **classify_asi(row)}
+        own = classify(row)
+        # the agent rule reads the AI category: the row's own one, not a value taken from its group
+        asi_input = {**row, **{k: own[k] for k in ("ai_category", "ai_method", "ai_confidence")}} \
+            if row.get("ai_method") == "group" else row
+        now = {**own, **classify_asi(asi_input)}
         for axis, cols in DRIFT_AXES.items():
             a = out[axis]
             if row.get(cols[0]) is None:
@@ -483,6 +489,9 @@ def rule_drift(conn, view: View = None) -> dict:
                 continue
             if row.get(cols[1]) == "manual":
                 a["manual"] += 1
+                continue
+            if row.get(cols[1]) == "group":
+                a["group"] += 1
                 continue
             scopes = [a, a["in_view"]] if row["id"] in in_view else [a]
             differs = any(row.get(c) != now[c] for c in cols)
