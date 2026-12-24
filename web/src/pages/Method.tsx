@@ -2,7 +2,7 @@ import { useJson } from '../api/client';
 import type { DriftAxis, Method, MethodSource } from '../api/types';
 import { Attribution } from '../components/Attribution';
 import { ViewBadge } from '../components/ViewBadge';
-import { fmt, frDate, pct } from '../lib/format';
+import { fmt, frDate, pct, safeUrl } from '../lib/format';
 
 /** The four statuses of a source, in this order, with what each one means. */
 export const STATUS_LABELS: Record<MethodSource['status'], { title: string; note: string }> = {
@@ -123,6 +123,14 @@ function Sources({ data }: { data: Method }) {
   );
 }
 
+/** The licence, linked to the official page it was checked on (http/https only). */
+function LicenceText({ s }: { s: MethodSource }) {
+  const href = safeUrl(s.licence_url);
+  const text = licenceNote(s);
+  if (!href || !text) return <>{text}</>;
+  return <a className="theme-link" href={href} target="_blank" rel="noopener noreferrer">{text}</a>;
+}
+
 function SourceRow({ s }: { s: MethodSource }) {
   const run = s.last_collection;
   return (
@@ -134,7 +142,7 @@ function SourceRow({ s }: { s: MethodSource }) {
         {s.db_sources.length > 1 && <span className="xsmall block muted">lignes : {s.db_sources.join(', ')}</span>}
       </th>
       <td data-label="Licence" className="small">
-        {licenceNote(s)}
+        <LicenceText s={s} />
         {s.licence && !s.licence_checked && <span className="badge badge-warn">à vérifier</span>}
       </td>
       <td data-label="Fréquence" className="small">{s.frequency ?? <span className="muted">–</span>}</td>

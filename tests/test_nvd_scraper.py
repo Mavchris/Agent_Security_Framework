@@ -137,11 +137,11 @@ class TestNVDScraper(unittest.TestCase):
         self._scraper().fetch_cves(keywords=["LLM"])
         with open(self.state, encoding="utf-8") as f:
             self.assertEqual(json.load(f)["last_collected_until"], "2026-12-10T00:00:00.000")
-        # next run starts where the last one stopped
+        # next run starts where the last one stopped, minus the overlap that catches CVEs indexed late
         self.NOW = datetime(2026, 12, 20, tzinfo=timezone.utc)
         mock_get.reset_mock()
         self._scraper().fetch_cves(keywords=["LLM"])
-        self.assertEqual(mock_get.call_args.kwargs["params"]["pubStartDate"], "2026-12-10T00:00:00.000")
+        self.assertEqual(mock_get.call_args.kwargs["params"]["pubStartDate"], "2026-12-08T00:00:00.000")
 
     @patch("scrapers.nvd_scraper.requests.get")
     def test_error_or_truncation_keeps_state(self, mock_get):

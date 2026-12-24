@@ -169,7 +169,7 @@ export const axisReference: AxisReference = {
 };
 
 const src = (p: Partial<MethodSource> & Pick<MethodSource, 'id' | 'name' | 'status'>): MethodSource => ({
-  db_sources: [], pipeline: null, content: 'contenu', licence: null, licence_checked: null, frequency: null, url: null,
+  db_sources: [], pipeline: null, content: 'contenu', licence: null, licence_checked: null, licence_url: null, frequency: null, url: null,
   rows: 0, synthetic: 0, in_view: 0, last_collection: null, last_row_collected: null, ...p,
 });
 const drift = (differs: number) => ({ checked: 5451, differs, value_differs: differs, manual: 0, unclassified: 0,
@@ -183,7 +183,7 @@ export const method: Method = {
           licence: 'CC BY 4.0', licence_checked: '2026-12-11', frequency: 'prévue chaque jour', url: 'https://osv.dev/',
           rows: 1964, in_view: 1402, last_collection: { finished_at: '2026-12-14T10:28:57+00:00', status: 'success', count: 1964, failed: false } }),
     src({ id: 'kev', name: 'CISA KEV (enrichissement)', status: 'kept', pipeline: 'KEV', licence: 'CC0 1.0',
-          licence_checked: '2026-12-11', frequency: 'quotidien', kev: { marked: 16, marked_in_view: 11 } }),
+          licence_checked: '2026-12-11', licence_url: 'https://www.cisa.gov/sites/default/files/licenses/kev/license.txt', frequency: 'quotidien', kev: { marked: 16, marked_in_view: 11 } }),
     src({ id: 'euvd', name: 'EUVD (ENISA)', status: 'filtered', db_sources: ['EUVD'], pipeline: 'EUVD', licence: 'ENISA',
           frequency: 'prévue chaque jour', rows: 185, in_view: 12,
           last_collection: { finished_at: '2026-12-14T10:28:57+00:00', status: 'partial', count: 0, failed: true } }),

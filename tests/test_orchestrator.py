@@ -199,7 +199,7 @@ class TestValidateDataQuality(OrchestratorTestBase):
 
 class TestDeduplicateThreats(OrchestratorTestBase):
 
-    def test_removes_duplicates_keeps_the_latest(self):
+    def test_reports_duplicates_and_deletes_nothing(self):
         conn = sqlite3.connect(self.db_path)
         conn.execute(
             "CREATE TABLE threats (id INTEGER PRIMARY KEY AUTOINCREMENT, "
@@ -212,13 +212,20 @@ class TestDeduplicateThreats(OrchestratorTestBase):
         conn.close()
 
         orch = self._fresh_orchestrator()
-        self.assertTrue(orch.deduplicate_threats())
+        with self.assertLogs(level="WARNING") as logs:
+            self.assertTrue(orch.deduplicate_threats())
+        self.assertIn("1 threat_id en plusieurs exemplaires", "\n".join(logs.output))
 
         conn = sqlite3.connect(self.db_path)
         rows = [r[0] for r in conn.execute("SELECT threat_id FROM threats ORDER BY id").fetchall()]
         conn.close()
-        # Only the higher-id (later) DUP-1 row survives.
-        self.assertEqual(rows, ['DUP-1', 'UNIQUE-1'])
+        # The weekly maintenance never deletes a row (disabled 2026-12-23).
+        self.assertEqual(rows, ['DUP-1', 'DUP-1', 'UNIQUE-1'])
+
+    def test_maintenance_has_no_delete_statement(self):
+        import orchestrator
+        with open(orchestrator.__file__, encoding="utf-8") as f:
+            self.assertNotIn("DELETE FROM", f.read().upper())
 
     def test_returns_false_on_db_error(self):
         conn = sqlite3.connect(self.db_path)

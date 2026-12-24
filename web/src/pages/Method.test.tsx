@@ -71,6 +71,13 @@ describe('Méthode et sources', () => {
     expect(screen.getByRole('link', { name: 'CISA KEV' })).toHaveAttribute('rel', 'noopener noreferrer');
   });
 
+  it('a checked licence links to the official page it was checked on', async () => {
+    render(<MethodPage />);
+    const link = await screen.findByRole('link', { name: 'CC0 1.0 (vérifiée le 11 déc. 2026)' });
+    expect(link).toHaveAttribute('href', 'https://www.cisa.gov/sites/default/files/licenses/kev/license.txt');
+    expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+  });
+
   it('a licence: checked with its date, or plain (the badge marks it to check)', () => {
     expect(licenceNote(method.sources[0]!)).toBe('CC BY 4.0 (vérifiée le 11 déc. 2026)');
     expect(licenceNote(method.sources[2]!)).toBe('ENISA');

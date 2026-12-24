@@ -41,14 +41,18 @@ class TestDueSources(unittest.TestCase):
 
     def test_frequencies_asked(self):
         self.assertEqual(PLANNED, {"NVD": "daily", "OSV": "daily", "EUVD": "daily", "KEV": "daily",
+                                   "CIRCL": "daily", "GitHub": "weekly", "ArXiv": "weekly", "CVE": "weekly",
                                    "ATLAS": "monthly"})
+        from core.data_quality import DISABLED_SOURCES, SYNTHETIC_SOURCES
         from pipeline.process import PIPELINE_SOURCES
+        real = [s for s in PIPELINE_SOURCES if s not in DISABLED_SOURCES and s not in SYNTHETIC_SOURCES]
+        self.assertEqual(sorted(real), sorted(PLANNED))  # every real, enabled source is planned
         for s in list(PLANNED) + list(NOT_PLANNED):
             self.assertIn(s, PIPELINE_SOURCES)
         self.assertFalse(set(PLANNED) & set(NOT_PLANNED))
 
     def test_never_collected_is_due(self):
-        self.assertEqual(due_sources(self.conn, NOW)["due"], ["NVD", "OSV", "EUVD", "KEV", "ATLAS"])
+        self.assertEqual(due_sources(self.conn, NOW)["due"], list(PLANNED))
 
     def test_not_fetched_again_before_its_interval(self):
         counts = {s: 1 for s in PLANNED}
@@ -57,7 +61,7 @@ class TestDueSources(unittest.TestCase):
         # the previous night, a little later than tonight's start: daily sources due, ATLAS not
         self.conn.execute("DELETE FROM collection_runs")
         add_run(self.conn, NOW - timedelta(hours=23, minutes=40), counts=counts)
-        self.assertEqual(due_sources(self.conn, NOW)["due"], ["NVD", "OSV", "EUVD", "KEV"])
+        self.assertEqual(due_sources(self.conn, NOW)["due"], ["NVD", "OSV", "EUVD", "KEV", "CIRCL"])
 
     def test_atlas_monthly(self):
         add_run(self.conn, NOW - timedelta(days=27), counts={"ATLAS": 227})
@@ -65,10 +69,17 @@ class TestDueSources(unittest.TestCase):
         self.assertIn("ATLAS", due_sources(self.conn, NOW + timedelta(days=1, minutes=1))["due"])
         self.assertEqual(FREQUENCIES["monthly"], timedelta(days=28))
 
+    def test_weekly_every_seventh_night(self):
+        add_run(self.conn, NOW - timedelta(days=6, hours=1), counts={"GitHub": 3, "ArXiv": 4, "CVE": 5})
+        self.assertNotIn("GitHub", due_sources(self.conn, NOW)["due"])
+        later = NOW + timedelta(days=1) - timedelta(minutes=20)  # 7th night, started a little earlier
+        self.assertEqual([s for s in due_sources(self.conn, later)["due"] if PLANNED[s] == "weekly"],
+                         ["GitHub", "ArXiv", "CVE"])
+
     def test_failed_source_stays_due_and_partial_run_counts_for_the_others(self):
         add_run(self.conn, NOW - timedelta(hours=2), status="partial",
                 counts={"NVD": 0, "OSV": 12, "EUVD": 3, "KEV": 1800}, failed=["NVD"])
-        self.assertEqual(due_sources(self.conn, NOW)["due"], ["NVD", "ATLAS"])
+        self.assertEqual(due_sources(self.conn, NOW)["due"], [s for s in PLANNED if s not in ("OSV", "EUVD", "KEV")])
 
     def test_unfinished_or_failed_runs_do_not_count(self):
         add_run(self.conn, NOW - timedelta(hours=2), status="failed", counts={"NVD": 5})
@@ -117,10 +128,10 @@ class TestRunner(unittest.TestCase):
 
     def test_collects_only_due_sources_and_logs(self):
         self.assertEqual(self.main(self.stub()), R.EXIT_OK)
-        self.assertEqual(self.calls, [{"only": ["NVD", "OSV", "EUVD", "KEV"], "db_path": self.db,
+        self.assertEqual(self.calls, [{"only": ["NVD", "OSV", "EUVD", "KEV", "CIRCL"], "db_path": self.db,
                                        "trigger": "scheduled"}])
         log = self.log_text()
-        self.assertIn("Sources to collect: NVD, OSV, EUVD, KEV", log)
+        self.assertIn("Sources to collect: NVD, OSV, EUVD, KEV, CIRCL", log)
         self.assertIn("Exit code 0", log)
 
     def test_nothing_due_runs_nothing(self):
@@ -205,8 +216,8 @@ class TestWrappers(unittest.TestCase):
         for text in (sh, ps1):
             self.assertNotRegex(text, r"(?i)(api_?key|token)\s*=")
 
-    def _run(self, cmd):
-        env = dict(os.environ, ASIF_PYTHON=sys.executable)
+    def _run(self, cmd, python=None):
+        env = dict(os.environ, ASIF_PYTHON=python or sys.executable)
         return subprocess.run(cmd, cwd=ROOT, env=env, capture_output=True, text=True, timeout=120)
 
     @unittest.skipUnless(shutil.which("sh") and os.name != "nt", "POSIX shell")
@@ -214,6 +225,31 @@ class TestWrappers(unittest.TestCase):
         r = self._run(["sh", os.path.join(ROOT, "scripts", "run_collection.sh"), "--help"])
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertIn("--dry-run", r.stdout)
+
+    @unittest.skipUnless(shutil.which("sh") and os.name != "nt", "POSIX shell")
+    def test_sh_wrapper_says_when_no_python_works(self):
+        r = self._run(["sh", os.path.join(ROOT, "scripts", "run_collection.sh"), "--help"],
+                      python=os.path.join(ROOT, "no-such-python"))
+        self.assertEqual(r.returncode, 5)
+        self.assertIn("no usable Python found", r.stderr)
+
+    @unittest.skipUnless(os.name == "nt" and shutil.which("powershell"), "Windows PowerShell")
+    def test_ps1_wrapper_says_when_no_python_works(self):
+        r = self._run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
+                       os.path.join(ROOT, "scripts", "run_collection.ps1"), "--help"],
+                      python=os.path.join(ROOT, "no-such-python.exe"))
+        self.assertEqual(r.returncode, 5)
+        self.assertIn("no usable Python found", r.stderr)
+
+    def test_wrappers_skip_the_store_shortcut_and_check_dependencies(self):
+        sh = open(os.path.join(ROOT, "scripts", "run_collection.sh"), encoding="utf-8").read()
+        ps1 = open(os.path.join(ROOT, "scripts", "run_collection.ps1"), encoding="utf-8").read()
+        self.assertIn(".venv/Scripts/python.exe", sh)
+        self.assertIn("py -3", sh)
+        self.assertIn("import sys, requests, dotenv", sh)
+        self.assertIn("WindowsApps", ps1)
+        self.assertIn("import sys, requests, dotenv", ps1)
+        self.assertLess(sh.index(".venv/Scripts/python.exe"), sh.index("command -v py "))
 
     @unittest.skipUnless(os.name == "nt" and shutil.which("powershell"), "Windows PowerShell")
     def test_ps1_wrapper_runs(self):

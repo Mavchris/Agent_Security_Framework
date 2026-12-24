@@ -15,7 +15,8 @@ from the repository root.
   token patterns, are replaced by *** on the console and in the log.
 
 Exit codes: 0 done (or nothing due), 1 the run failed, 3 the write lock is
-taken (or stale), 4 at least one source failed (the others were stored).
+taken (or stale), 4 at least one source failed (the others were stored);
+the wrappers return 5 when they find no usable Python.
 
     python scripts/run_collection.py [--dry-run] [--db PATH]
 """
@@ -95,6 +96,7 @@ def collect(db_path, dry_run=False, now=None, run=None) -> int:
     """The run itself, inside the log; returns the exit code."""
     print(f"Planned collection, {datetime.now(timezone.utc).isoformat(timespec='seconds')}")
     print(f"Database: {db_path}")
+    print(f"Python: {sys.executable} ({sys.version.split()[0]})")
     try:
         with write_lock("scheduled collection", db_path):
             if os.path.exists(db_path):

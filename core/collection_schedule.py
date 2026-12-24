@@ -9,24 +9,25 @@ that finished (success or partial): a source that failed stays due and is
 tried again at the next run; a source collected in a partial run is not
 fetched again before its interval.
 
-Frequencies (the brief of Vague D1 part 5):
-- daily: NVD, GHSA/OSV (pipeline source "OSV"), EUVD and the CISA KEV
-  catalogue. Interval 20 hours, so a nightly run is never skipped because the
-  previous night's run ended a little later.
+Frequencies (chosen by the maintainer, 2026-12-23):
+- daily: NVD, GHSA/OSV (pipeline source "OSV"), EUVD, the CISA KEV catalogue
+  and CIRCL. Interval 20 hours, so a nightly run is never skipped because
+  the previous night's run ended a little later.
+- weekly: GitHub, ArXiv, CVE. Interval 6 days 20 hours (every 7th night).
 - monthly: MITRE ATLAS (one release a month). Interval 28 days.
 
-The other pipeline sources (CVE, GitHub, ArXiv, CIRCL) are not planned: they
-are collected by hand (python pipeline/process.py --only ...). Synthetic and
-disabled sources are never planned.
+Every real, enabled pipeline source is planned. Synthetic and disabled
+sources are never planned.
 """
 
 import json
 from datetime import datetime, timedelta, timezone
 from typing import Optional
 
-FREQUENCIES = {"daily": timedelta(hours=20), "monthly": timedelta(days=28)}
-PLANNED = {"NVD": "daily", "OSV": "daily", "EUVD": "daily", "KEV": "daily", "ATLAS": "monthly"}
-NOT_PLANNED = ("CVE", "GitHub", "ArXiv", "CIRCL")
+FREQUENCIES = {"daily": timedelta(hours=20), "weekly": timedelta(days=6, hours=20), "monthly": timedelta(days=28)}
+PLANNED = {"NVD": "daily", "OSV": "daily", "EUVD": "daily", "KEV": "daily", "CIRCL": "daily",
+           "GitHub": "weekly", "ArXiv": "weekly", "CVE": "weekly", "ATLAS": "monthly"}
+NOT_PLANNED = ()
 
 
 def _parse(ts: str) -> datetime:

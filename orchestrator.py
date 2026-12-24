@@ -224,46 +224,35 @@ class PipelineOrchestrator:
                 conn.close()
     
     def deduplicate_threats(self):
-        """Dédupliquer les menaces. Returns True on success, False on a
-        DB error - surfaced to run_weekly_pipeline() instead of being
-        swallowed here silently."""
-        logger.info("🧹 Déduplication menaces...")
+        """Contrôle des doublons, en lecture seule. Returns True on success,
+        False on a DB error.
+
+        It used to DELETE every row but the latest of each threat_id. That
+        deletion is disabled (2026-12-23): rows are never deleted. threat_id
+        is UNIQUE in the schema, and duplicates across sources are linked by
+        the pipeline (core.data_quality.link_duplicates, duplicate_of), not
+        removed. This step now only counts and reports threat_ids present
+        more than once."""
+        logger.info("🧹 Contrôle des doublons (lecture seule, aucune suppression)...")
 
         conn = None
-        from core.write_lock import write_lock
         try:
-            lock = write_lock("orchestrator: deduplicate", self.db_path)
-            lock.__enter__()
-        except Exception as e:
-            logger.error(f"  Déduplication non lancée (verrou d'écriture pris): {e}")
-            return False
-        try:
-            conn = sqlite3.connect(self.db_path)
-            cursor = conn.cursor()
-
-            # Trouver et supprimer les doublons (garder le plus récent)
-            cursor.execute('''
-                DELETE FROM threats
-                WHERE id NOT IN (
-                    SELECT MAX(id) FROM threats GROUP BY threat_id
-                )
-            ''')
-
-            deleted = cursor.rowcount
-            conn.commit()
-
-            logger.info(f"  ✅ {deleted} doublons supprimés")
+            conn = sqlite3.connect(f"file:{os.path.abspath(self.db_path)}?mode=ro", uri=True)
+            dup = conn.execute(
+                "SELECT COUNT(*) FROM (SELECT threat_id FROM threats GROUP BY threat_id HAVING COUNT(*) > 1)"
+            ).fetchone()[0]
+            if dup:
+                logger.warning(f"  ⚠️ {dup} threat_id en plusieurs exemplaires : signalés, rien n'est supprimé")
+            else:
+                logger.info("  ✅ Aucun threat_id en double")
             return True
 
         except Exception as e:
-            logger.error(f"  Erreur déduplication: {e}")
+            logger.error(f"  Erreur contrôle des doublons: {e}")
             return False
         finally:
-            # See get_threat_count() above - conn.close() used to only run
-            # on the success path, leaking the connection on a query error.
             if conn is not None:
                 conn.close()
-            lock.__exit__(None, None, None)
 
     def generate_weekly_report(self):
         """Générer rapport hebdomadaire. Returns True on success, False

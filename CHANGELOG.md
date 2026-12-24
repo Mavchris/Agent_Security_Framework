@@ -145,6 +145,37 @@ is done; the documentation is rewritten just before the tag.
 - Overview: alert when the last successful collection is more than 48 hours
   old, or missing (`collection_freshness` in `/v1/overview`).
 
+### Collection fixes
+
+- `run_collection.sh` and `.ps1` take the first Python
+  that runs and imports the project's dependencies: `ASIF_PYTHON`, the
+  project `.venv` (`Scripts/python.exe` or `bin/python`), `py -3`, `python3`,
+  `python`; the Microsoft Store shortcut is skipped; exit code 5 with a clear
+  message when none works. The log names the interpreter used.
+- Planned frequencies: CIRCL daily; GitHub, ArXiv and CVE
+  weekly (6 days 20 hours); every real, enabled source is now planned.
+- The orchestrator's weekly "deduplication" no longer
+  deletes rows (it deleted all but the latest row of each `threat_id`): it
+  counts and reports them, read-only. It never ran: no weekly run in
+  `logs/orchestrator.log`, and `threat_id` has been `UNIQUE` and never
+  NULL in every backup since 2026-03, so it could not have deleted a row.
+- NVD: each run starts 2 days before the end of the last
+  one; CVE-2026-128527 (published 22:19, not yet searchable at 22:26) would
+  otherwise have been skipped for good.
+- EUVD: every page of each search (100 per page, the API
+  maximum), up to 500 results per search (`--euvd-max-per-query`,
+  `ASIF_EUVD_MAX_PER_QUERY`), with a warning when a search has more; it read
+  25 only. The reload of the missing rows is not done yet (a first attempt
+  was rolled back: it hid relevant rows behind duplicate links).
+- Pipeline console: step 2 no longer prints the
+  `threat_type` distribution (legacy field); step 3 prints the three axes of
+  the new rows.
+- "Données à rafraîchir" banner in orange (text 7.01:1 on
+  its background, tested; red stays for KEV). Licences checked on the
+  official pages on 2026-12-23: arXiv metadata CC0 1.0, MITRE ATT&CK
+  licence; linked from the Méthode et sources page. NVD, CVE, EUVD, CIRCL
+  and GitHub stay "à vérifier".
+
 ### Old routes and `threat_type` (step 8)
 
 - `/threats`, `/stats` and `/sources` read the default view, like `/v1`

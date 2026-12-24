@@ -25,6 +25,7 @@ STATUSES = ("kept", "filtered", "disabled", "dropped")
 # Frequencies of the planned collection (core.collection_schedule, scripts/run_collection.*):
 # the page reads them from there, so the two cannot drift apart.
 FREQUENCY_TEXT = {"daily": "quotidienne (collecte planifiée, au plus une fois en 20 h)",
+                  "weekly": "hebdomadaire (collecte planifiée, au plus une fois en 6 jours 20 h)",
                   "monthly": "mensuelle (collecte planifiée, au plus une fois en 28 jours)"}
 ON_DEMAND = "à la demande (hors collecte planifiée)"
 
@@ -41,6 +42,7 @@ SOURCES: List[dict] = [
     {"id": "kev", "name": "CISA KEV (enrichissement)", "status": "kept", "db_sources": [], "pipeline": "KEV",
      "content": "Catalogue des vulnérabilités exploitées : n’ajoute aucune ligne, marque les vulnérabilités dont la CVE y figure.",
      "licence": "CC0 1.0", "licence_checked": "2026-12-11",
+     "licence_url": "https://www.cisa.gov/sites/default/files/licenses/kev/license.txt",
      "frequency": None, "url": "https://www.cisa.gov/known-exploited-vulnerabilities-catalog"},
     # --- filtered: collected by AI search terms, then the relevance rules decide ---
     {"id": "nvd", "name": "NVD (NIST)", "status": "filtered", "db_sources": ["NVD"], "pipeline": "NVD",
@@ -64,12 +66,15 @@ SOURCES: List[dict] = [
      "licence": "métadonnées de dépôts publics", "licence_checked": None, "frequency": None, "url": "https://github.com/"},
     {"id": "arxiv", "name": "arXiv", "status": "filtered", "db_sources": ["ArXiv"], "pipeline": "ArXiv",
      "content": "Articles de recherche sur la sécurité de l’IA et des agents, via l’API officielle.",
-     "licence": "métadonnées arXiv ; chaque article garde sa licence", "licence_checked": None, "frequency": None,
+     "licence": "CC0 1.0 pour les métadonnées descriptives ; chaque article garde sa licence",
+     "licence_checked": "2026-12-23", "licence_url": "https://info.arxiv.org/help/api/tou.html", "frequency": None,
      "url": "https://arxiv.org/"},
     # --- disabled: off, rows kept in the database, out of the default view ---
     {"id": "attack", "name": "MITRE ATT&CK", "status": "disabled", "db_sources": ["MITRE ATT&CK"], "pipeline": None,
      "content": "Désactivée le 2026-12-11, remplacée par MITRE ATLAS : matrice généraliste, 1 ligne sur 51 liée à l’IA.",
-     "licence": "conditions d’utilisation MITRE ATT&CK", "licence_checked": None, "frequency": None,
+     "licence": "licence MITRE ATT&CK (gratuite, recherche et usage commercial ; reproduire la mention de copyright MITRE)",
+     "licence_checked": "2026-12-23",
+     "licence_url": "https://attack.mitre.org/resources/legal-and-branding/terms-of-use/", "frequency": None,
      "url": "https://attack.mitre.org/"},
     {"id": "censys", "name": "Censys", "status": "disabled", "db_sources": ["Censys"], "pipeline": None,
      "content": "Données factices : n’a jamais interrogé la vraie API. Hors vue (lignes « synthétiques »).",
@@ -165,6 +170,7 @@ LIMITS: List[str] = [
 
 def _with_frequency(source: dict) -> dict:
     from core.collection_schedule import PLANNED
+    source = {"licence_url": None, **source}
     if source["status"] not in ("kept", "filtered"):
         return source
     freq = PLANNED.get(source["pipeline"])

@@ -45,6 +45,23 @@ class TestRegistry(unittest.TestCase):
                 self.assertIn(s["pipeline"], NOT_PLANNED, s["id"])
                 self.assertEqual(s["frequency"], M.ON_DEMAND, s["id"])
 
+    def test_licence_links(self):
+        for s in M.SOURCES:
+            self.assertIn("licence_url", s, s["id"])
+            if s["licence_url"]:
+                self.assertTrue(s["licence_url"].startswith("https://"), s["id"])
+                self.assertTrue(s["licence_checked"], s["id"])
+        by = {s["id"]: s for s in M.SOURCES}
+        # checked on the official pages, 2026-12-23
+        self.assertEqual(by["arxiv"]["licence_checked"], "2026-12-23")
+        self.assertIn("CC0 1.0", by["arxiv"]["licence"])
+        self.assertEqual(by["attack"]["licence_checked"], "2026-12-23")
+        # their official pages state no reuse terms for the data (or could not be read): badge kept
+        for sid in ("nvd", "euvd", "cve", "circl", "github"):
+            self.assertIsNone(by[sid]["licence_checked"], sid)
+        self.assertIn("info.arxiv.org/help/api/tou.html", DATA_SOURCES)
+        self.assertIn("attack.mitre.org/resources/legal-and-branding/terms-of-use", DATA_SOURCES)
+
     def test_checked_licences_are_those_data_sources_records(self):
         for s in M.SOURCES:
             if s["licence_checked"]:

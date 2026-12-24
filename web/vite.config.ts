@@ -28,7 +28,8 @@ export default defineConfig(({ mode }) => {
     test: {
       environment: 'jsdom',
       setupFiles: ['./src/test/setup.ts'],
-      css: false,
+      // CSS is not processed in tests, except app.css read as text by styles/contrast.test.ts
+      css: { include: [/app\.css/] },
     },
   };
 });

@@ -9,7 +9,8 @@ How it queries (behaviour checked against the live API, 2026-12-10):
 - one keywordSearch per AI term (NVD ANDs the words of a keywordSearch,
   so multi-word terms use keywordExactMatch to match the phrase);
 - pubStartDate/pubEndDate window starting at the last successful
-  collection (stored in data/nvd_state.json); NVD rejects windows over
+  collection (stored in data/nvd_state.json) minus STATE_OVERLAP (2 days,
+  for CVEs indexed some minutes after their publication time); NVD rejects windows over
   120 days ("Date range cannot exceed 120 days"), so longer spans are
   split into consecutive windows;
 - pagination with startIndex / resultsPerPage (max 2000) until
@@ -44,6 +45,12 @@ MAX_WINDOW_DAYS = 120
 RESULTS_PER_PAGE = 2000
 DEFAULT_STATE_FILE = "data/nvd_state.json"
 DEFAULT_LOOKBACK_DAYS = 120
+# A CVE can enter NVD's search index some minutes after its publication time:
+# on 2026-12-23 CVE-2026-128527, published 22:19, was not yet searchable when
+# the run of 22:26 ended, and the next run would have started after it. Each
+# run therefore starts this long before the saved state; CVEs already stored
+# are skipped by the pipeline (threat_id).
+STATE_OVERLAP = timedelta(days=2)
 
 # AI/LLM terms searched in CVE descriptions (one request series each).
 AI_KEYWORDS = [
@@ -113,7 +120,7 @@ class NVDScraper(BaseScraper):
         last = self.load_state().get("last_collected_until")
         if last:
             try:
-                return datetime.strptime(last, _NVD_TIME_FORMAT).replace(tzinfo=timezone.utc)
+                return datetime.strptime(last, _NVD_TIME_FORMAT).replace(tzinfo=timezone.utc) - STATE_OVERLAP
             except ValueError:
                 pass
         return self._now() - timedelta(days=lookback_days)

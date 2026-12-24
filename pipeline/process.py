@@ -173,9 +173,43 @@ def enrich_new_rows(conn, new_ids, cpes_by_threat, db_path, max_calls=100, get=N
     return report
 
 
+AXES = (("weakness_class", "Weakness class (CWE)"), ("ai_category", "OWASP LLM 2025"),
+        ("asi_category", "OWASP Agentic 2026"))
+
+
+def axes_summary(conn, threat_ids) -> dict:
+    """Distribution of the three axes over these rows (the new rows of a run):
+    {column: [(value, count), ...] most frequent first}; NULL is 'unclassified'."""
+    out = {}
+    ids = list(threat_ids)
+    for col, _ in AXES:
+        counts = {}
+        for i in range(0, len(ids), 500):
+            chunk = ids[i:i + 500]
+            marks = ",".join("?" * len(chunk))
+            for value, n in conn.execute(f"SELECT COALESCE({col}, 'unclassified'), COUNT(*) FROM threats "
+                                         f"WHERE threat_id IN ({marks}) GROUP BY 1", chunk):
+                counts[value] = counts.get(value, 0) + n
+        out[col] = sorted(counts.items(), key=lambda kv: (-kv[1], kv[0]))
+    return out
+
+
+def print_axes_summary(summary, top=6):
+    for col, title in AXES:
+        rows = summary.get(col) or []
+        total = sum(n for _, n in rows)
+        print(f"   {title}, new rows ({total}):")
+        for value, n in rows[:top]:
+            print(f"      - {value:<25} : {n:4d} ({n / total * 100:5.1f}%)")
+        if len(rows) > top:
+            rest = sum(n for _, n in rows[top:])
+            print(f"      - {f'{len(rows) - top} other values':<25} : {rest:4d} ({rest / total * 100:5.1f}%)")
+
+
 def run_pipeline(include_synthetic=False, only=None, nvd_since=None, nvd_max_results=2000,
                  db_path=DEFAULT_DB_PATH, test_limit=None, include_disabled=False,
-                 enrich=True, enrich_max_calls=100, enrich_get=None, trigger="manual"):
+                 enrich=True, enrich_max_calls=100, enrich_get=None, trigger="manual",
+                 euvd_max_per_query=None):
     """Takes the shared database write lock (core.write_lock) for the whole
     run - collection included - then runs _run_pipeline. If another process
     holds it, raises WriteLockBusy before anything is collected or written.
@@ -190,12 +224,14 @@ def run_pipeline(include_synthetic=False, only=None, nvd_since=None, nvd_max_res
         create_database(db_path)
         run_id = start_run(db_path, trigger=trigger,
                            options={"only": only, "include_synthetic": include_synthetic,
-                                    "include_disabled": include_disabled, "test_limit": test_limit})
+                                    "include_disabled": include_disabled, "test_limit": test_limit,
+                                    "euvd_max_per_query": euvd_max_per_query})
         try:
             result = _run_pipeline(include_synthetic=include_synthetic, only=only, nvd_since=nvd_since,
                                    nvd_max_results=nvd_max_results, db_path=db_path, test_limit=test_limit,
                                    include_disabled=include_disabled, enrich=enrich,
-                                   enrich_max_calls=enrich_max_calls, enrich_get=enrich_get)
+                                   enrich_max_calls=enrich_max_calls, enrich_get=enrich_get,
+                                   euvd_max_per_query=euvd_max_per_query)
         except BaseException as e:
             finish_run(db_path, run_id, "failed", error=type(e).__name__)
             raise
@@ -205,6 +241,7 @@ def run_pipeline(include_synthetic=False, only=None, nvd_since=None, nvd_max_res
 
 
 def _run_pipeline(include_synthetic=False, only=None, nvd_since=None, nvd_max_results=2000,
+                  euvd_max_per_query=None,
                   db_path=DEFAULT_DB_PATH, test_limit=None, include_disabled=False,
                   enrich=True, enrich_max_calls=100, enrich_get=None):
     """
@@ -415,7 +452,7 @@ def _run_pipeline(include_synthetic=False, only=None, nvd_since=None, nvd_max_re
         if only and 'EUVD' not in only:
             raise _SkippedSource()
         euvd_scraper = EUVDScraper()
-        euvd_threats = euvd_scraper.fetch_vulnerabilities(max_per_query=25)
+        euvd_threats = euvd_scraper.fetch_vulnerabilities(max_per_query=euvd_max_per_query)
         euvd_scraper.save_to_json()
         all_threats.extend(euvd_threats)
         source_counts['EUVD'] = len(euvd_threats)
@@ -508,18 +545,13 @@ def _run_pipeline(include_synthetic=False, only=None, nvd_since=None, nvd_max_re
         threat['ai_relevant'], threat['relevance_reason'] = assess_relevance(threat)
         classified_threats.append(threat)
     
-    # Count by type
-    types_count = {}
-    for threat in classified_threats:
-        t = threat.get('threat_type', 'other')
-        types_count[t] = types_count.get(t, 0) + 1
-    
+    relevant = sum(1 for t in classified_threats if t.get('ai_relevant'))
     print(f"✅ CLASSIFICATION COMPLETE")
-    print(f"   Total classified: {len(classified_threats)}")
-    print(f"\n   Distribution:")
-    for threat_type, count in sorted(types_count.items(), key=lambda x: x[1], reverse=True):
-        percentage = (count / len(classified_threats)) * 100 if classified_threats else 0
-        print(f"      - {threat_type:<25} : {count:3d} ({percentage:5.1f}%)")
+    print(f"   Total classified: {len(classified_threats)} "
+          f"(AI-relevant: {relevant}, kept apart as not relevant: {len(classified_threats) - relevant})")
+    print("   threat_type is a legacy field (old keyword classification, kept for the old")
+    print("   routes, not used by the dashboards). The three axes - weakness class (CWE),")
+    print("   OWASP LLM 2025, OWASP Agentic 2026 - are computed for the new rows in step 3.")
     
     # STEP 3: STORE IN DATABASE
     print("\n[STEP 3/3] STORING IN DATABASE...")
@@ -642,6 +674,7 @@ def _run_pipeline(include_synthetic=False, only=None, nvd_since=None, nvd_max_re
         enrich_stats = enrich_new_rows(conn, new_ids, cpes_by_threat, db_path, enrich_max_calls, enrich_get)
         print(f"   Enrichment of the {len(new_ids)} new rows: {enrich_stats['counts']} "
               f"(log {enrich_stats.get('log')})")
+        print_axes_summary(axes_summary(conn, new_ids))
     conn.close()
 
     print(f"✅ DATABASE STORAGE COMPLETE")
@@ -700,6 +733,11 @@ if __name__ == "__main__":
              "advanced and the same period is fetched again next time",
     )
     parser.add_argument(
+        "--euvd-max-per-query", type=int, metavar="N",
+        help="EUVD results read per search query, 100 per page (default 500, or "
+             "ASIF_EUVD_MAX_PER_QUERY); the run says when a query had more",
+    )
+    parser.add_argument(
         "--include-disabled", action="store_true",
         help="also run the disabled sources (MITRE ATT&CK, replaced by MITRE ATLAS)",
     )
@@ -720,7 +758,8 @@ if __name__ == "__main__":
     try:
         run_pipeline(include_synthetic=args.include_synthetic, only=args.only, nvd_since=since,
                      nvd_max_results=args.nvd_max_results, db_path=args.db,
-                     test_limit=args.test_limit, include_disabled=args.include_disabled)
+                     test_limit=args.test_limit, include_disabled=args.include_disabled,
+                     euvd_max_per_query=args.euvd_max_per_query)
     except WriteLockBusy as e:
         print(f"STOPPED: {e}", file=sys.stderr)
         sys.exit(EXIT_LOCKED)

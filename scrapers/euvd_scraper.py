@@ -4,6 +4,7 @@ Real vulnerability data from ENISA (EU cybersecurity agency), mandated
 under the NIS2 directive. Public API, no authentication required.
 """
 
+import os
 from datetime import datetime
 
 import requests
@@ -13,6 +14,20 @@ from core.data_quality import MAX_DESCRIPTION_CHARS
 from scrapers.base_scraper import BaseScraper
 
 BASE_URL = "https://euvdservices.enisa.europa.eu/api/search"
+# The search API returns at most 100 items per page (size above 100 still
+# gives 100; checked 2026-12-23), newest first. Until 2026-12-23 only the
+# first 25 were read ("prompt injection": 25 of 280).
+PAGE_SIZE = 100
+# Results kept per query at most; ASIF_EUVD_MAX_PER_QUERY or the pipeline's
+# --euvd-max-per-query change it. A query with more results says so.
+DEFAULT_MAX_PER_QUERY = 500
+
+
+def max_per_query_default():
+    try:
+        return max(1, int(os.environ.get("ASIF_EUVD_MAX_PER_QUERY", DEFAULT_MAX_PER_QUERY)))
+    except ValueError:
+        return DEFAULT_MAX_PER_QUERY
 
 
 def _parse_date(value):
@@ -42,7 +57,7 @@ class EUVDScraper(BaseScraper):
     def __init__(self):
         super().__init__(base_url=BASE_URL)
 
-    def fetch_vulnerabilities(self, queries=None, max_per_query=25):
+    def fetch_vulnerabilities(self, queries=None, max_per_query=None):
         """
         Fetch real vulnerabilities from EUVD matching AI/LLM-relevant terms.
 
@@ -51,7 +66,10 @@ class EUVDScraper(BaseScraper):
                 AI/agent security terms (vendor names alone are too broad -
                 see Vague 3a diagnostic: "openai" matched an unrelated CVE
                 that merely credited OpenAI's security team).
-            max_per_query (int): Max results requested per query.
+            max_per_query (int): Max results read per query, page after page
+                (PAGE_SIZE each); default DEFAULT_MAX_PER_QUERY or
+                ASIF_EUVD_MAX_PER_QUERY. self.truncated lists the queries
+                that had more.
 
         Returns:
             list: List of threat objects.
@@ -66,43 +84,53 @@ class EUVDScraper(BaseScraper):
                 "LLM security",
             ]
 
-        print(f"[EU] Fetching EUVD vulnerabilities ({len(queries)} queries)...")
+        limit = max_per_query or max_per_query_default()
+        print(f"[EU] Fetching EUVD vulnerabilities ({len(queries)} queries, at most {limit} each)...")
 
         seen_ids = {threat["threat_id"] for threat in self.data}
+        self.truncated = {}
+        self.query_stats = {}
 
         for idx, query in enumerate(queries, 1):
             print(f"    - Searching: '{query}'...")
-
+            read, found, total, page = 0, 0, None, 0
             try:
-                response = self.request_with_retry(
-                    lambda q=query: self._get(q, max_per_query)
-                )
-                payload = response.json()
-                items = payload.get("items", [])
-                total = payload.get("total", len(items))
-                found = 0
-
-                for item in items:
-                    euvd_id = item.get("id")
-                    if not euvd_id or euvd_id in seen_ids:
-                        continue
-
-                    self.data.append(self._to_threat(item, query))
-                    seen_ids.add(euvd_id)
-                    found += 1
-
-                print(f"      Found {found} new entries ({len(items)} of {total} total)")
-
+                while read < limit:
+                    # always PAGE_SIZE: the API places page p at offset p * size
+                    response = self.request_with_retry(
+                        lambda q=query, p=page: self._get(q, PAGE_SIZE, p)
+                    )
+                    payload = response.json()
+                    full = payload.get("items", [])
+                    items = full[:limit - read]
+                    total = payload.get("total", len(full))
+                    for item in items:
+                        euvd_id = item.get("id")
+                        if not euvd_id or euvd_id in seen_ids:
+                            continue
+                        self.data.append(self._to_threat(item, query))
+                        seen_ids.add(euvd_id)
+                        found += 1
+                    read += len(items)
+                    page += 1
+                    if not full or read >= total or len(full) < PAGE_SIZE:
+                        break
             except Exception as e:
                 self._record_error(e)
+            total = read if total is None else total
+            self.query_stats[query] = {"read": read, "total": total, "new": found}
+            print(f"      Found {found} new entries ({read} of {total} read)")
+            if total > read and read >= limit:
+                self.truncated[query] = {"read": read, "total": total}
+                print(f"      [WARN] limit {limit} reached: {total - read} older results not read")
 
         print(f"\nTotal EUVD entries collected: {len(self.data)}")
         return self.data
 
-    def _get(self, query, size):
+    def _get(self, query, size, page=0):
         response = requests.get(
             self.base_url,
-            params={"text": query, "size": size, "page": 0},
+            params={"text": query, "size": size, "page": page},
             timeout=15,
         )
         response.raise_for_status()

@@ -237,6 +237,8 @@ export interface MethodSource {
   id: string; name: string; status: 'kept' | 'filtered' | 'disabled' | 'dropped';
   db_sources: string[]; pipeline: string | null; content: string;
   licence: string | null; licence_checked: string | null; frequency: string | null; url: string | null;
+  /** Official page the licence was checked on, when recorded. */
+  licence_url: string | null;
   rows: number; synthetic: number; in_view: number;
   last_collection: MethodRun | null; last_row_collected: string | null;
   kev?: { marked: number; marked_in_view: number };
