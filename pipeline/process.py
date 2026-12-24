@@ -154,23 +154,45 @@ _UPSERT_COLUMNS = ("title", "description", "test_payload", "detection_keywords",
                    "item_type")
 
 
+def _extend(all_threats, rows, pipeline_source):
+    """Add a source's rows, each tagged with the pipeline source that
+    collected it (a row's own 'source' can differ: OSV gives GHSA rows,
+    CIRCL gives CNVD, FSTEC...)."""
+    for r in rows:
+        r[PIPELINE_SOURCE_KEY] = pipeline_source
+    all_threats.extend(rows)
+
+
+PIPELINE_SOURCE_KEY = "_pipeline_source"
+
+
 def enrich_new_rows(conn, new_ids, cpes_by_threat, db_path, max_calls=100, get=None):
     """CWE, product and two-axis classification of the rows this run
     inserted (core.enrichment); cache next to the database, JSON log in
     the log folder. Commits."""
-    from core.enrichment import Lookups, enrich_rows
-    from core.paths import LOG_DIR
-    lookups = Lookups(get=get, api_key=os.environ.get("NVD_API_KEY"), max_calls=max_calls,
-                      cache_path=os.path.join(os.path.dirname(os.path.abspath(db_path)), "enrichment_cache.json"))
+    from core.enrichment import enrich_rows
+    lookups = make_lookups(db_path, max_calls, get)
     report = enrich_rows(conn, new_ids, lookups, cpes_by_threat)
     conn.commit()
     lookups.save()
+    report["log"] = write_enrichment_log(report)
+    return report
+
+
+def make_lookups(db_path, max_calls=100, get=None):
+    """NVD / CVE Services lookups, cache next to the database."""
+    from core.enrichment import Lookups
+    return Lookups(get=get, api_key=os.environ.get("NVD_API_KEY"), max_calls=max_calls,
+                   cache_path=os.path.join(os.path.dirname(os.path.abspath(db_path)), "enrichment_cache.json"))
+
+
+def write_enrichment_log(report) -> str:
+    from core.paths import LOG_DIR
     os.makedirs(LOG_DIR, exist_ok=True)
     log = os.path.join(LOG_DIR, f"enrich_{datetime.now().strftime('%Y%m%d_%H%M%S_%f')}.json")
     with open(log, "w", encoding="utf-8") as f:
         json.dump(report, f, indent=1, ensure_ascii=False)
-    report["log"] = log
-    return report
+    return log
 
 
 AXES = (("weakness_class", "Weakness class (CWE)"), ("ai_category", "OWASP LLM 2025"),
@@ -297,7 +319,7 @@ def _run_pipeline(include_synthetic=False, only=None, nvd_since=None, nvd_max_re
         cve_scraper = CVEScraper()
         cve_threats = cve_scraper.fetch_cves(max_results=100)
         cve_scraper.save_to_json()
-        all_threats.extend(cve_threats)
+        _extend(all_threats, cve_threats, 'CVE')
         source_counts['CVE'] = len(cve_threats)
         print(f"   ✅ Collected {len(cve_threats)} CVE threats")
     except _SkippedSource:
@@ -315,7 +337,7 @@ def _run_pipeline(include_synthetic=False, only=None, nvd_since=None, nvd_max_re
         github_scraper = GitHubScraper()
         github_threats = github_scraper.fetch_exploits(max_per_query=25)
         github_scraper.save_to_json()
-        all_threats.extend(github_threats)
+        _extend(all_threats, github_threats, 'GitHub')
         source_counts['GitHub'] = len(github_threats)
         print(f"   ✅ Collected {len(github_threats)} GitHub threats")
     except _SkippedSource:
@@ -333,7 +355,7 @@ def _run_pipeline(include_synthetic=False, only=None, nvd_since=None, nvd_max_re
         arxiv_scraper = ArxivScraper()
         arxiv_threats = arxiv_scraper.fetch_papers(max_per_query=20)
         arxiv_scraper.save_to_json()
-        all_threats.extend(arxiv_threats)
+        _extend(all_threats, arxiv_threats, 'ArXiv')
         source_counts['ArXiv'] = len(arxiv_threats)
         print(f"   ✅ Collected {len(arxiv_threats)} ArXiv threats")
     except _SkippedSource:
@@ -353,7 +375,7 @@ def _run_pipeline(include_synthetic=False, only=None, nvd_since=None, nvd_max_re
         mitre_scraper = MitreAttackScraper()
         mitre_threats = mitre_scraper.fetch_techniques(max_results=50)
         mitre_scraper.save_to_json()
-        all_threats.extend(mitre_threats)
+        _extend(all_threats, mitre_threats, 'MITRE ATT&CK')
         source_counts['MITRE ATT&CK'] = len(mitre_threats)
         print(f"   ✅ Collected {len(mitre_threats)} MITRE ATT&CK techniques")
     except _SkippedDisabledSource:
@@ -376,7 +398,7 @@ def _run_pipeline(include_synthetic=False, only=None, nvd_since=None, nvd_max_re
         censys_scraper = CensysScraper()
         censys_threats = censys_scraper.fetch_exposures(max_per_query=10)
         censys_scraper.save_to_json()
-        all_threats.extend(censys_threats)
+        _extend(all_threats, censys_threats, 'Censys')
         source_counts['Censys'] = len(censys_threats)
         print(f"   ✅ Collected {len(censys_threats)} Censys exposures")
     except _SkippedSyntheticSource:
@@ -396,7 +418,7 @@ def _run_pipeline(include_synthetic=False, only=None, nvd_since=None, nvd_max_re
         nvd_scraper = NVDScraper()
         nvd_threats = nvd_scraper.fetch_cves(max_results=nvd_max_results, since=nvd_since)
         nvd_scraper.save_to_json()
-        all_threats.extend(nvd_threats)
+        _extend(all_threats, nvd_threats, 'NVD')
         source_counts['NVD'] = len(nvd_threats)
         print(f"   ✅ Collected {len(nvd_threats)} NVD threats")
     except _SkippedSource:
@@ -416,7 +438,7 @@ def _run_pipeline(include_synthetic=False, only=None, nvd_since=None, nvd_max_re
         opencti_scraper = OpenCTIScraper()
         opencti_threats = opencti_scraper.fetch_threats(max_results=50)
         opencti_scraper.save_to_json()
-        all_threats.extend(opencti_threats)
+        _extend(all_threats, opencti_threats, 'OpenCTI')
         source_counts['OpenCTI'] = len(opencti_threats)
         print(f"   ✅ Collected {len(opencti_threats)} OpenCTI threats")
     except _SkippedSyntheticSource:
@@ -436,7 +458,7 @@ def _run_pipeline(include_synthetic=False, only=None, nvd_since=None, nvd_max_re
         circl_scraper = CIRCLVulnerabilityLookupScraper()
         circl_threats = circl_scraper.fetch_vulnerabilities(max_per_source=25)
         circl_scraper.save_to_json()
-        all_threats.extend(circl_threats)
+        _extend(all_threats, circl_threats, 'CIRCL')
         source_counts['CIRCL'] = len(circl_threats)
         print(f"   ✅ Collected {len(circl_threats)} CIRCL threats")
     except _SkippedSource:
@@ -454,7 +476,7 @@ def _run_pipeline(include_synthetic=False, only=None, nvd_since=None, nvd_max_re
         euvd_scraper = EUVDScraper()
         euvd_threats = euvd_scraper.fetch_vulnerabilities(max_per_query=euvd_max_per_query)
         euvd_scraper.save_to_json()
-        all_threats.extend(euvd_threats)
+        _extend(all_threats, euvd_threats, 'EUVD')
         source_counts['EUVD'] = len(euvd_threats)
         print(f"   ✅ Collected {len(euvd_threats)} EUVD threats")
     except _SkippedSource:
@@ -472,7 +494,7 @@ def _run_pipeline(include_synthetic=False, only=None, nvd_since=None, nvd_max_re
         atlas_scraper = AtlasScraper()
         atlas_threats = atlas_scraper.fetch(limit=test_limit)
         atlas_scraper.save_to_json()
-        all_threats.extend(atlas_threats)
+        _extend(all_threats, atlas_threats, 'ATLAS')
         source_counts['ATLAS'] = len(atlas_threats)
         print(f"   ✅ Collected {len(atlas_threats)} ATLAS records (release {atlas_scraper.ref})")
     except _SkippedSource:
@@ -490,7 +512,7 @@ def _run_pipeline(include_synthetic=False, only=None, nvd_since=None, nvd_max_re
         osv_scraper = OSVScraper(nvd_dates=_nvd_publication_dates(db_path))
         osv_threats = osv_scraper.fetch(limit=test_limit)
         osv_scraper.save_to_json()
-        all_threats.extend(osv_threats)
+        _extend(all_threats, osv_threats, 'OSV')
         source_counts['OSV'] = len(osv_threats)
         print(f"   ✅ Collected {len(osv_threats)} GHSA/OSV advisories for "
               f"{len(osv_scraper.packages)} packages (skipped: {osv_scraper.stats['skipped']}, "
@@ -557,124 +579,178 @@ def _run_pipeline(include_synthetic=False, only=None, nvd_since=None, nvd_max_re
     print("\n[STEP 3/3] STORING IN DATABASE...")
     print("-" * 70)
     
+    # One transaction for the whole step: the new rows, their enrichment,
+    # the KEV marks and the duplicate links are committed together, at the
+    # end. A failure or an interruption before that leaves the database as
+    # it was. Each new row is enriched right after its insert, inside its
+    # own savepoint: a row whose enrichment could not be done (CWE lookup:
+    # call budget spent, network error; or an error in the enrichment) is
+    # rolled back to it and not stored; its pipeline source is reported
+    # failed and stays due for the next run (core.collection_schedule).
+    # Rows are enriched before duplicates are linked: the reference of a
+    # group depends on relevance and KEV (core.data_quality).
+    from core.enrichment import enrich_rows, report_counts
     conn = sqlite3.connect(db_path)
     cursor = conn.cursor()
+    cursor.execute("BEGIN")
+    lookups = make_lookups(db_path, enrich_max_calls, enrich_get) if enrich else None
 
     success = 0
     updated = 0
     duplicates = 0
-    new_ids = []          # rows inserted by this run (enriched below)
-    cpes_by_threat = {}   # vulnerable CPEs given by the scraper (NVD)
-    
-    for threat in classified_threats:
-        try:
-            # Prepare data
-            threat_id = threat.get('threat_id', 'UNKNOWN-' + str(success))
-            title = threat.get('title', '')[:200]
-            description = (threat.get('description', '') or '')[:MAX_DESCRIPTION_CHARS]
-            test_payload = (threat.get('test_payload', '') or '')[:500]
-            detection_keywords = json.dumps(threat.get('detection_keywords', []))
-            threat_type = threat.get('threat_type', 'other')
-            severity = threat.get('severity', 'unknown')
-            source = threat.get('source', 'Unknown')
-            url = threat.get('url', '')
-            collected_at = threat.get('collected_at', datetime.now().isoformat())
-            ai_relevant = threat.get('ai_relevant', False)
-            source_language = threat.get('source_language')
-            severity = normalize_severity(severity)
-            severity_source = threat.get('severity_source') or 'unknown'
-            cvss_score = parse_cvss_score(threat.get('cvss_score'))
-            # "none" only with a 0.0 score; no "cvss" source without a score or a severity
-            severity, severity_source = coherent_severity(severity, severity_source, cvss_score)
-            published_at, published_precision = published_with_precision(
-                threat.get('published'), threat.get('published_granularity'))
-            if published_at is None and source == 'ArXiv':
-                published_at, published_precision = arxiv_published_month(threat_id)
-            aliases = parse_aliases(threat.get('cve_aliases'))
-            is_synthetic = bool(threat.get('is_synthetic', source in SYNTHETIC_SOURCES))
-            # No canonical id for synthetic rows: an invented id must never be
-            # linked to a real threat that happens to carry the same number.
-            canonical = None if is_synthetic else canonical_id(threat_id, aliases, title)
+    new_ids = []          # rows inserted and committed by this run
+    enriched = []         # enrichment entries of those rows
+    withheld = []         # new rows not stored: their enrichment could not be done
 
-            translation = translate_threat_fields(title, description, source_language)
+    try:
+        for threat in classified_threats:
+            in_savepoint = False
+            try:
+                # Prepare data
+                threat_id = threat.get('threat_id', 'UNKNOWN-' + str(success))
+                title = threat.get('title', '')[:200]
+                description = (threat.get('description', '') or '')[:MAX_DESCRIPTION_CHARS]
+                test_payload = (threat.get('test_payload', '') or '')[:500]
+                detection_keywords = json.dumps(threat.get('detection_keywords', []))
+                threat_type = threat.get('threat_type', 'other')
+                severity = threat.get('severity', 'unknown')
+                source = threat.get('source', 'Unknown')
+                url = threat.get('url', '')
+                collected_at = threat.get('collected_at', datetime.now().isoformat())
+                ai_relevant = threat.get('ai_relevant', False)
+                source_language = threat.get('source_language')
+                severity = normalize_severity(severity)
+                severity_source = threat.get('severity_source') or 'unknown'
+                cvss_score = parse_cvss_score(threat.get('cvss_score'))
+                # "none" only with a 0.0 score; no "cvss" source without a score or a severity
+                severity, severity_source = coherent_severity(severity, severity_source, cvss_score)
+                published_at, published_precision = published_with_precision(
+                    threat.get('published'), threat.get('published_granularity'))
+                if published_at is None and source == 'ArXiv':
+                    published_at, published_precision = arxiv_published_month(threat_id)
+                aliases = parse_aliases(threat.get('cve_aliases'))
+                is_synthetic = bool(threat.get('is_synthetic', source in SYNTHETIC_SOURCES))
+                # No canonical id for synthetic rows: an invented id must never be
+                # linked to a real threat that happens to carry the same number.
+                canonical = None if is_synthetic else canonical_id(threat_id, aliases, title)
 
-            upsert = source in UPSERT_SOURCES
-            existed = upsert and cursor.execute(
-                'SELECT 1 FROM threats WHERE threat_id = ? AND source = ?',
-                (threat_id, source)).fetchone() is not None
-            on_conflict = ''
-            if upsert:
-                on_conflict = (' ON CONFLICT(threat_id) DO UPDATE SET '
-                               + ', '.join(f'{c} = excluded.{c}' for c in _UPSERT_COLUMNS)
-                               + ' WHERE threats.source = excluded.source')
+                translation = translate_threat_fields(title, description, source_language)
 
-            cursor.execute('''
-            INSERT INTO threats
-            (threat_id, title, description, test_payload, detection_keywords,
-             threat_type, severity, source, url, collected_at, ai_relevant,
-             source_language, title_translated, description_translated, translated_at,
-             severity_source, cvss_score, published_at, published_precision,
-             cve_aliases, canonical_id, is_synthetic, relevance_reason,
-             cvss_vector, severity_label, item_type, cwe_ids)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-            ''' + on_conflict, (
-                threat_id,
-                title,
-                description,
-                test_payload,
-                detection_keywords,
-                threat_type,
-                severity,
-                source,
-                url,
-                collected_at,
-                ai_relevant,
-                source_language,
-                translation['title_translated'],
-                translation['description_translated'],
-                translation['translated_at'],
-                severity_source,
-                cvss_score,
-                published_at,
-                published_precision,
-                json.dumps(aliases) if aliases else None,
-                canonical,
-                is_synthetic,
-                threat.get('relevance_reason'),
-                threat.get('cvss_vector'),
-                threat.get('severity_label'),
-                threat.get('item_type') or item_type_for(source, threat_id),
-                json.dumps(threat['cwe_ids']) if threat.get('cwe_ids') is not None else None,
-            ))
+                upsert = source in UPSERT_SOURCES
+                existed = upsert and cursor.execute(
+                    'SELECT 1 FROM threats WHERE threat_id = ? AND source = ?',
+                    (threat_id, source)).fetchone() is not None
+                on_conflict = ''
+                if upsert:
+                    on_conflict = (' ON CONFLICT(threat_id) DO UPDATE SET '
+                                   + ', '.join(f'{c} = excluded.{c}' for c in _UPSERT_COLUMNS)
+                                   + ' WHERE threats.source = excluded.source')
 
-            if existed:
-                updated += 1
-            elif upsert and cursor.rowcount == 0:
-                duplicates += 1  # same threat_id held by another source: left as is
-            else:
-                success += 1
-                new_ids.append(threat_id)
-                if threat.get('cpes') is not None:
-                    cpes_by_threat[threat_id] = threat['cpes']
+                cursor.execute("SAVEPOINT store_row")
+                in_savepoint = True
+                cursor.execute('''
+                INSERT INTO threats
+                (threat_id, title, description, test_payload, detection_keywords,
+                 threat_type, severity, source, url, collected_at, ai_relevant,
+                 source_language, title_translated, description_translated, translated_at,
+                 severity_source, cvss_score, published_at, published_precision,
+                 cve_aliases, canonical_id, is_synthetic, relevance_reason,
+                 cvss_vector, severity_label, item_type, cwe_ids)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ''' + on_conflict, (
+                    threat_id,
+                    title,
+                    description,
+                    test_payload,
+                    detection_keywords,
+                    threat_type,
+                    severity,
+                    source,
+                    url,
+                    collected_at,
+                    ai_relevant,
+                    source_language,
+                    translation['title_translated'],
+                    translation['description_translated'],
+                    translation['translated_at'],
+                    severity_source,
+                    cvss_score,
+                    published_at,
+                    published_precision,
+                    json.dumps(aliases) if aliases else None,
+                    canonical,
+                    is_synthetic,
+                    threat.get('relevance_reason'),
+                    threat.get('cvss_vector'),
+                    threat.get('severity_label'),
+                    threat.get('item_type') or item_type_for(source, threat_id),
+                    json.dumps(threat['cwe_ids']) if threat.get('cwe_ids') is not None else None,
+                ))
+
+                if existed:
+                    updated += 1
+                elif upsert and cursor.rowcount == 0:
+                    duplicates += 1  # same threat_id held by another source: left as is
+                else:
+                    entry = None
+                    if lookups is not None:
+                        cpes = {threat_id: threat['cpes']} if threat.get('cpes') is not None else None
+                        try:
+                            rows = enrich_rows(conn, [threat_id], lookups, cpes)["rows"]
+                        except Exception as e:  # enrichment failed for this row: not stored
+                            rows = [{"threat_id": threat_id, "source": source,
+                                     "classified": f"pending (enrichment error: {type(e).__name__})"}]
+                        entry = rows[0] if rows else None
+                    if entry and "pending" in entry.get("classified", ""):
+                        cursor.execute("ROLLBACK TO store_row")
+                        entry["pipeline_source"] = threat.get(PIPELINE_SOURCE_KEY)
+                        withheld.append(entry)
+                    else:
+                        success += 1
+                        new_ids.append(threat_id)
+                        if entry:
+                            enriched.append(entry)
+                cursor.execute("RELEASE store_row")
+                in_savepoint = False
         
-        except sqlite3.IntegrityError:
-            duplicates += 1
-        except Exception as e:
-            print(f"   Error inserting {threat.get('threat_id', 'unknown')}: {e}")
-    
-    conn.commit()
-    dup_stats = link_duplicates(conn)
-    conn.commit()
-    if kev_entries is not None:
-        kev_stats = enrich_kev(conn, kev_entries, reset_missing=not test_limit)
+            except sqlite3.IntegrityError:
+                duplicates += 1
+            except Exception as e:
+                print(f"   Error inserting {threat.get('threat_id', 'unknown')}: {e}")
+            finally:
+                if in_savepoint:  # the row's insert failed: undo it alone
+                    cursor.execute("ROLLBACK TO store_row")
+                    cursor.execute("RELEASE store_row")
+
+        if kev_entries is not None:
+            kev_stats = enrich_kev(conn, kev_entries, reset_missing=not test_limit)
+            print(f"   KEV: {kev_stats['matched_rows']} rows known exploited "
+                  f"({kev_stats['changed_rows']} changed) from {kev_stats['kev_entries']} entries")
+        dup_stats = link_duplicates(conn)
         conn.commit()
-        print(f"   KEV: {kev_stats['matched_rows']} rows known exploited "
-              f"({kev_stats['changed_rows']} changed) from {kev_stats['kev_entries']} entries")
-    if enrich and new_ids:
-        enrich_stats = enrich_new_rows(conn, new_ids, cpes_by_threat, db_path, enrich_max_calls, enrich_get)
-        print(f"   Enrichment of the {len(new_ids)} new rows: {enrich_stats['counts']} "
-              f"(log {enrich_stats.get('log')})")
-        print_axes_summary(axes_summary(conn, new_ids))
+    except BaseException:
+        conn.rollback()
+        conn.close()
+        raise
+    if lookups is not None:
+        lookups.save()
+        report = {"rows": enriched, "withheld": withheld, "counts": report_counts(enriched, lookups),
+                  "lookups": lookups.log}
+        report["counts"]["withheld"] = len(withheld)
+        log = write_enrichment_log(report)
+        print(f"   Enrichment of the {len(new_ids)} new rows: {report['counts']} (log {log})")
+        if withheld:
+            by_source = {}
+            for w in withheld:
+                by_source[w["pipeline_source"]] = by_source.get(w["pipeline_source"], 0) + 1
+            print(f"   NOT STORED: {len(withheld)} new rows whose enrichment could not be done "
+                  f"({', '.join(f'{s} {n}' for s, n in sorted(by_source.items(), key=lambda x: str(x[0])))}); "
+                  "these sources are reported failed and stay due for the next run")
+            for s in sorted(by_source, key=str):
+                if s and s not in failed_sources:
+                    failed_sources.append(s)
+        if new_ids:
+            print_axes_summary(axes_summary(conn, new_ids))
     conn.close()
 
     print(f"✅ DATABASE STORAGE COMPLETE")
@@ -706,7 +782,7 @@ def _run_pipeline(include_synthetic=False, only=None, nvd_since=None, nvd_max_re
     print(f"   - {db_path}")
     print("\n" + "=" * 70)
     return {"source_counts": source_counts, "failed_sources": failed_sources,
-            "inserted": success, "updated": updated}
+            "inserted": success, "updated": updated, "withheld": len(withheld)}
 
 
 if __name__ == "__main__":
@@ -734,7 +810,7 @@ if __name__ == "__main__":
     )
     parser.add_argument(
         "--euvd-max-per-query", type=int, metavar="N",
-        help="EUVD results read per search query, 100 per page (default 500, or "
+        help="EUVD results read per search query, 100 per page (default 1000, or "
              "ASIF_EUVD_MAX_PER_QUERY); the run says when a query had more",
     )
     parser.add_argument(

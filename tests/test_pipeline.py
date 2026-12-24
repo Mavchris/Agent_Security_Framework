@@ -319,7 +319,7 @@ class TestRunPipeline(unittest.TestCase):
         self.assertIn('trusted source', row[5])
 
     def test_kev_marks_existing_rows_without_inserting(self):
-        nvd = _make_threat('NVD', 1, threat_id='NVD-CVE-2026-1111')
+        nvd = _make_threat('NVD', 1, threat_id='NVD-CVE-2026-1111', cwe_ids=[])  # NVD always gives the list
         kev = [{'cve_id': 'CVE-2026-1111', 'date_added': '2026-12-01', 'ransomware_use': 'Known'}]
         with _mocked_scrapers({'NVDScraper': [nvd], 'KEVScraper': kev}):
             run_pipeline()
@@ -327,14 +327,17 @@ class TestRunPipeline(unittest.TestCase):
                          [('NVD-CVE-2026-1111', '2026-12-01', 'Known')])
 
     def test_osv_rows_store_vector_label_and_link_to_nvd(self):
+        # Both rows AI-relevant: at equal relevance the published score wins
+        # (core.data_quality.reference_order_key; relevance comes first).
         nvd = _make_threat('NVD', 1, threat_id='NVD-CVE-2024-0001', cvss_score=9.8,
-                           severity='critical', severity_source='cvss', cve_aliases=['CVE-2024-0001'])
+                           severity='critical', severity_source='cvss', cve_aliases=['CVE-2024-0001'],
+                           description='Prompt injection in the LangChain LLM framework.', cwe_ids=[])
         ghsa = _make_threat('GHSA', 1, threat_id='GHSA-2222-3333-4444', cvss_score=8.1, severity='high',
                             severity_source='cvss_computed', severity_label='HIGH',
                             cvss_vector='CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:N',
                             cve_aliases=['GHSA-2222-3333-4444', 'CVE-2024-0001'],
                             detection_keywords=['GHSA-2222-3333-4444', 'pkg:PyPI/langchain'],
-                            affected_packages=['PyPI/langchain'])
+                            affected_packages=['PyPI/langchain'], cwe_ids=[])
         # GHSA inserted first: NVD must still win the duplicate group (measured beats computed)
         with _mocked_scrapers({'OSVScraper': [ghsa], 'NVDScraper': [nvd]}):
             run_pipeline()
@@ -353,8 +356,10 @@ class TestRunPipeline(unittest.TestCase):
     def test_cwe_ids_are_stored_as_json(self):
         nvd = _make_threat('NVD', 1, threat_id='NVD-CVE-2026-2222', cwe_ids=['CWE-89'])
         old = _make_threat('NVD', 2, threat_id='NVD-CVE-2026-3333')          # scraper without CWE support
-        with _mocked_scrapers({'NVDScraper': [nvd, old]}):
-            run_pipeline()
+        # its CWE is looked up (fake NVD: not found), so it is stored without one
+        from tests.test_enrichment import fake_get
+        with _mocked_scrapers({'NVDScraper': [nvd, old]}), patch('core.enrichment.time.sleep'):
+            run_pipeline(enrich_get=fake_get)
         self.assertEqual(dict(self._query("SELECT threat_id, cwe_ids FROM threats")),
                          {'NVD-CVE-2026-2222': '["CWE-89"]', 'NVD-CVE-2026-3333': None})
 

@@ -187,6 +187,30 @@ is done; the documentation is rewritten just before the tag.
   `legacy_fields`, and no longer charted. The Streamlit pages show the OWASP
   LLM 2025 category instead.
 
+### Collection integrity (pending review)
+
+- *(pending review)* Duplicate groups: an AI-relevant row is always the
+  reference before a non-relevant one, then a row marked in CISA KEV, then
+  the CVSS rule as before. On 2026-12-23 an EUVD reload had made
+  non-relevant or unmarked EUVD rows the references of 38 relevant
+  vulnerabilities (2 in KEV: GHSA-q279-jhrf-cc6v, GHSA-qrpv-q767-xqq2), which
+  left the default view. The database was restored from its backup
+  (`scripts/maintenance/restore_db_backup.py`; the state before the restore
+  is kept in `data/threats_before_restore_20261224_005704.bak`); the new rule
+  changes no link on the restored database.
+- *(pending review)* A collection never stores a row it could not enrich:
+  rows, enrichment, KEV marks and duplicate links are one transaction
+  committed at the end; a new row whose CWE lookup failed (budget, network,
+  error) is rolled back alone and its source reported failed (run
+  `partial`, source due again). Rows are enriched before duplicates are
+  linked.
+- *(pending review)* EUVD search terms measured on every result with the
+  pipeline's relevance rule: "AI agent vulnerability" (17 % relevant)
+  replaced by "LLM", "agentic", "multi-agent", "MCP server" and "Model
+  Context Protocol" (78 % to 99 %); 1000 results per search by default.
+  The missing EUVD rows are not reloaded yet (dry run only, awaiting
+  review).
+
 ### Still to come before v2.0.0
 
 - Documentation overhaul, version number 2.0.0, tag and release.

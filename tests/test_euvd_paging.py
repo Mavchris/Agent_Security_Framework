@@ -61,14 +61,14 @@ class TestEuvdPaging(unittest.TestCase):
         self.assertEqual(len({t["threat_id"] for t in data}), 250)
 
     def test_default_limit_and_environment(self):
-        self.assertEqual(E.DEFAULT_MAX_PER_QUERY, 500)
+        self.assertEqual(E.DEFAULT_MAX_PER_QUERY, 1000)
         with patch.dict(os.environ, {"ASIF_EUVD_MAX_PER_QUERY": "120"}):
             s, api, data = self.fetch({"q": 1000})
         self.assertEqual(len(data), 120)
         with patch.dict(os.environ, {"ASIF_EUVD_MAX_PER_QUERY": "not a number"}):
-            self.assertEqual(E.max_per_query_default(), 500)
-        s, api, data = self.fetch({"q": 1000})
-        self.assertEqual(len(data), 500)
+            self.assertEqual(E.max_per_query_default(), 1000)
+        s, api, data = self.fetch({"q": 2000})
+        self.assertEqual(len(data), 1000)
 
     def test_small_query_one_page_and_duplicates_across_queries_once(self):
         s = E.EUVDScraper()
@@ -109,3 +109,22 @@ class TestEuvdPaging(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestDefaultQueries(unittest.TestCase):
+    """The default search terms are the measured, precise ones (2026-12-24):
+    the broad "AI agent vulnerability" (17 % relevant) is gone."""
+
+    def test_broad_query_removed_and_precise_ones_used(self):
+        self.assertNotIn("AI agent vulnerability", E.DEFAULT_QUERIES)
+        self.assertNotIn("AI agent", E.DEFAULT_QUERIES)
+        for q in ("prompt injection", "LLM", "agentic", "MCP server", "Model Context Protocol"):
+            self.assertIn(q, E.DEFAULT_QUERIES)
+        self.assertEqual(len(set(E.DEFAULT_QUERIES)), len(E.DEFAULT_QUERIES))
+
+    def test_fetch_uses_the_default_queries(self):
+        s = E.EUVDScraper()
+        s._get = api = FakeApi({q: 0 for q in E.DEFAULT_QUERIES})
+        with patch("core.retry.time.sleep"):
+            s.fetch_vulnerabilities()
+        self.assertEqual([c[0] for c in api.calls], list(E.DEFAULT_QUERIES))

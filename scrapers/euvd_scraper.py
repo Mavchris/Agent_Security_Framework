@@ -20,7 +20,30 @@ BASE_URL = "https://euvdservices.enisa.europa.eu/api/search"
 PAGE_SIZE = 100
 # Results kept per query at most; ASIF_EUVD_MAX_PER_QUERY or the pipeline's
 # --euvd-max-per-query change it. A query with more results says so.
-DEFAULT_MAX_PER_QUERY = 500
+DEFAULT_MAX_PER_QUERY = 1000  # 'MCP server' had 930 results on 2026-12-24
+
+
+# Search terms. EUVD's free-text search is broad (it matches the words
+# separately): each term is kept only if most of its results are AI-relevant
+# under the pipeline's own rule (core.relevance). Measured on 2026-12-24 over
+# every result of each term:
+#   prompt injection 234/280 (84 %), jailbreak language model 1/1,
+#   large language model 223/226 (99 %), LLM security 30/34 (88 %),
+#   LLM 550/702 (78 %), agentic 94/99 (95 %), multi-agent 187/223 (84 %),
+#   MCP server 891/930 (96 %), Model Context Protocol 206/209 (99 %).
+# Removed: "AI agent vulnerability", 347/2 082 (17 %). Rejected: "AI agent"
+# (32 %), "AI assistant" (33 %).
+DEFAULT_QUERIES = (
+    "prompt injection",
+    "jailbreak language model",
+    "large language model",
+    "LLM security",
+    "LLM",
+    "agentic",
+    "multi-agent",
+    "MCP server",
+    "Model Context Protocol",
+)
 
 
 def max_per_query_default():
@@ -76,13 +99,7 @@ class EUVDScraper(BaseScraper):
         """
 
         if queries is None:
-            queries = [
-                "prompt injection",
-                "jailbreak language model",
-                "large language model",
-                "AI agent vulnerability",
-                "LLM security",
-            ]
+            queries = list(DEFAULT_QUERIES)
 
         limit = max_per_query or max_per_query_default()
         print(f"[EU] Fetching EUVD vulnerabilities ({len(queries)} queries, at most {limit} each)...")

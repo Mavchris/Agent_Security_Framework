@@ -263,22 +263,26 @@ class TestPipelineStoresNewFields(unittest.TestCase):
         self.patcher.stop()
         os.remove(self.db)
 
-    def _run(self, include_synthetic=False):
+    def _run(self, include_synthetic=False, enrich_get=None):
         from tests.test_pipeline import _make_threat, _mocked_scrapers
         from pipeline.process import run_pipeline
+        from tests.test_enrichment import NVD, fake_get
+        if enrich_get is None:  # the CWE lookup of the EUVD row (NVD, by CVE id)
+            enrich_get = fake_get
         threats = {
             "EUVDScraper": [_make_threat("EUVD", 1, threat_id="EUVD-2026-1", severity="high",
                                          severity_source="cvss", cvss_score=8.1, published="2026-11-02",
                                          cve_aliases=["CVE-2026-9999"])],
             "NVDScraper": [_make_threat("NVD", 1, threat_id="NVD-CVE-2026-9999", severity="critical",
-                                        severity_source="cvss", published="2026-11-03")],
+                                        severity_source="cvss", published="2026-11-03", cwe_ids=["CWE-79"])],
             "ArxivScraper": [_make_threat("ArXiv", 1, threat_id="ARX-2501.00001v1", severity="medium",
                                           severity_source="default")],
             "CensysScraper": [_make_threat("Censys", 1, threat_id="CENSYS-1", severity="high",
                                            severity_source="manual", is_synthetic=True)],
         }
-        with _mocked_scrapers(threats) as mocks:
-            run_pipeline(include_synthetic=include_synthetic)
+        with _mocked_scrapers(threats) as mocks, \
+                patch.dict(NVD, {"CVE-2026-9999": {"cwes": ["CWE-79"], "cpes": []}}):
+            self.result = run_pipeline(include_synthetic=include_synthetic, enrich_get=enrich_get)
         return mocks
 
     def _rows(self):

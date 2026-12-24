@@ -191,13 +191,23 @@ def canonical_id(threat_id, aliases: Iterable[str] = (), title=None) -> Optional
 
 
 def reference_order_key(row):
-    """Which row of a duplicate group is the reference (documented rule):
-    a row with a CVSS score first, then a CVSS-derived severity published
-    by the source (NVD...), then a score we computed from a published vector
-    (OSV), then a vendor rating, then the earliest inserted (lowest id)."""
+    """Which row of a duplicate group is the reference (documented rule).
+
+    1. An AI-relevant row (ai_relevant = 1) always comes before one that is
+       not: the default view shows only the reference of a group and only
+       relevant rows, so a non-relevant reference would hide a relevant
+       vulnerability (rule added 2026-12-24, after an EUVD reload hid 38).
+    2. Then a row marked in CISA KEV (kev_date_added) before one that is
+       not, so that the KEV mark stays visible.
+    3. Then, as before: a row with a CVSS score, then a CVSS-derived severity
+       published by the source (NVD...), then a score we computed from a
+       published vector (OSV), then a vendor rating, then the earliest
+       inserted (lowest id)."""
+    relevant = row.get("ai_relevant") == 1
+    kev = row.get("kev_date_added") is not None
     has_score = row.get("cvss_score") is not None
     source_rank = {"cvss": 0, "cvss_computed": 1, "vendor": 2}.get(row.get("severity_source"), 3)
-    return (0 if has_score else 1, source_rank, row["id"])
+    return (0 if relevant else 1, 0 if kev else 1, 0 if has_score else 1, source_rank, row["id"])
 
 
 def link_duplicates(conn) -> dict:
@@ -205,17 +215,21 @@ def link_duplicates(conn) -> dict:
     never deletes: the reference row of each group gets NULL, the others
     point to it. Synthetic rows are left out of linking. Returns counts."""
     conn.row_factory = None
+    have = {r[1] for r in conn.execute("PRAGMA table_info(threats)")}
+    # ai_relevant / kev_date_added: absent from a few minimal test schemas
+    optional = ", ".join(c if c in have else "NULL" for c in ("ai_relevant", "kev_date_added"))
     rows = conn.execute(
         "SELECT id, canonical_id, cvss_score, severity_source, duplicate_of, "
-        "COALESCE(is_synthetic, 0) FROM threats"
+        f"COALESCE(is_synthetic, 0), {optional} FROM threats"
     ).fetchall()
     groups = {}
     current = {}
-    for rid, cid, score, sev_src, dup_of, synthetic in rows:
+    for rid, cid, score, sev_src, dup_of, synthetic, relevant, kev in rows:
         current[rid] = dup_of
         if cid and not synthetic:
             groups.setdefault(cid, []).append(
-                {"id": rid, "cvss_score": score, "severity_source": sev_src})
+                {"id": rid, "cvss_score": score, "severity_source": sev_src,
+                 "ai_relevant": relevant, "kev_date_added": kev})
     target = {rid: None for rid in current}
     linked_groups = 0
     for members in groups.values():

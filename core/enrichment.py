@@ -219,13 +219,18 @@ def _enrich(conn, threat_ids, lookups, cpes_by_threat):
                          tuple(a[k] for k in ASI_COLUMNS) + (row["id"],))
             entry["asi"] = a["asi_category"]
         report["rows"].append(entry)
-    counts = report["counts"]
-    counts["rows"] = len(report["rows"])
-    counts["classified"] = sum(1 for e in report["rows"] if e.get("classified", "").find("pending") < 0
-                               and "classified" in e)
-    counts["pending"] = sum(1 for e in report["rows"] if "pending" in e.get("classified", ""))
-    counts["with_product"] = sum(1 for e in report["rows"] if "product" in e)
-    counts["asi"] = sum(1 for e in report["rows"] if "asi" in e)
-    counts["live_calls"] = lookups.calls
+    report["counts"] = report_counts(report["rows"], lookups)
     report["lookups"] = lookups.log
     return report
+
+
+def report_counts(rows, lookups: Lookups) -> dict:
+    """Counts of an enrichment report's rows."""
+    return {
+        "rows": len(rows),
+        "classified": sum(1 for e in rows if "classified" in e and "pending" not in e["classified"]),
+        "pending": sum(1 for e in rows if "pending" in e.get("classified", "")),
+        "with_product": sum(1 for e in rows if "product" in e),
+        "asi": sum(1 for e in rows if "asi" in e),
+        "live_calls": lookups.calls,
+    }
