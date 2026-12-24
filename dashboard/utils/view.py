@@ -1,7 +1,7 @@
 """
 Default view for the Streamlit pages (Vague D1 part 5): the same
 core.views.default_view() as the API and scripts/audit_counts.py, with the
-four inclusions as sidebar toggles (shared by every page through
+inclusions as sidebar toggles (shared by every page through
 st.session_state) and a banner whenever one of them is on.
 """
 
@@ -20,10 +20,11 @@ _TOGGLE_LABELS = {
     "include_duplicates": "Include linked duplicates",
     "include_non_relevant": "Include rows not relevant to AI",
     "include_disabled_sources": "Include disabled sources",
+    "include_withdrawn": "Include rejected or withdrawn advisories",
 }
 
 
-DEFAULT_FLAGS = (False, False, False, False)
+DEFAULT_FLAGS = (False,) * len(INCLUSIONS)
 
 
 def view_flags_of(view: View) -> tuple:
@@ -31,7 +32,7 @@ def view_flags_of(view: View) -> tuple:
 
 
 def view_flags() -> tuple:
-    """The four inclusions, from the sidebar (all off = default view).
+    """The inclusions, from the sidebar (all off = default view).
     A tuple, so cached functions can take it as an argument."""
     st.sidebar.markdown("**View**")
     return tuple(st.sidebar.toggle(_TOGGLE_LABELS[k], key=f"asif_{k}", value=False) for k in INCLUSIONS)

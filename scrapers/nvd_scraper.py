@@ -168,6 +168,45 @@ class NVDScraper(BaseScraper):
                                        retry_on=(NVDRetryableError, requests.exceptions.ConnectionError,
                                                  requests.exceptions.Timeout))
 
+    def fetch_modified(self, start, end, wanted=None, max_results=20000):
+        """Vague E step 2: CVE records MODIFIED between start and end
+        (lastModStartDate / lastModEndDate, no keyword), in windows of at
+        most MAX_WINDOW_DAYS, every page. wanted: a set of CVE ids to keep
+        (the stored ones); others are dropped. -> list of 'cve' objects.
+        Read-only: the update itself is core.advisory_updates."""
+        headers = {"apiKey": self.api_key} if self.api_key else {}
+        out, seen = [], 0
+        for win_start, win_end in self.windows(start, end):
+            index = 0
+            while True:
+                params = {"lastModStartDate": win_start.strftime(_NVD_TIME_FORMAT),
+                          "lastModEndDate": win_end.strftime(_NVD_TIME_FORMAT),
+                          "resultsPerPage": RESULTS_PER_PAGE, "startIndex": index}
+
+                def call(params=params):
+                    if self.request_count:
+                        self._sleep(self.request_interval)
+                    self.request_count += 1
+                    response = requests.get(self.base_url, params=params, headers=headers, timeout=30)
+                    if response.status_code in (403, 429) or response.status_code >= 500:
+                        raise NVDRetryableError(f"NVD HTTP {response.status_code}")
+                    response.raise_for_status()
+                    return response.json()
+
+                page = self.request_with_retry(call, retries=3, base_delay=self.request_interval,
+                                               retry_on=(NVDRetryableError, requests.exceptions.ConnectionError,
+                                                         requests.exceptions.Timeout))
+                vulns = page.get("vulnerabilities") or []
+                seen += len(vulns)
+                out += [v["cve"] for v in vulns if v.get("cve") and (wanted is None or v["cve"].get("id") in wanted)]
+                total = int(page.get("totalResults", 0))
+                index += int(page.get("resultsPerPage", 0)) or RESULTS_PER_PAGE
+                if not vulns or index >= total or seen >= max_results:
+                    break
+            if seen >= max_results:
+                break
+        return out
+
     def fetch_cve_description(self, cve_id):
         """Full English description of one CVE (cveId lookup), or None.
         Same key / spacing / retry policy as the keyword search."""

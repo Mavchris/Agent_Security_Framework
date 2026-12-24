@@ -47,7 +47,8 @@ export type AdvancedFilter = (typeof ADVANCED_FILTERS)[number];
 
 export const CONFIDENCES = ['high', 'medium', 'low'];
 /** core.data_quality.RECORD_FLAGS */
-export const FLAGS = ['relevance_review', 'role_review', 'no_cve_reference', 'source_unavailable', 'source_disabled'];
+export const FLAGS = ['relevance_review', 'role_review', 'no_cve_reference', 'source_unavailable', 'source_disabled',
+  'cve_alias_rejected'];
 
 export const EMPTY: CatalogueState = {
   q: '', quick: 'all', ai: '', asi: '', weakness: '', severity: '', severitySource: '', product: '', source: '',

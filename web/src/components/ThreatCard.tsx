@@ -183,6 +183,14 @@ export function ThreatCard({ id, onSelect, onClose, focus }: Props) {
           {t.kev_date_added && <span className="badge badge-kev">Exploitée (KEV)</span>}
           {(t.record_flags ?? []).map((f) => <span key={f} className="badge">{label(FLAG_LABELS, f)}</span>)}
         </div>
+        {(t.record_flags ?? []).includes('cve_alias_rejected') && (
+          <p className="pill-warn fiche-note small">
+            La CVE associée à cet avis
+            {(() => { const c = (t.cve_aliases ?? []).filter((a) => a.startsWith('CVE-')); return c.length ? ` (${c.join(', ')})` : ''; })()}
+            {' '}a été rejetée par le CVE Program, sans CVE de remplacement. L’avis lui-même reste publié par sa
+            source ; ses versions affectées restent utilisables.
+          </p>
+        )}
         {t.excluded_by.length > 0 && (
           <p className="pill-warn fiche-note small">
             Hors de la vue par défaut : {t.excluded_by.map((e) => exclusionFr(e) ?? e).join(', ')}.

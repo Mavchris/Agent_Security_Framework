@@ -9,8 +9,11 @@ By default a row is shown and counted only if it is
   - unique        (duplicate_of IS NULL: the reference row of its duplicate group)
   - from a source in use (not in core.data_quality.DISABLED_SOURCES, no
                   "source_disabled" marker)
+  - still published (advisory_status not 'rejected' or 'withdrawn' at its
+                  source - Vague E step 2; NULL = never checked, shown)
 Each exclusion can be lifted explicitly (include_synthetic,
-include_duplicates, include_non_relevant, include_disabled_sources); a view
+include_duplicates, include_non_relevant, include_disabled_sources,
+include_withdrawn); a view
 with any of them on says so (View.inclusions), and the pages show a banner.
 
 The clause has no parameters: the column names and the source list are
@@ -23,7 +26,10 @@ from typing import Dict, List, Optional
 
 from core.data_quality import DISABLED_SOURCES
 
-INCLUSIONS = ("include_synthetic", "include_duplicates", "include_non_relevant", "include_disabled_sources")
+INCLUSIONS = ("include_synthetic", "include_duplicates", "include_non_relevant", "include_disabled_sources",
+              "include_withdrawn")
+# advisory_status values left out by default (core.advisory_updates.EXCLUDED_STATUSES).
+WITHDRAWN_STATUSES = ("rejected", "withdrawn")
 
 _DISABLED = ", ".join("'" + s.replace("'", "''") + "'" for s in sorted(DISABLED_SOURCES)) or "''"
 # One clause per exclusion; the key is the inclusion that lifts it.
@@ -33,6 +39,8 @@ _CLAUSES: Dict[str, str] = {
     "include_non_relevant": "ai_relevant = 1",
     "include_disabled_sources": (f"source NOT IN ({_DISABLED}) "
                                  "AND COALESCE(record_flags, '') NOT LIKE '%\"source_disabled\"%'"),
+    "include_withdrawn": ("COALESCE(advisory_status, '') NOT IN ("
+                          + ", ".join(f"'{s}'" for s in WITHDRAWN_STATUSES) + ")"),
 }
 # What each exclusion leaves out, for the banner and the API.
 EXCLUSION_LABELS = {
@@ -40,6 +48,7 @@ EXCLUSION_LABELS = {
     "include_duplicates": "duplicates linked to another row",
     "include_non_relevant": "rows not relevant to AI security",
     "include_disabled_sources": "rows of disabled sources",
+    "include_withdrawn": "advisories rejected or withdrawn at their source",
 }
 
 
@@ -49,6 +58,7 @@ class View:
     include_duplicates: bool = False
     include_non_relevant: bool = False
     include_disabled_sources: bool = False
+    include_withdrawn: bool = False
     clauses: List[str] = field(default_factory=list, compare=False)
 
     @property
@@ -73,10 +83,11 @@ class View:
 
 
 def default_view(include_synthetic=False, include_duplicates=False, include_non_relevant=False,
-                 include_disabled_sources=False) -> View:
+                 include_disabled_sources=False, include_withdrawn=False) -> View:
     flags = {"include_synthetic": bool(include_synthetic), "include_duplicates": bool(include_duplicates),
              "include_non_relevant": bool(include_non_relevant),
-             "include_disabled_sources": bool(include_disabled_sources)}
+             "include_disabled_sources": bool(include_disabled_sources),
+             "include_withdrawn": bool(include_withdrawn)}
     return View(**flags, clauses=[_CLAUSES[k] for k, on in flags.items() if not on])
 
 
@@ -97,6 +108,8 @@ def exclusion_reasons(row) -> List[str]:
         flags = []
     if row.get("source") in DISABLED_SOURCES or "source_disabled" in flags:
         reasons.append(EXCLUSION_LABELS["include_disabled_sources"])
+    if row.get("advisory_status") in WITHDRAWN_STATUSES:
+        reasons.append(EXCLUSION_LABELS["include_withdrawn"])
     return reasons
 
 

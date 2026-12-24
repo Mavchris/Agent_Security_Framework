@@ -221,6 +221,33 @@ is done; the documentation is rewritten just before the tag.
   results stay in the database and `GET /scan/results/{id}` returns them as
   "historical method, not valid", without score or verdicts. Docs that said
   the mode was still reachable are corrected.
+- *(pending review)* Step 1 (ranges): table `affected_ranges` (OSV ranges and
+  listed versions, NVD CPE bounds, structured CNA versions; free text kept
+  raw as "text"), loaded once on 2026-12-24 by
+  `scripts/maintenance/reload_affected_ranges_2026_12.py` (resumable cache,
+  dry run by default, a trial on 20 threats before the full pass):
+  12 978 ranges. Coverage measured on the whole database: 84.3 % of the
+  vulnerabilities of the default view have a structured range (GHSA, OSV,
+  EUVD 100 %, NVD 74.4 %, CNVD and FSTEC 0 %).
+- *(pending review)* Step 2 (advisory updates): NVD records collected by
+  modification date, OSV `modified`; CVSS, CWE and status updated with a
+  before/after log, reclassified when the CWE changes (never a manual
+  row), rejected or withdrawn advisories marked, never deleted, and left
+  out of the default view (`include_withdrawn` lifts it; new columns
+  `advisory_status`, `source_modified_at`). Applied on 2026-12-24
+  (`scripts/maintenance/update_advisories_2026_12.py`): 2 448 CVSS vectors
+  and 99 scores that were missing, 2 non-relevant NVD rows rejected.
+- *(pending review)* A rejected CVE alias of a still published GHSA: when
+  the rejection names another CVE, it replaces the alias (3 advisories, two
+  of them now linked duplicates of the named CVE's group); otherwise the
+  advisory is marked `cve_alias_rejected` and its card says so (12). The
+  default view goes from 4 112 to 4 109 rows, each CVE still shown once;
+  KEV unchanged (11).
+- *(pending review)* Step 3 (agent inventory): CycloneDX and SPDX JSON,
+  package-lock.json, poetry.lock, requirements.txt, package.json, manual
+  entry, Ollama `/api/version`; untrusted files (no XML, size and entry
+  limits, nothing executed or resolved); pinned version = exact, anything
+  else = "a verifier"; the model is not a component (`core/inventory.py`).
 
 ### Still to come before v2.0.0
 

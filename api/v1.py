@@ -30,9 +30,12 @@ def view_params(include_synthetic: bool = Query(False, description="also count s
                 include_duplicates: bool = Query(False, description="also count rows linked as duplicates"),
                 include_non_relevant: bool = Query(False, description="also count rows not relevant to AI security"),
                 include_disabled_sources: bool = Query(False, description="also count rows of disabled sources"),
+                include_withdrawn: bool = Query(False, description="also count advisories rejected or withdrawn "
+                                                                   "at their source"),
                 ) -> View:
     return default_view(include_synthetic=include_synthetic, include_duplicates=include_duplicates,
-                        include_non_relevant=include_non_relevant, include_disabled_sources=include_disabled_sources)
+                        include_non_relevant=include_non_relevant, include_disabled_sources=include_disabled_sources,
+                        include_withdrawn=include_withdrawn)
 
 
 def ro_conn():

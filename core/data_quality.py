@@ -295,6 +295,12 @@ NEW_COLUMNS = [
     ("asi_method", "TEXT"),
     ("asi_confidence", "TEXT"),
     ("asi_reason", "TEXT"),
+    # Vague E step 2 (core.advisory_updates): the advisory's status at its
+    # source ('published', 'rejected', 'withdrawn'; NULL = never checked) and
+    # the source's last modification time. Rejected and withdrawn advisories
+    # are kept, marked, and left out of the default view (core.views).
+    ("advisory_status", "TEXT"),
+    ("source_modified_at", "TEXT"),
 ]
 
 WEAKNESS_CLASSES = ("injection_code", "injection_command", "injection_sql", "xss", "ssrf", "path_traversal",
@@ -352,7 +358,12 @@ def item_type_for(source, threat_id=None) -> Optional[str]:
 #                        excluded from the default views);
 #   relevance_review   - marked AI-relevant but found off-topic on reading
 #                        (relevance false positive): to review, not deleted.
-RECORD_FLAGS = ("source_unavailable", "role_review", "no_cve_reference", "source_disabled", "relevance_review")
+#   cve_alias_rejected - the CVE given as an alias of this advisory was
+#                        rejected by the CVE Program with no replacement
+#                        CVE named; the advisory itself is still published
+#                        and its own ranges stay usable (2026-12-24).
+RECORD_FLAGS = ("source_unavailable", "role_review", "no_cve_reference", "source_disabled", "relevance_review",
+                "cve_alias_rejected")
 
 
 # Sources no longer collected (their rows stay, marked source_disabled).

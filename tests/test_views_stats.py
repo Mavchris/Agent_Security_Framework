@@ -39,9 +39,13 @@ ROWS = [
      "wordpress", "low", "cvss", None, "2026-03-01", "day"),
     ("MITRE-T1059", "MITRE ATT&CK", "technique", 1, 0, None, '["source_disabled"]', "not_applicable", "unknown",
      "not_applicable", None, "unknown", "not_applicable", None, None, None),
+    # advisory_status 'rejected' (set below): rejected at its source, kept, left out (Vague E step 2)
+    ("NVD-CVE-2026-0004", "NVD", "vulnerability", 1, 0, None, None, "xss", "not_ai_specific", "not_applicable",
+     "openclaw", "low", "cvss", None, "2026-03-02", "day"),
 ]
 EXCLUDED_BY = {"include_synthetic": "CENSYS-1", "include_duplicates": "EUVD-2026-1",
-               "include_non_relevant": "NVD-CVE-2026-0003", "include_disabled_sources": "MITRE-T1059"}
+               "include_non_relevant": "NVD-CVE-2026-0003", "include_disabled_sources": "MITRE-T1059",
+               "include_withdrawn": "NVD-CVE-2026-0004"}
 
 
 def build_db(path):
@@ -61,6 +65,8 @@ def build_db(path):
         if r[5]:
             conn.execute("UPDATE threats SET duplicate_of = (SELECT id FROM threats WHERE threat_id = ?) "
                          "WHERE threat_id = ?", (r[5], r[0]))
+    conn.execute("UPDATE threats SET advisory_status = 'published'")
+    conn.execute("UPDATE threats SET advisory_status = 'rejected' WHERE threat_id = 'NVD-CVE-2026-0004'")
     conn.commit()
     conn.close()
 
@@ -91,7 +97,8 @@ class TestDefaultView(_DB):
     def test_total_equals_an_independent_count(self):
         independent = self.conn.execute(
             "SELECT COUNT(*) FROM threats WHERE COALESCE(is_synthetic,0)=0 AND ai_relevant=1 AND duplicate_of IS NULL "
-            "AND source != 'MITRE ATT&CK' AND COALESCE(record_flags,'') NOT LIKE '%source_disabled%'").fetchone()[0]
+            "AND source != 'MITRE ATT&CK' AND COALESCE(record_flags,'') NOT LIKE '%source_disabled%' "
+            "AND COALESCE(advisory_status,'') NOT IN ('rejected','withdrawn')").fetchone()[0]
         self.assertEqual(stats.total(self.conn), independent)
         self.assertEqual(stats.total(self.conn), 4)
 
@@ -301,7 +308,7 @@ class TestRuleDrift(_DB):
             mod.main(["--db", self.db])
         line = [x for x in buf.getvalue().splitlines() if x.startswith("Stored classification differing")]
         self.assertEqual(len(line), 1)
-        self.assertIn("weakness 0/7", line[0])
+        self.assertIn("weakness 0/8", line[0])
         self.assertIn("in the view 0/4", line[0])
 
 

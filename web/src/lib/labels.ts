@@ -199,6 +199,7 @@ export const FLAG_LABELS: Record<string, string> = {
   no_cve_reference: 'Sans référence CVE',
   source_unavailable: 'Source indisponible',
   source_disabled: 'Source désactivée',
+  cve_alias_rejected: 'CVE associée rejetée',
 };
 
 export const label = (map: Record<string, string>, v: string): string => map[v] ?? v;

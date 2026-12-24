@@ -206,6 +206,8 @@ export interface ThreatDetail extends ThreatListItem {
   cvss_vector: string | null;
   severity_label: string | null;
   canonical_id: string | null;
+  /** Status at the source (Vague E step 2): published, rejected, withdrawn; null = never checked. */
+  advisory_status?: string | null;
   relevance_reason: string | null;
   weakness_method: string | null;
   ai_method: string | null;

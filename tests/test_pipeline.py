@@ -128,6 +128,7 @@ class TestCreateDatabase(unittest.TestCase):
             'cwe_ids', 'weakness_class', 'ai_category', 'product', 'vendor', 'product_source',
             'weakness_method', 'weakness_confidence', 'ai_method', 'ai_confidence', 'classification_reason',
             'asi_category', 'asi_method', 'asi_confidence', 'asi_reason',  # agent category (core.agent_rules)
+            'advisory_status', 'source_modified_at',  # Vague E step 2 (core.advisory_updates)
         }
         self.assertEqual(columns, expected)
 

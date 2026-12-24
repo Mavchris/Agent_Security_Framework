@@ -106,6 +106,7 @@
       "MITRE ATLAS only documents attacks on AI systems (scrapers/atlas_scraper.py)"
     ],
     "exclusion": [
+      "advisories rejected or withdrawn at their source",
       "duplicates linked to another row",
       "rows not relevant to AI security",
       "rows of disabled sources",

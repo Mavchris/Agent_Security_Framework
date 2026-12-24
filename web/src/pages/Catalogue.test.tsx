@@ -137,6 +137,27 @@ describe('Catalogue', () => {
     expect(within(card).getByText('Hors de la vue par défaut : doublon relié à une autre fiche.')).toBeInTheDocument();
   });
 
+  it('a rejected CVE alias is shown on the card; a withdrawn advisory says why it is out of the view', async () => {
+    details['GHSA-wcwp-9rcp-jvfg'] = {
+      ...threatDetail, threat_id: 'GHSA-wcwp-9rcp-jvfg', source: 'GHSA', cve_aliases: ['GHSA-wcwp-9rcp-jvfg', 'CVE-2024-7036'],
+      record_flags: ['cve_alias_rejected'], excluded_by: [],
+    };
+    details['GHSA-old'] = {
+      ...threatDetail, threat_id: 'GHSA-old', source: 'GHSA', advisory_status: 'withdrawn',
+      excluded_by: ['advisories rejected or withdrawn at their source'],
+    };
+    at('?fiche=GHSA-wcwp-9rcp-jvfg');
+    const { unmount } = render(<Catalogue />);
+    const card = await screen.findByRole('complementary', { name: 'roo_code' });
+    expect(within(card).getByText('CVE associée rejetée')).toHaveClass('badge');
+    expect(within(card).getByText(/La CVE associée à cet avis \(CVE-2024-7036\)/)).toBeInTheDocument();
+    expect(within(card).queryByText(/Hors de la vue par défaut/)).toBeNull();
+    unmount();
+    at('?fiche=GHSA-old');
+    render(<Catalogue />);
+    expect(await screen.findByText('Hors de la vue par défaut : avis rejeté ou retiré par sa source.')).toBeInTheDocument();
+  });
+
   it('a linked duplicate opens in the card; a link that is not http(s) is never followed', async () => {
     at('?fiche=NVD-CVE-2026-110206');
     render(<Catalogue />);

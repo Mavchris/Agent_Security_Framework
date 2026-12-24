@@ -232,6 +232,8 @@ data/*.bak
 data/*.bak-wal
 data/*.bak-shm
 data/*.txt
+# Vague E: source records cached by the range reload (resumable, refetchable)
+data/range_cache/
 data/raw_*.json
 data/nvd_state.json
 data/.asif_write.lock

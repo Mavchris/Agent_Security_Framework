@@ -57,7 +57,7 @@ class TestLegacyRoutes(unittest.TestCase):
         self.assertLess(view_total, self.all_rows())  # the fixture has excluded rows
         self.assertTrue(body["view"]["default"])
         wide = self.get("/threats?limit=1000&include_synthetic=true&include_duplicates=true"
-                        "&include_non_relevant=true&include_disabled_sources=true")
+                        "&include_non_relevant=true&include_disabled_sources=true&include_withdrawn=true")
         self.assertEqual(wide["total"], self.all_rows())
 
     def test_threats_expose_the_new_fields_and_flag_threat_type_as_legacy(self):

@@ -68,6 +68,7 @@ export const EXCLUSION_FR: Record<string, string> = {
   'duplicates linked to another row': 'doublon relié à une autre fiche',
   'rows not relevant to AI security': 'jugée hors du champ de la sécurité de l’IA',
   'rows of disabled sources': 'source désactivée',
+  'advisories rejected or withdrawn at their source': 'avis rejeté ou retiré par sa source',
 };
 
 const ITEM_FR: Record<string, string> = {
