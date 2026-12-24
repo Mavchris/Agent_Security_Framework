@@ -1,0 +1,724 @@
+{
+ "about": "Vague E step 5: verification set of the component analysis. Each pair (component, version) comes from a real vulnerability; the expected verdict was written by reading the source records (OSV, NVD, CVE record of the CNA - links given), not from the code. Reading rule: a source says 'in' when one of its ranges contains the version, 'out' when it gives a bounded range that does not; a version absent from a list of versions says nothing. Expected: affected when a source says in and none says out; not_affected when a source says out and none says in; to_verify otherwise (sources in disagreement, no usable bound, version not exact or unreadable, identity not proven). not_reported: the vulnerability must not appear for this component.",
+ "written": "2026-12-24",
+ "status": "to review by the maintainer",
+ "cases": [
+  {
+   "id": "V01",
+   "case": "lower bound included",
+   "component": {
+    "ecosystem": "PyPI",
+    "name": "gradio",
+    "version": "5.0.0"
+   },
+   "vulnerability": "CVE-2024-51751",
+   "expected": "affected",
+   "why": "OSV introduced 5.0.0 fixed 5.5.0; NVD versionStartIncluding 5.0.0, versionEndExcluding 5.5.0; CNA '>= 5.0.0, < 5.5.0': 5.0.0 is in all three.",
+   "links": {
+    "osv": "https://osv.dev/vulnerability/GHSA-rhm9-gp5p-5248",
+    "nvd": "https://nvd.nist.gov/vuln/detail/CVE-2024-51751",
+    "cve": "https://www.cve.org/CVERecord?id=CVE-2024-51751"
+   }
+  },
+  {
+   "id": "V02",
+   "case": "fixed version excluded",
+   "component": {
+    "ecosystem": "PyPI",
+    "name": "gradio",
+    "version": "5.5.0"
+   },
+   "vulnerability": "CVE-2024-51751",
+   "expected": "not_affected",
+   "why": "All three sources end before 5.5.0 (OSV fixed, NVD EndExcluding, CNA '< 5.5.0').",
+   "links": {
+    "osv": "https://osv.dev/vulnerability/GHSA-rhm9-gp5p-5248",
+    "nvd": "https://nvd.nist.gov/vuln/detail/CVE-2024-51751",
+    "cve": "https://www.cve.org/CVERecord?id=CVE-2024-51751"
+   }
+  },
+  {
+   "id": "V03",
+   "case": "several fixed branches",
+   "component": {
+    "ecosystem": "PyPI",
+    "name": "langchain-core",
+    "version": "0.2.42"
+   },
+   "vulnerability": "CVE-2024-10940",
+   "expected": "affected",
+   "why": "OSV branches 0.1.17-<0.1.53, 0.2.0-<0.2.43, 0.3.0-<0.3.15: 0.2.42 in the second; CNA 'lessThan 0.3.15': in.",
+   "links": {
+    "osv": "https://osv.dev/vulnerability/GHSA-5chr-fjjv-38qv",
+    "nvd": "https://nvd.nist.gov/vuln/detail/CVE-2024-10940",
+    "cve": "https://www.cve.org/CVERecord?id=CVE-2024-10940"
+   }
+  },
+  {
+   "id": "V04",
+   "case": "several fixed branches, sources disagree",
+   "component": {
+    "ecosystem": "PyPI",
+    "name": "langchain-core",
+    "version": "0.2.43"
+   },
+   "vulnerability": "CVE-2024-10940",
+   "expected": "to_verify",
+   "expected_reason": "identity_repository",
+   "why": "OSV: 0.2.43 fixes the 0.2 branch (out); CNA: every version below 0.3.15 is affected (in). The sources disagree.",
+   "links": {
+    "osv": "https://osv.dev/vulnerability/GHSA-5chr-fjjv-38qv",
+    "nvd": "https://nvd.nist.gov/vuln/detail/CVE-2024-10940",
+    "cve": "https://www.cve.org/CVERecord?id=CVE-2024-10940"
+   }
+  },
+  {
+   "id": "V05",
+   "case": "below the first branch, sources disagree",
+   "component": {
+    "ecosystem": "PyPI",
+    "name": "langchain-core",
+    "version": "0.1.16"
+   },
+   "vulnerability": "CVE-2024-10940",
+   "expected": "to_verify",
+   "expected_reason": "identity_repository",
+   "why": "OSV starts at 0.1.17 (out); CNA: everything below 0.3.15 (in).",
+   "links": {
+    "osv": "https://osv.dev/vulnerability/GHSA-5chr-fjjv-38qv",
+    "nvd": "https://nvd.nist.gov/vuln/detail/CVE-2024-10940",
+    "cve": "https://www.cve.org/CVERecord?id=CVE-2024-10940"
+   }
+  },
+  {
+   "id": "V06",
+   "case": "fixed in every source",
+   "component": {
+    "ecosystem": "PyPI",
+    "name": "langchain-core",
+    "version": "0.3.15"
+   },
+   "vulnerability": "CVE-2024-10940",
+   "expected": "not_affected",
+   "why": "OSV fixed 0.3.15; CNA lessThan 0.3.15: out in both.",
+   "links": {
+    "osv": "https://osv.dev/vulnerability/GHSA-5chr-fjjv-38qv",
+    "nvd": "https://nvd.nist.gov/vuln/detail/CVE-2024-10940",
+    "cve": "https://www.cve.org/CVERecord?id=CVE-2024-10940"
+   }
+  },
+  {
+   "id": "V07",
+   "case": "no fix (last_affected included)",
+   "component": {
+    "ecosystem": "PyPI",
+    "name": "chromadb",
+    "version": "1.5.9"
+   },
+   "vulnerability": "CVE-2026-45830",
+   "expected": "affected",
+   "why": "OSV introduced 0.4.17 last_affected 1.5.9 (no fix); NVD StartIncluding 0.4.17 EndIncluding 1.5.9; CNA 0.4.17 to '*': in everywhere.",
+   "links": {
+    "osv": "https://osv.dev/vulnerability/GHSA-2wm9-hf6c-p5cr",
+    "nvd": "https://nvd.nist.gov/vuln/detail/CVE-2026-45830",
+    "cve": "https://www.cve.org/CVERecord?id=CVE-2026-45830"
+   }
+  },
+  {
+   "id": "V08",
+   "case": "no fix, later version, sources disagree",
+   "component": {
+    "ecosystem": "PyPI",
+    "name": "chromadb",
+    "version": "1.6.0"
+   },
+   "vulnerability": "CVE-2026-45830",
+   "expected": "to_verify",
+   "why": "OSV and NVD end at 1.5.9 (out); the CNA says every version from 0.4.17 ('lessThanOrEqual *') (in).",
+   "links": {
+    "osv": "https://osv.dev/vulnerability/GHSA-2wm9-hf6c-p5cr",
+    "nvd": "https://nvd.nist.gov/vuln/detail/CVE-2026-45830",
+    "cve": "https://www.cve.org/CVERecord?id=CVE-2026-45830"
+   }
+  },
+  {
+   "id": "V09",
+   "case": "pre-release fix, sources disagree",
+   "component": {
+    "ecosystem": "PyPI",
+    "name": "keras",
+    "version": "2.13.0"
+   },
+   "vulnerability": "CVE-2024-3660",
+   "expected": "to_verify",
+   "expected_reason": "sources_disagree",
+   "why": "OSV fixed 2.13.1rc0 and NVD EndExcluding 2.13.1: 2.13.0 in; the CNA (TensorFlow) says '0' to lessThan 2.13: 2.13.0 out.",
+   "links": {
+    "osv": "https://osv.dev/vulnerability/GHSA-x4wf-678h-2pmq",
+    "nvd": "https://nvd.nist.gov/vuln/detail/CVE-2024-3660",
+    "cve": "https://www.cve.org/CVERecord?id=CVE-2024-3660"
+   }
+  },
+  {
+   "id": "V10",
+   "case": "pre-release fix, earlier version",
+   "component": {
+    "ecosystem": "PyPI",
+    "name": "keras",
+    "version": "2.12.0"
+   },
+   "vulnerability": "CVE-2024-3660",
+   "expected": "affected",
+   "why": "Below 2.13 for the three sources.",
+   "links": {
+    "osv": "https://osv.dev/vulnerability/GHSA-x4wf-678h-2pmq",
+    "nvd": "https://nvd.nist.gov/vuln/detail/CVE-2024-3660",
+    "cve": "https://www.cve.org/CVERecord?id=CVE-2024-3660"
+   }
+  },
+  {
+   "id": "V11",
+   "case": "pre-release range",
+   "component": {
+    "ecosystem": "PyPI",
+    "name": "litellm",
+    "version": "1.104.0rc1"
+   },
+   "vulnerability": "CVE-2026-114612",
+   "expected": "affected",
+   "why": "OSV range introduced 1.104.0rc1 fixed 1.104.0rc2; CNA '>= 1.104.0-rc.1, < 1.104.0-rc.2' (PEP 440: the same versions).",
+   "links": {
+    "osv": "https://osv.dev/vulnerability/GHSA-7hp6-4w63-5g45",
+    "nvd": "https://nvd.nist.gov/vuln/detail/CVE-2026-114612",
+    "cve": "https://www.cve.org/CVERecord?id=CVE-2026-114612"
+   }
+  },
+  {
+   "id": "V12",
+   "case": "final release after a pre-release range",
+   "component": {
+    "ecosystem": "PyPI",
+    "name": "litellm",
+    "version": "1.104.0"
+   },
+   "vulnerability": "CVE-2026-114612",
+   "expected": "not_affected",
+   "why": "1.104.0 comes after 1.104.0rc2: outside every OSV branch and every CNA range.",
+   "links": {
+    "osv": "https://osv.dev/vulnerability/GHSA-7hp6-4w63-5g45",
+    "nvd": "https://nvd.nist.gov/vuln/detail/CVE-2026-114612",
+    "cve": "https://www.cve.org/CVERecord?id=CVE-2026-114612"
+   }
+  },
+  {
+   "id": "V13",
+   "case": "branch start differs between sources",
+   "component": {
+    "ecosystem": "PyPI",
+    "name": "litellm",
+    "version": "1.90.0"
+   },
+   "vulnerability": "CVE-2026-114612",
+   "expected": "to_verify",
+   "expected_reason": "sources_disagree",
+   "why": "OSV starts the first branch at 1.91.0 (out); the CNA says '>= 1.87.0, < 1.100.4' (in).",
+   "links": {
+    "osv": "https://osv.dev/vulnerability/GHSA-7hp6-4w63-5g45",
+    "nvd": "https://nvd.nist.gov/vuln/detail/CVE-2026-114612",
+    "cve": "https://www.cve.org/CVERecord?id=CVE-2026-114612"
+   }
+  },
+  {
+   "id": "V14",
+   "case": "two advisories in one group (alias replaced)",
+   "component": {
+    "ecosystem": "PyPI",
+    "name": "ray",
+    "version": "2.52.0"
+   },
+   "vulnerability": "CVE-2023-48022",
+   "expected": "affected",
+   "why": "GHSA-gx77-xgc2-4888 (alias CVE-2025-34351 replaced by CVE-2023-48022 on 2026-12-24): introduced 0, last_affected 2.52.0: in. GHSA-6wgj-66m2-xxp2 ends at 2.49.2; NVD lists 2.6.3 and 2.8.0 only (says nothing on 2.52.0).",
+   "links": {
+    "osv": "https://osv.dev/vulnerability/GHSA-gx77-xgc2-4888",
+    "nvd": "https://nvd.nist.gov/vuln/detail/CVE-2023-48022",
+    "cve": "https://www.cve.org/CVERecord?id=CVE-2023-48022",
+    "osv_2": "https://osv.dev/vulnerability/GHSA-6wgj-66m2-xxp2"
+   }
+  },
+  {
+   "id": "V15",
+   "case": "last_affected included, no CVE",
+   "component": {
+    "ecosystem": "PyPI",
+    "name": "open-webui",
+    "version": "0.3.21"
+   },
+   "vulnerability": "GHSA-5ccf-884p-4jjq",
+   "expected": "affected",
+   "why": "OSV PyPI/open-webui introduced 0 last_affected 0.3.21: in.",
+   "links": {
+    "osv": "https://osv.dev/vulnerability/GHSA-5ccf-884p-4jjq"
+   }
+  },
+  {
+   "id": "V16",
+   "case": "after last_affected",
+   "component": {
+    "ecosystem": "PyPI",
+    "name": "open-webui",
+    "version": "0.3.22"
+   },
+   "vulnerability": "GHSA-5ccf-884p-4jjq",
+   "expected": "not_affected",
+   "why": "After last_affected 0.3.21 (the only source).",
+   "links": {
+    "osv": "https://osv.dev/vulnerability/GHSA-5ccf-884p-4jjq"
+   }
+  },
+  {
+   "id": "V17",
+   "case": "same advisory, other ecosystem",
+   "component": {
+    "ecosystem": "npm",
+    "name": "open-webui",
+    "version": "0.3.8"
+   },
+   "vulnerability": "GHSA-5ccf-884p-4jjq",
+   "expected": "affected",
+   "why": "The advisory also lists npm/open-webui, introduced 0 last_affected 0.3.21.",
+   "links": {
+    "osv": "https://osv.dev/vulnerability/GHSA-5ccf-884p-4jjq"
+   }
+  },
+  {
+   "id": "V18",
+   "case": "last_affected, NVD lists the version",
+   "component": {
+    "ecosystem": "npm",
+    "name": "flowise",
+    "version": "1.4.3"
+   },
+   "vulnerability": "CVE-2024-36422",
+   "expected": "affected",
+   "why": "OSV last_affected 1.4.3; NVD lists flowise 1.4.3; CNA '<= 1.4.3'.",
+   "links": {
+    "osv": "https://osv.dev/vulnerability/GHSA-2jch-qc96-9f5g",
+    "nvd": "https://nvd.nist.gov/vuln/detail/CVE-2024-36422",
+    "cve": "https://www.cve.org/CVERecord?id=CVE-2024-36422"
+   }
+  },
+  {
+   "id": "V19",
+   "case": "after last_affected, NVD silent",
+   "component": {
+    "ecosystem": "npm",
+    "name": "flowise",
+    "version": "1.4.4"
+   },
+   "vulnerability": "CVE-2024-36422",
+   "expected": "not_affected",
+   "why": "OSV and CNA end at 1.4.3 (out); NVD only lists 1.4.3 (says nothing on 1.4.4).",
+   "links": {
+    "osv": "https://osv.dev/vulnerability/GHSA-2jch-qc96-9f5g",
+    "nvd": "https://nvd.nist.gov/vuln/detail/CVE-2024-36422",
+    "cve": "https://www.cve.org/CVERecord?id=CVE-2024-36422"
+   }
+  },
+  {
+   "id": "V20",
+   "case": "npm pre-release in range",
+   "component": {
+    "ecosystem": "npm",
+    "name": "ai",
+    "version": "5.1.0-beta.8"
+   },
+   "vulnerability": "CVE-2025-48985",
+   "expected": "affected",
+   "why": "OSV 5.1.0-beta.0 to < 5.1.0-beta.9; NVD lists 5.1.0 beta8 (CPE update field); CNA lists 5.1.0-beta.8.",
+   "links": {
+    "osv": "https://osv.dev/vulnerability/GHSA-rwvc-j5jr-mgvh",
+    "nvd": "https://nvd.nist.gov/vuln/detail/CVE-2025-48985",
+    "cve": "https://www.cve.org/CVERecord?id=CVE-2025-48985"
+   }
+  },
+  {
+   "id": "V21",
+   "case": "npm pre-release fix",
+   "component": {
+    "ecosystem": "npm",
+    "name": "ai",
+    "version": "5.1.0-beta.9"
+   },
+   "vulnerability": "CVE-2025-48985",
+   "expected": "not_affected",
+   "why": "OSV fixed 5.1.0-beta.9; CNA says 5.1.0-beta.9 unaffected; NVD lists beta0 to beta8 and < 5.0.52 only.",
+   "links": {
+    "osv": "https://osv.dev/vulnerability/GHSA-rwvc-j5jr-mgvh",
+    "nvd": "https://nvd.nist.gov/vuln/detail/CVE-2025-48985",
+    "cve": "https://www.cve.org/CVERecord?id=CVE-2025-48985"
+   }
+  },
+  {
+   "id": "V22",
+   "case": "final release after pre-releases (CPE update field)",
+   "component": {
+    "ecosystem": "npm",
+    "name": "ai",
+    "version": "5.1.0"
+   },
+   "vulnerability": "CVE-2025-48985",
+   "expected": "not_affected",
+   "why": "OSV: 5.1.0 is after both ranges; NVD lists 5.1.0 *beta0..beta8* (update field), not 5.1.0 itself, and its range ends before 5.0.52; CNA lists 5.0.51 and 5.1.0-beta.8 only.",
+   "links": {
+    "osv": "https://osv.dev/vulnerability/GHSA-rwvc-j5jr-mgvh",
+    "nvd": "https://nvd.nist.gov/vuln/detail/CVE-2025-48985",
+    "cve": "https://www.cve.org/CVERecord?id=CVE-2025-48985"
+   }
+  },
+  {
+   "id": "V23",
+   "case": "pre-release lower bound, sources disagree",
+   "component": {
+    "ecosystem": "npm",
+    "name": "openclaw",
+    "version": "2026.2.6-0"
+   },
+   "vulnerability": "CVE-2026-26320",
+   "expected": "to_verify",
+   "expected_reason": "sources_disagree",
+   "why": "OSV introduced 2026.2.6-0 (in) and CNA '>= 2026.2.6-0' (in), but NVD starts at 2026.2.6, and 2026.2.6-0 comes before it in semver (out).",
+   "links": {
+    "osv": "https://osv.dev/vulnerability/GHSA-7q2j-c4q5-rm27",
+    "nvd": "https://nvd.nist.gov/vuln/detail/CVE-2026-26320",
+    "cve": "https://www.cve.org/CVERecord?id=CVE-2026-26320"
+   }
+  },
+  {
+   "id": "V24",
+   "case": "inside the range",
+   "component": {
+    "ecosystem": "npm",
+    "name": "openclaw",
+    "version": "2026.2.13"
+   },
+   "vulnerability": "CVE-2026-26320",
+   "expected": "affected",
+   "why": "In for OSV, NVD and CNA (< 2026.2.14).",
+   "links": {
+    "osv": "https://osv.dev/vulnerability/GHSA-7q2j-c4q5-rm27",
+    "nvd": "https://nvd.nist.gov/vuln/detail/CVE-2026-26320",
+    "cve": "https://www.cve.org/CVERecord?id=CVE-2026-26320"
+   }
+  },
+  {
+   "id": "V25",
+   "case": "Ollama server (CPE) and Go module",
+   "component": {
+    "ecosystem": null,
+    "name": "ollama",
+    "version": "0.3.3",
+    "cpe": "cpe:2.3:a:ollama:ollama:0.3.3:*:*:*:*:*:*:*"
+   },
+   "vulnerability": "CVE-2024-8063",
+   "expected": "affected",
+   "why": "OSV Go github.com/ollama/ollama last_affected 0.3.3; NVD lists ollama 0.3.3; CNA up to 'latest'.",
+   "links": {
+    "osv": "https://osv.dev/vulnerability/GHSA-2xf2-gjm6-g2c6",
+    "nvd": "https://nvd.nist.gov/vuln/detail/CVE-2024-8063",
+    "cve": "https://www.cve.org/CVERecord?id=CVE-2024-8063"
+   }
+  },
+  {
+   "id": "V26",
+   "case": "Ollama after last_affected, CNA says up to 'latest'",
+   "component": {
+    "ecosystem": null,
+    "name": "ollama",
+    "version": "0.3.4",
+    "cpe": "cpe:2.3:a:ollama:ollama:0.3.4:*:*:*:*:*:*:*"
+   },
+   "vulnerability": "CVE-2024-8063",
+   "expected": "to_verify",
+   "why": "OSV ends at 0.3.3 (out); the CNA says every version up to 'latest' (no usable bound); NVD lists 0.3.3 only.",
+   "links": {
+    "osv": "https://osv.dev/vulnerability/GHSA-2xf2-gjm6-g2c6",
+    "nvd": "https://nvd.nist.gov/vuln/detail/CVE-2024-8063",
+    "cve": "https://www.cve.org/CVERecord?id=CVE-2024-8063"
+   }
+  },
+  {
+   "id": "V27",
+   "case": "Ollama, NVD and OSV disagree",
+   "component": {
+    "ecosystem": null,
+    "name": "ollama",
+    "version": "0.13.5",
+    "cpe": "cpe:2.3:a:ollama:ollama:0.13.5:*:*:*:*:*:*:*"
+   },
+   "vulnerability": "CVE-2025-63389",
+   "expected": "to_verify",
+   "expected_reason": "sources_disagree",
+   "why": "OSV Go last_affected 0.13.5 (in); NVD versionEndIncluding 0.12.3 (out).",
+   "links": {
+    "osv": "https://osv.dev/vulnerability/GHSA-f6mr-38g8-39rg",
+    "nvd": "https://nvd.nist.gov/vuln/detail/CVE-2025-63389",
+    "cve": "https://www.cve.org/CVERecord?id=CVE-2025-63389"
+   }
+  },
+  {
+   "id": "V28",
+   "case": "Ollama, both in",
+   "component": {
+    "ecosystem": null,
+    "name": "ollama",
+    "version": "0.12.3",
+    "cpe": "cpe:2.3:a:ollama:ollama:0.12.3:*:*:*:*:*:*:*"
+   },
+   "vulnerability": "CVE-2025-63389",
+   "expected": "affected",
+   "why": "In for OSV (<= 0.13.5) and NVD (<= 0.12.3).",
+   "links": {
+    "osv": "https://osv.dev/vulnerability/GHSA-f6mr-38g8-39rg",
+    "nvd": "https://nvd.nist.gov/vuln/detail/CVE-2025-63389",
+    "cve": "https://www.cve.org/CVERecord?id=CVE-2025-63389"
+   }
+  },
+  {
+   "id": "V29",
+   "case": "NVD bound much lower than OSV",
+   "component": {
+    "ecosystem": "PyPI",
+    "name": "langchain",
+    "version": "0.0.246"
+   },
+   "vulnerability": "CVE-2023-32786",
+   "expected": "to_verify",
+   "expected_reason": "sources_disagree",
+   "why": "OSV fixed 0.0.329 (in); NVD versionEndIncluding 0.0.155 (out).",
+   "links": {
+    "osv": "https://osv.dev/vulnerability/GHSA-6h8p-4hx9-w66c",
+    "nvd": "https://nvd.nist.gov/vuln/detail/CVE-2023-32786",
+    "cve": "https://www.cve.org/CVERecord?id=CVE-2023-32786"
+   }
+  },
+  {
+   "id": "V30",
+   "case": "listed version, NVD CPE through the verified table",
+   "component": {
+    "ecosystem": "PyPI",
+    "name": "langchain-community",
+    "version": "0.0.26"
+   },
+   "vulnerability": "CVE-2024-2057",
+   "expected": "affected",
+   "why": "PYSEC last_affected 0.0.26; NVD lists langchain 0.0.26 (target 'community'); CNA lists 0.0.26.",
+   "links": {
+    "osv": "https://osv.dev/vulnerability/PYSEC-2024-278",
+    "nvd": "https://nvd.nist.gov/vuln/detail/CVE-2024-2057",
+    "cve": "https://www.cve.org/CVERecord?id=CVE-2024-2057"
+   }
+  },
+  {
+   "id": "V31",
+   "case": "homonym in another ecosystem",
+   "component": {
+    "ecosystem": "npm",
+    "name": "langchain",
+    "version": "0.0.246"
+   },
+   "vulnerability": "CVE-2023-34541",
+   "expected": "not_reported",
+   "why": "The advisory is about PyPI/langchain; npm/langchain is another package (LangChain.js): no range names it.",
+   "links": {
+    "osv": "https://osv.dev/vulnerability/GHSA-6643-h7h5-x9wh",
+    "nvd": "https://nvd.nist.gov/vuln/detail/CVE-2023-34541",
+    "cve": "https://www.cve.org/CVERecord?id=CVE-2023-34541"
+   }
+  },
+  {
+   "id": "V32",
+   "case": "name alone, no ecosystem",
+   "component": {
+    "ecosystem": null,
+    "name": "langchain",
+    "version": "0.0.246"
+   },
+   "vulnerability": "CVE-2023-34541",
+   "expected": "to_verify",
+   "expected_reason": "identity_ambiguous",
+   "why": "A name typed without ecosystem could be PyPI langchain or npm langchain: the identity is not proven.",
+   "links": {
+    "osv": "https://osv.dev/vulnerability/GHSA-6643-h7h5-x9wh",
+    "nvd": "https://nvd.nist.gov/vuln/detail/CVE-2023-34541",
+    "cve": "https://www.cve.org/CVERecord?id=CVE-2023-34541"
+   }
+  },
+  {
+   "id": "V33",
+   "case": "version missing",
+   "component": {
+    "ecosystem": "PyPI",
+    "name": "gradio",
+    "version": null
+   },
+   "vulnerability": "CVE-2024-51751",
+   "expected": "to_verify",
+   "expected_reason": "version_not_exact",
+   "why": "No version: nothing to compare.",
+   "links": {
+    "osv": "https://osv.dev/vulnerability/GHSA-rhm9-gp5p-5248",
+    "nvd": "https://nvd.nist.gov/vuln/detail/CVE-2024-51751",
+    "cve": "https://www.cve.org/CVERecord?id=CVE-2024-51751"
+   }
+  },
+  {
+   "id": "V34",
+   "case": "version range in requirements.txt",
+   "component": {
+    "ecosystem": "PyPI",
+    "name": "keras",
+    "version_spec": ">=3.0"
+   },
+   "vulnerability": "CVE-2026-1669",
+   "expected": "to_verify",
+   "expected_reason": "version_not_exact",
+   "why": "'keras>=3.0' allows affected and fixed versions alike.",
+   "links": {
+    "osv": "https://osv.dev/vulnerability/GHSA-3m4q-jmj6-r34q",
+    "nvd": "https://nvd.nist.gov/vuln/detail/CVE-2026-1669",
+    "cve": "https://www.cve.org/CVERecord?id=CVE-2026-1669"
+   }
+  },
+  {
+   "id": "V35",
+   "case": "fixed version of one source, inside another's range",
+   "component": {
+    "ecosystem": "PyPI",
+    "name": "keras",
+    "version": "3.12.1"
+   },
+   "vulnerability": "CVE-2026-1669",
+   "expected": "to_verify",
+   "expected_reason": "sources_disagree",
+   "why": "OSV: 3.12.1 fixes the 3.0 branch (out); NVD 3.0.0 to 3.13.1 included (in); CNA 3.0.0 to < 3.13.1 (in).",
+   "links": {
+    "osv": "https://osv.dev/vulnerability/GHSA-3m4q-jmj6-r34q",
+    "nvd": "https://nvd.nist.gov/vuln/detail/CVE-2026-1669",
+    "cve": "https://www.cve.org/CVERecord?id=CVE-2026-1669"
+   }
+  },
+  {
+   "id": "V36",
+   "case": "after every branch",
+   "component": {
+    "ecosystem": "PyPI",
+    "name": "keras",
+    "version": "3.13.2"
+   },
+   "vulnerability": "CVE-2026-1669",
+   "expected": "not_affected",
+   "why": "OSV fixed 3.13.2; NVD ends at 3.13.1; CNA before 3.13.1: out everywhere.",
+   "links": {
+    "osv": "https://osv.dev/vulnerability/GHSA-3m4q-jmj6-r34q",
+    "nvd": "https://nvd.nist.gov/vuln/detail/CVE-2026-1669",
+    "cve": "https://www.cve.org/CVERecord?id=CVE-2026-1669"
+   }
+  },
+  {
+   "id": "V37",
+   "case": "PEP 440 pre-release start, NVD starts at the final",
+   "component": {
+    "ecosystem": "PyPI",
+    "name": "pydantic-ai",
+    "version": "2.0.0b1"
+   },
+   "vulnerability": "CVE-2026-107293",
+   "expected": "to_verify",
+   "expected_reason": "sources_disagree",
+   "why": "OSV and CNA start the 2.x branch at 2.0.0b1 (in); NVD starts it at 2.0.0, after 2.0.0b1 (out).",
+   "links": {
+    "osv": "https://osv.dev/vulnerability/GHSA-3gh4-cghq-f8v4",
+    "nvd": "https://nvd.nist.gov/vuln/detail/CVE-2026-107293",
+    "cve": "https://www.cve.org/CVERecord?id=CVE-2026-107293"
+   }
+  },
+  {
+   "id": "V38",
+   "case": "ecosystem with no comparator",
+   "component": {
+    "ecosystem": "Maven",
+    "name": "ai.h2o:h2o-core",
+    "version": "3.40.0.1"
+   },
+   "vulnerability": "CVE-2024-6854",
+   "expected": "to_verify",
+   "expected_reason": "no_comparator",
+   "why": "OSV Maven/ai.h2o:h2o-core 3.32.1.1 to 3.46.0: Maven versions have no comparator here yet.",
+   "links": {
+    "osv": "https://osv.dev/vulnerability/GHSA-47f6-5p7h-5f3h",
+    "nvd": "https://nvd.nist.gov/vuln/detail/CVE-2024-6854",
+    "cve": "https://www.cve.org/CVERecord?id=CVE-2024-6854"
+   }
+  },
+  {
+   "id": "V39",
+   "case": "CNA bound one version lower",
+   "component": {
+    "ecosystem": "PyPI",
+    "name": "langchain-core",
+    "version": "0.3.83"
+   },
+   "vulnerability": "CVE-2026-40087",
+   "expected": "to_verify",
+   "expected_reason": "identity_repository",
+   "why": "OSV fixed 0.3.84 and NVD EndExcluding 0.3.84 (in); the CNA says '< 0.3.83' (out).",
+   "links": {
+    "osv": "https://osv.dev/vulnerability/GHSA-926x-3r5x-gfhw",
+    "nvd": "https://nvd.nist.gov/vuln/detail/CVE-2026-40087",
+    "cve": "https://www.cve.org/CVERecord?id=CVE-2026-40087"
+   }
+  },
+  {
+   "id": "V40",
+   "case": "rejected CVE alias, GHSA ranges still used",
+   "component": {
+    "ecosystem": "PyPI",
+    "name": "open-webui",
+    "version": "0.3.8"
+   },
+   "vulnerability": "CVE-2024-7036",
+   "expected": "affected",
+   "why": "GHSA-wcwp-9rcp-jvfg (its CVE-2024-7036 was rejected, the advisory is still published): introduced 0, last_affected 0.3.8.",
+   "links": {
+    "osv": "https://osv.dev/vulnerability/GHSA-wcwp-9rcp-jvfg"
+   }
+  }
+ ],
+ "label_log": [
+  {
+   "id": "V04",
+   "field": "expected_reason",
+   "from": "sources_disagree",
+   "to": "identity_repository",
+   "when": "2026-12-24",
+   "why": "maintainer rule: the CNA names the repository langchain-ai/langchain, not langchain-core; its range is never a proof and gives 'a verifier' when it disagrees (the expected verdict, to_verify, is unchanged)"
+  },
+  {
+   "id": "V05",
+   "field": "expected_reason",
+   "from": "sources_disagree",
+   "to": "identity_repository",
+   "when": "2026-12-24",
+   "why": "maintainer rule: the CNA names the repository langchain-ai/langchain, not langchain-core; its range is never a proof and gives 'a verifier' when it disagrees (the expected verdict, to_verify, is unchanged)"
+  },
+  {
+   "id": "V39",
+   "field": "expected_reason",
+   "from": "sources_disagree",
+   "to": "identity_repository",
+   "when": "2026-12-24",
+   "why": "maintainer rule: the CNA names the repository langchain-ai/langchain, not langchain-core; its range is never a proof and gives 'a verifier' when it disagrees (the expected verdict, to_verify, is unchanged)"
+  }
+ ]
+}

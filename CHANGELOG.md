@@ -210,39 +210,33 @@ is done; the documentation is rewritten just before the tag.
   Context Protocol" (78 % to 99 %); 1000 results per search by default.
   The missing EUVD rows are not reloaded yet (dry run only, awaiting
   review).
-
-### Scanner (Vague E, pending review)
-
-- *(pending review)* Step 0: the legacy keyword-based scan is removed. It
-  called an agent "safe" when a word of the threat description appeared in
-  its reply. `scan_all_threats()` raises `LegacyScanRemoved`; `POST /scan`
-  with `mode: "legacy"` answers 410; `testing/cli.py --mode legacy` stops
-  with a message; the dashboard no longer offers it. The 5 stored legacy
-  results stay in the database and `GET /scan/results/{id}` returns them as
-  "historical method, not valid", without score or verdicts. Docs that said
-  the mode was still reachable are corrected.
-- *(pending review)* Step 1 (ranges): table `affected_ranges` (OSV ranges and
-  listed versions, NVD CPE bounds, structured CNA versions; free text kept
-  raw as "text"), loaded once on 2026-12-24 by
-  `scripts/maintenance/reload_affected_ranges_2026_12.py` (resumable cache,
-  dry run by default, a trial on 20 threats before the full pass):
-  12 978 ranges. Coverage measured on the whole database: 84.3 % of the
-  vulnerabilities of the default view have a structured range (GHSA, OSV,
-  EUVD 100 %, NVD 74.4 %, CNVD and FSTEC 0 %).
-- *(pending review)* Step 2 (advisory updates): NVD records collected by
-  modification date, OSV `modified`; CVSS, CWE and status updated with a
-  before/after log, reclassified when the CWE changes (never a manual
-  row), rejected or withdrawn advisories marked, never deleted, and left
-  out of the default view (`include_withdrawn` lifts it; new columns
-  `advisory_status`, `source_modified_at`). Applied on 2026-12-24
-  (`scripts/maintenance/update_advisories_2026_12.py`): 2 448 CVSS vectors
-  and 99 scores that were missing, 2 non-relevant NVD rows rejected.
-- *(pending review)* A rejected CVE alias of a still published GHSA: when
-  the rejection names another CVE, it replaces the alias (3 advisories, two
-  of them now linked duplicates of the named CVE's group); otherwise the
-  advisory is marked `cve_alias_rejected` and its card says so (12). The
-  default view goes from 4 112 to 4 109 rows, each CVE still shown once;
-  KEV unchanged (11).
+- *(pending review)* Step 4 (matching and comparison): identity by purl,
+  ecosystem and name, then CPE / CNA names through the verified table
+  `config/component_identity.json` (built from CVEs whose NVD or CNA and
+  OSV records name both, 60 entries); a name that designates a repository
+  of several packages identifies a package only when it names it
+  precisely, otherwise "a verifier" (`identity_repository`); PEP 440,
+  semver and CPE comparators;
+  "affected" only with the three proofs, every other case "a verifier"
+  with its reason and the proof (`core/component_match.py`).
+- *(pending review)* Report: three cases per component - vulnerabilities
+  found (at least one `affected`), no known vulnerability found (the
+  catalogue knows the component and nothing proves it affected; its points
+  to verify are listed with it), not covered by the catalogue.
+- *(pending review)* Held-out half of the verification set: 20 new pairs
+  drawn at random (`scripts/draw_component_holdout.py`, seed 20261224),
+  expected verdicts read in the sources without running the engine; sealed
+  after review and measured once (`--holdout`), never used to fix the
+  rules. Single measure: 19/20, 0 dangerous error (false affected or
+  false not affected), 1 prudent error ("a verifier" for a version that
+  OSV leaves out, the CNA and NVD records having no usable bound).
+- Scans run from the command line in v2; launching a scan from the Scanner
+  page moves to v2.1 (maintainer decision, 2026-12-24).
+- *(pending review)* Step 5 (verification set): 40 pairs read in the source
+  records (`tests/fixtures/component_verification_set.json`), measured by
+  `scripts/measure_component_verification.py`: 33/40 at first (7 errors,
+  all from CNA text ranges), 40/40 after the fixes (optimistic: this set
+  guided them; the held-out half below is the measure that counts).
 - *(pending review)* Step 3 (agent inventory): CycloneDX and SPDX JSON,
   package-lock.json, poetry.lock, requirements.txt, package.json, manual
   entry, Ollama `/api/version`; untrusted files (no XML, size and entry

@@ -1,0 +1,328 @@
+{
+ "about": "Vague E step 5, HELD-OUT half: 20 pairs drawn at random by scripts/draw_component_holdout.py (seed 20261224), never used to correct the rules; expected verdicts read in the source records (same reading rule as component_verification_set.json), not from the code. Sealed after the maintainer's review, measured once.",
+ "seed": 20261224,
+ "population": 1991,
+ "status": "reviewed",
+ "cases": [
+  {
+   "id": "H01",
+   "component": {
+    "ecosystem": "PyPI",
+    "name": "mindsdb",
+    "version": "24.9.3.0"
+   },
+   "vulnerability": "CVE-2024-45846",
+   "expected": "not_affected",
+   "why": "OSV 23.10.3.0 to < 24.7.4.1, NVD the same, CNA '23.10.3.0 lessThan 24.7.4.1': 24.9.3.0 is after every range.",
+   "links": {
+    "osv": "https://osv.dev/vulnerability/GHSA-wcjw-3v6p-4v3r",
+    "nvd": "https://nvd.nist.gov/vuln/detail/CVE-2024-45846",
+    "cve": "https://www.cve.org/CVERecord?id=CVE-2024-45846"
+   }
+  },
+  {
+   "id": "H02",
+   "component": {
+    "ecosystem": "npm",
+    "name": "openclaw",
+    "version": "2026.1.16-2"
+   },
+   "vulnerability": "CVE-2026-41340",
+   "expected": "affected",
+   "why": "Semver: 2026.1.16-2 is a pre-release of 2026.1.16, before 2026.3.31; OSV, NVD and CNA all end at < 2026.3.31.",
+   "links": {
+    "osv": "https://osv.dev/vulnerability/GHSA-f693-58pc-2gfr",
+    "nvd": "https://nvd.nist.gov/vuln/detail/CVE-2026-41340",
+    "cve": "https://www.cve.org/CVERecord?id=CVE-2026-41340"
+   }
+  },
+  {
+   "id": "H03",
+   "component": {
+    "ecosystem": "npm",
+    "name": "9router",
+    "version": "0.4.1"
+   },
+   "vulnerability": "CVE-2026-108593",
+   "expected": "affected",
+   "why": "Only source: the CNA record, collectionURL registry.npmjs.org, product 9router, '0.4.1 lessThanOrEqual 0.5.99': 0.4.1 is the lower bound, included. The npm registry URL and the product name identify the package.",
+   "links": {
+    "nvd": "https://nvd.nist.gov/vuln/detail/CVE-2026-108593",
+    "cve": "https://www.cve.org/CVERecord?id=CVE-2026-108593"
+   }
+  },
+  {
+   "id": "H04",
+   "component": {
+    "ecosystem": "PyPI",
+    "name": "praisonai",
+    "version": "2.2.33"
+   },
+   "vulnerability": "CVE-2026-39307",
+   "expected": "affected",
+   "why": "OSV 0 to < 4.5.113, NVD <= 4.5.112, CNA '< 4.5.113': in everywhere.",
+   "links": {
+    "osv": "https://osv.dev/vulnerability/GHSA-4ph2-f6pf-79wv",
+    "nvd": "https://nvd.nist.gov/vuln/detail/CVE-2026-39307",
+    "cve": "https://www.cve.org/CVERecord?id=CVE-2026-39307"
+   }
+  },
+  {
+   "id": "H05",
+   "component": {
+    "ecosystem": "PyPI",
+    "name": "clearml",
+    "version": "2.0.1"
+   },
+   "vulnerability": "CVE-2024-24595",
+   "expected": "not_affected",
+   "why": "OSV 0 to last_affected 1.14.2: 2.0.1 out. NVD names clearml version '-' (no version) and the CNA names clearml-server with the single version '0': neither says anything on PyPI clearml 2.0.1.",
+   "links": {
+    "osv": "https://osv.dev/vulnerability/GHSA-gvqv-h7hh-6fcc",
+    "nvd": "https://nvd.nist.gov/vuln/detail/CVE-2024-24595",
+    "cve": "https://www.cve.org/CVERecord?id=CVE-2024-24595"
+   }
+  },
+  {
+   "id": "H06",
+   "component": {
+    "ecosystem": "PyPI",
+    "name": "pydantic-ai-slim",
+    "version": "2.14.0"
+   },
+   "vulnerability": "CVE-2026-107286",
+   "expected": "affected",
+   "why": "OSV pydantic-ai-slim 2.10.0 to < 2.53.0, NVD the same (pydantic_ai), CNA pydantic-ai-slim '>= 2.10.0, < 2.53.0': in everywhere.",
+   "links": {
+    "osv": "https://osv.dev/vulnerability/GHSA-6fqq-452j-qhrp",
+    "nvd": "https://nvd.nist.gov/vuln/detail/CVE-2026-107286",
+    "cve": "https://www.cve.org/CVERecord?id=CVE-2026-107286"
+   }
+  },
+  {
+   "id": "H07",
+   "component": {
+    "ecosystem": "PyPI",
+    "name": "torch",
+    "version": "2.7.1"
+   },
+   "vulnerability": "CVE-2025-3730",
+   "expected": "affected",
+   "why": "OSV 0 to < 2.8.0: 2.7.1 in. NVD and CNA list only 2.6.0, which says nothing on 2.7.1.",
+   "links": {
+    "osv": "https://osv.dev/vulnerability/GHSA-887c-mr87-cxwp",
+    "nvd": "https://nvd.nist.gov/vuln/detail/CVE-2025-3730",
+    "cve": "https://www.cve.org/CVERecord?id=CVE-2025-3730"
+   }
+  },
+  {
+   "id": "H08",
+   "component": {
+    "ecosystem": "PyPI",
+    "name": "vanna",
+    "version": "0.2.0"
+   },
+   "vulnerability": "CVE-2024-5826",
+   "expected": "affected",
+   "why": "OSV 0 to last_affected 0.6.2: 0.2.0 in; the CNA says every version up to 'latest' (no bound, does not contradict).",
+   "links": {
+    "osv": "https://osv.dev/vulnerability/GHSA-rrqq-fv6m-692m",
+    "nvd": "https://nvd.nist.gov/vuln/detail/CVE-2024-5826",
+    "cve": "https://www.cve.org/CVERecord?id=CVE-2024-5826"
+   }
+  },
+  {
+   "id": "H09",
+   "component": {
+    "ecosystem": "PyPI",
+    "name": "gradio",
+    "version": "3.6.0b7"
+   },
+   "vulnerability": "CVE-2024-47870",
+   "expected": "affected",
+   "why": "PEP 440: 3.6.0b7 comes before 3.6.0, before 5.0.0; OSV, NVD and CNA all end at < 5.0.0.",
+   "links": {
+    "osv": "https://osv.dev/vulnerability/GHSA-xh2x-3mrm-fwqm",
+    "nvd": "https://nvd.nist.gov/vuln/detail/CVE-2024-47870",
+    "cve": "https://www.cve.org/CVERecord?id=CVE-2024-47870"
+   }
+  },
+  {
+   "id": "H10",
+   "component": {
+    "ecosystem": "npm",
+    "name": "openclaw",
+    "version": "2026.2.18"
+   },
+   "vulnerability": "CVE-2026-41386",
+   "expected": "affected",
+   "why": "2026.2.18 is before 2026.3.22, where OSV, NVD and CNA end.",
+   "links": {
+    "osv": "https://osv.dev/vulnerability/GHSA-gg9v-mgcp-v6m7",
+    "nvd": "https://nvd.nist.gov/vuln/detail/CVE-2026-41386",
+    "cve": "https://www.cve.org/CVERecord?id=CVE-2026-41386"
+   }
+  },
+  {
+   "id": "H11",
+   "component": {
+    "ecosystem": "PyPI",
+    "name": "vllm",
+    "version": "0.2.1.post1"
+   },
+   "vulnerability": "CVE-2026-114050",
+   "expected": "affected",
+   "why": "PEP 440: 0.2.1.post1 is before 0.31.0, where OSV, NVD and CNA end (the CNA says semver, but the bound needs no guess).",
+   "links": {
+    "osv": "https://osv.dev/vulnerability/GHSA-p92p-rxj5-7p2x",
+    "nvd": "https://nvd.nist.gov/vuln/detail/CVE-2026-114050",
+    "cve": "https://www.cve.org/CVERecord?id=CVE-2026-114050"
+   }
+  },
+  {
+   "id": "H12",
+   "component": {
+    "ecosystem": "PyPI",
+    "name": "langflow",
+    "version": "1.0.0a4"
+   },
+   "vulnerability": "CVE-2024-9277",
+   "expected": "affected",
+   "why": "PEP 440: 1.0.0a4 is before 1.0.18; OSV 0 to last_affected 1.0.18 and NVD <= 1.0.18: in. The CNA lists 1.0.0 to 1.0.18, not 1.0.0a4: says nothing.",
+   "links": {
+    "osv": "https://osv.dev/vulnerability/GHSA-355v-2rjx-fpx7",
+    "nvd": "https://nvd.nist.gov/vuln/detail/CVE-2024-9277",
+    "cve": "https://www.cve.org/CVERecord?id=CVE-2024-9277"
+   }
+  },
+  {
+   "id": "H13",
+   "component": {
+    "ecosystem": "PyPI",
+    "name": "aim",
+    "version": "3.0.2"
+   },
+   "vulnerability": "CVE-2024-2195",
+   "expected": "affected",
+   "why": "OSV 3.0.0 to last_affected 3.25.0, NVD from 3.0.0 with no end, CNA up to 'latest': in everywhere.",
+   "links": {
+    "osv": "https://osv.dev/vulnerability/GHSA-mxvw-cj37-8g2h",
+    "nvd": "https://nvd.nist.gov/vuln/detail/CVE-2024-2195",
+    "cve": "https://www.cve.org/CVERecord?id=CVE-2024-2195"
+   }
+  },
+  {
+   "id": "H14",
+   "component": {
+    "ecosystem": "npm",
+    "name": "flowise",
+    "version": "1.8.1"
+   },
+   "vulnerability": "CVE-2026-56272",
+   "expected": "affected",
+   "why": "1.8.1 is before 3.0.13, where OSV, NVD and CNA end.",
+   "links": {
+    "osv": "https://osv.dev/vulnerability/GHSA-x2g5-fvc2-gqvp",
+    "nvd": "https://nvd.nist.gov/vuln/detail/CVE-2026-56272",
+    "cve": "https://www.cve.org/CVERecord?id=CVE-2026-56272"
+   }
+  },
+  {
+   "id": "H15",
+   "component": {
+    "ecosystem": "npm",
+    "name": "openclaw",
+    "version": "2026.2.24"
+   },
+   "vulnerability": "CVE-2026-28477",
+   "expected": "not_affected",
+   "why": "OSV, NVD and CNA all end at < 2026.2.14: 2026.2.24 is after.",
+   "links": {
+    "osv": "https://osv.dev/vulnerability/GHSA-7rcp-mxpq-72pj",
+    "nvd": "https://nvd.nist.gov/vuln/detail/CVE-2026-28477",
+    "cve": "https://www.cve.org/CVERecord?id=CVE-2026-28477"
+   }
+  },
+  {
+   "id": "H16",
+   "component": {
+    "ecosystem": "PyPI",
+    "name": "open-webui",
+    "version": "0.6.3"
+   },
+   "vulnerability": "GHSA-w466-2wfc-8g58",
+   "expected": "not_affected",
+   "why": "The only source, OSV, ends at fixed 0.5.8: 0.6.3 is after.",
+   "links": {
+    "osv": "https://osv.dev/vulnerability/GHSA-w466-2wfc-8g58"
+   }
+  },
+  {
+   "id": "H17",
+   "component": {
+    "ecosystem": "PyPI",
+    "name": "h2o",
+    "version": "3.32.1.2"
+   },
+   "vulnerability": "CVE-2026-3960",
+   "expected": "affected",
+   "why": "3.32.1.2 is before 3.46.0.10, where OSV (PYSEC), NVD and CNA end.",
+   "links": {
+    "osv": "https://osv.dev/vulnerability/PYSEC-2026-2180",
+    "nvd": "https://nvd.nist.gov/vuln/detail/CVE-2026-3960",
+    "cve": "https://www.cve.org/CVERecord?id=CVE-2026-3960"
+   }
+  },
+  {
+   "id": "H18",
+   "component": {
+    "ecosystem": "PyPI",
+    "name": "pandasai",
+    "version": "2.2.14"
+   },
+   "vulnerability": "CVE-2024-23752",
+   "expected": "not_affected",
+   "why": "OSV last_affected 1.5.17 and NVD <= 1.5.17: 2.2.14 out. The CNA names no product or version ('n/a').",
+   "links": {
+    "osv": "https://osv.dev/vulnerability/GHSA-5g73-69p4-7gvx",
+    "nvd": "https://nvd.nist.gov/vuln/detail/CVE-2024-23752",
+    "cve": "https://www.cve.org/CVERecord?id=CVE-2024-23752"
+   }
+  },
+  {
+   "id": "H19",
+   "component": {
+    "ecosystem": "PyPI",
+    "name": "picklescan",
+    "version": "0.0.6"
+   },
+   "vulnerability": "CVE-2025-71341",
+   "expected": "affected",
+   "why": "0.0.6 is before 0.0.29, where OSV and CNA end.",
+   "links": {
+    "osv": "https://osv.dev/vulnerability/GHSA-6vqj-c2q5-j97w",
+    "nvd": "https://nvd.nist.gov/vuln/detail/CVE-2025-71341",
+    "cve": "https://www.cve.org/CVERecord?id=CVE-2025-71341"
+   }
+  },
+  {
+   "id": "H20",
+   "component": {
+    "ecosystem": "PyPI",
+    "name": "langroid",
+    "version": "0.53.2"
+   },
+   "vulnerability": "CVE-2026-50181",
+   "expected": "affected",
+   "why": "0.53.2 is before 0.64.0, where OSV and CNA end.",
+   "links": {
+    "osv": "https://osv.dev/vulnerability/GHSA-fg23-3346-88f5",
+    "nvd": "https://nvd.nist.gov/vuln/detail/CVE-2026-50181",
+    "cve": "https://www.cve.org/CVERecord?id=CVE-2026-50181"
+   }
+  }
+ ],
+ "written": "2026-12-24",
+ "reviewed_on": "2026-12-24",
+ "review": "Reviewed by the maintainer on 2026-12-24: H03 kept as written (the CNA record's npm registry URL and product name identify the package); H10, H07 and H15, drawn at random, checked on external sources: the three verdicts are right. H10: the CVE alias of GHSA-gg9v-mgcp-v6m7 comes from VulnCheck, CNA, which assigned CVE-2026-41386 on 2026-04-28 with a reference to the GitHub advisory (published 2026-04-03 without a CVE); GitHub added the alias afterwards, so mirrors copied before that (GitLab) cite no CVE. Sealed after this review: tests/test_component_verification_set.py checks the file's SHA-256."
+}

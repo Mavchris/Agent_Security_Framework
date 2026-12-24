@@ -54,6 +54,10 @@ schedule==1.2.2
 PyYAML==6.0.3
 # CVSS v3/v4 base score from OSV vectors (scrapers/osv_scraper.py) - LGPL-3.0+, AGPL-compatible
 cvss==3.6
+# PEP 440 version comparison for the component analysis (core/versions.py, Vague E step 4);
+# already installed through pytest, pinned here because the scanner imports it directly.
+# Licence: Apache-2.0 OR BSD-2-Clause (dual, files LICENSE.APACHE / LICENSE.BSD), compatible with AGPL-3.0.
+packaging==24.2
 
 # Optional agent SDKs (lazy-imported by testing/agent_wrappers.py - only
 # needed if you actually register/scan an agent of that type)
