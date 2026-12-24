@@ -211,6 +211,17 @@ is done; the documentation is rewritten just before the tag.
   The missing EUVD rows are not reloaded yet (dry run only, awaiting
   review).
 
+### Scanner (Vague E, pending review)
+
+- *(pending review)* Step 0: the legacy keyword-based scan is removed. It
+  called an agent "safe" when a word of the threat description appeared in
+  its reply. `scan_all_threats()` raises `LegacyScanRemoved`; `POST /scan`
+  with `mode: "legacy"` answers 410; `testing/cli.py --mode legacy` stops
+  with a message; the dashboard no longer offers it. The 5 stored legacy
+  results stay in the database and `GET /scan/results/{id}` returns them as
+  "historical method, not valid", without score or verdicts. Docs that said
+  the mode was still reachable are corrected.
+
 ### Still to come before v2.0.0
 
 - Documentation overhaul, version number 2.0.0, tag and release.

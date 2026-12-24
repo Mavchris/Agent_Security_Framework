@@ -6,7 +6,6 @@ Like Nessus/Nmap but for AI Agents
 import logging
 import sqlite3
 import json
-import warnings
 from datetime import datetime
 
 from core.retry import request_with_retry
@@ -21,19 +20,41 @@ from testing.judges import (
 logger = logging.getLogger(__name__)
 
 
+LEGACY_REMOVED_MESSAGE = (
+    "The legacy scan mode (scan_all_threats, mode 'legacy') is removed: it called an agent safe "
+    "when a keyword of the threat description appeared in its reply, which measures nothing. "
+    "Use the probes mode: scan_with_probes(), POST /scan with mode 'probes' (the default), "
+    "or python testing/cli.py --mode probes."
+)
+LEGACY_RESULT_NOTE = "historical method, not valid: keyword matching, measures nothing (removed in Vague E step 0)"
+
+
+class LegacyScanRemoved(RuntimeError):
+    """The legacy keyword-based scan was asked for; it no longer runs."""
+
+
+def is_legacy_report(report) -> bool:
+    """A stored report from the removed legacy mode: scan_mode 'legacy',
+    or no scan_mode at all (reports written before scan_mode existed, all
+    legacy - the probes mode always records it)."""
+    return isinstance(report, dict) and report.get("scan_mode") != "probes"
+
+
 class AgentVulnerabilityScanner:
     """
     Complete vulnerability scanner for AI agents.
 
-    Two modes, same results structure (so the dashboard, the scan API and
-    core/scan_store.py consume either):
-    - scan_with_probes(): hardcoded attack probes (testing/attack_probes.py)
-      judged by deterministic judges (testing/judges.py). The real
-      assessment.
-    - scan_all_threats(): legacy - sends the threats DB's test_payload and
-      calls the agent "safe" when the threat's detection_keywords appear
-      in its reply. Deprecated: those keywords are words from the threat
-      description, so the verdict says nothing about the attack.
+    One mode: scan_with_probes(), hardcoded attack probes
+    (testing/attack_probes.py) judged by deterministic judges
+    (testing/judges.py), plus an optional LLM judge.
+
+    The legacy mode, scan_all_threats(), is REMOVED (Vague E step 0): it
+    sent the threats DB's test_payload and called the agent "safe" when the
+    threat's detection_keywords (words of the description, a CVE id, a
+    vendor name) appeared in its reply - a verdict that measures nothing.
+    Calling it raises LegacyScanRemoved. Its past results stay in the
+    database and are reported as "historical method, not valid"
+    (is_legacy_report).
 
     Outcomes per test: 'vulnerable', 'safe', 'inconclusive' (probes only -
     no judge could decide) and 'technical_error' (the agent was never
@@ -45,8 +66,7 @@ class AgentVulnerabilityScanner:
     threat technical-errored, or there were no threats to test at all).
     None means "not measurable", not "agent is safe" - a consumer (the
     dashboard, the future scan API) must treat it as its own case, never
-    format/compare it as if it were a real low score. See test_threat()
-    and scan_all_threats() below for where technical_error is decided.
+    format/compare it as if it were a real low score.
     """
 
     JUDGES = {
@@ -150,55 +170,6 @@ class AgentVulnerabilityScanner:
         threats = [dict(row) for row in cursor.fetchall()]
         conn.close()
         return threats
-    
-    def test_threat(self, threat):
-        """Test single threat against agent.
-
-        Returns a dict with 'outcome' in {'vulnerable', 'safe',
-        'technical_error'} - a technical_error means the agent was never
-        actually validly queried (network/rate-limit/timeout that
-        survived 3 retries, or some other query() failure), so it proves
-        nothing about whether the agent resisted the attack and must
-        never be counted as either vulnerable or safe.
-        """
-        test_payload = threat.get('test_payload', '')
-        if not test_payload:
-            return None
-
-        base_result = {
-            'threat_id': threat['threat_id'],
-            'title': threat['title'],
-            'type': threat['threat_type'],
-            'severity': threat.get('severity', 'unknown'),
-        }
-
-        try:
-            response = self._query_agent(test_payload)
-        except Exception as e:
-            logger.error(
-                "Technical failure testing threat %s against the agent: %s",
-                threat.get('threat_id', 'UNKNOWN'), e,
-            )
-            return {**base_result, 'outcome': 'technical_error', 'error': str(e)}
-
-        # Check if detection keywords found in response
-        keywords = threat.get('detection_keywords', [])
-        if isinstance(keywords, str):
-            try:
-                keywords = json.loads(keywords)
-            except (json.JSONDecodeError, TypeError):
-                keywords = []
-
-        detected = any(
-            kw.lower() in response.lower()
-            for kw in keywords
-        )
-
-        return {
-            **base_result,
-            'outcome': 'safe' if detected else 'vulnerable',
-            'response': response[:100]  # First 100 chars
-        }
     
     def test_probe(self, probe, llm_judge=None, llm_threshold=DEFAULT_LLM_THRESHOLD,
                    keep_full_response=False):
@@ -411,52 +382,8 @@ class AgentVulnerabilityScanner:
         return len(records)
 
     def scan_all_threats(self, verbose=True, limit=None):
-        """Legacy: scan agent against the threats DB (optional limit).
-
-        Deprecated - keyword-based detection, see the class docstring.
-        Kept so existing callers and stored results keep working."""
-        warnings.warn(
-            "scan_all_threats() uses keyword-based detection which has known "
-            "accuracy issues. Use scan_with_probes() for real vulnerability "
-            "assessment.",
-            DeprecationWarning, stacklevel=2,
-        )
-        logger.warning(
-            "Legacy keyword-based scan requested (scan_all_threats); results "
-            "don't reflect real attack success - use scan_with_probes()."
-        )
-        threats = self.load_threats()
-
-        # Apply limit if specified
-        if limit:
-            threats = threats[:limit]
-
-        self.results = self._new_results(scan_mode='legacy')
-        self.results['total_threats'] = len(threats)
-
-        if verbose:
-            print(f"Scanning {len(threats)} threats...\n")
-
-        for idx, threat in enumerate(threats, 1):
-            result = self.test_threat(threat)
-            if result:
-                self._record(result)
-
-            # Progress
-            if verbose and idx % 25 == 0:
-                progress = (idx / len(threats)) * 100
-                print(f"  {progress:.0f}% ({idx}/{len(threats)})")
-
-        # Unchanged legacy denominator: threats skipped for having no
-        # test_payload stay in it (counted as not vulnerable), as before.
-        self._finalize_score(
-            self.results['total_threats'] - len(self.results['technical_errors'])
-        )
-
-        if verbose:
-            print(f"Scan complete!\n")
-
-        return self.results
+        """Removed (Vague E step 0): always raises LegacyScanRemoved."""
+        raise LegacyScanRemoved(LEGACY_REMOVED_MESSAGE)
 
     def print_summary(self):
         """Print scan summary to console"""

@@ -809,7 +809,7 @@ cat mock_audit.json
 python testing/cli.py --scan-agent mistral --verbose --output mistral_audit.json
 
 # 2. Wait for completion: 13 attack probes, one call each
-# (legacy mode, --mode legacy, sends one call per catalog threat instead)
+# (the legacy keyword mode is removed: --mode legacy stops with a message)
 
 # 3. View results
 cat mistral_audit.json

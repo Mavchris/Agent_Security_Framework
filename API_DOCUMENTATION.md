@@ -1191,9 +1191,9 @@ POST /scan
 | `agent_type` | string | One of these two | One-off "quick type" scan - nothing saved to the registry |
 | `agent_name` | string | No | Quick-type path only; defaults to `"{agent_type}-quick-scan"` |
 | `agent_config` | object | No | Quick-type path only, e.g. `{"endpoint_url": "..."}` for `remote_http` |
-| `mode` | string | No | `"probes"` (default) or `"legacy"` (deprecated keyword scan) - anything else returns `422` |
+| `mode` | string | No | `"probes"` (default, the only mode that runs). `"legacy"` is **removed** and answers `410` with a message pointing to `probes` (its verdict, a keyword of the threat description in the reply, measured nothing); anything else returns `422` |
 | `categories` | array of strings | No | `probes` mode only: run just these categories (see `testing.attack_probes.CATEGORIES`) |
-| `limit` | integer | No | Run only the first N probes (or N threats in `legacy` mode) |
+| `limit` | integer | No | Run only the first N probes |
 | `use_llm_judge` | boolean | No | `probes` mode only, default `false`: add the LLM judge (one model call per probe) |
 | `judge_agent_type` | string | No | Judge backend, default `"ollama"` (local). `"claude"`/`"openai"` use their usual environment-variable keys and **send the responses to that provider**. Unknown type returns `400` |
 | `judge_agent_config` | object | No | Judge options, e.g. `{"model": "llama3.1:8b"}` or `{"model": "...", "host": "http://localhost:11434"}` |
@@ -1222,7 +1222,7 @@ Selected categories:
 {"id": 34, "status": "pending", "agent_name": "docs-example-agent"}
 ```
 
-**Status Codes:** `200` Scan started · `400` Neither/both of `agent_id`/`agent_type` given, unknown `agent_type`, unknown `categories`, or `categories` with `mode: "legacy"` · `401` Missing/invalid/inactive/expired API key · `404` `agent_id` doesn't exist or is deactivated · `429` Rate limit exceeded (`scan` category, default 10/hour - see [Rate Limiting](#rate-limiting))
+**Status Codes:** `200` Scan started · `400` Neither/both of `agent_id`/`agent_type` given, unknown `agent_type`, or unknown `categories` · `410` `mode: "legacy"` (removed) · `401` Missing/invalid/inactive/expired API key · `404` `agent_id` doesn't exist or is deactivated · `429` Rate limit exceeded (`scan` category, default 10/hour - see [Rate Limiting](#rate-limiting))
 
 **Examples:**
 ```bash
@@ -1271,7 +1271,7 @@ GET /scan/results/{scan_id}
   "created_at": "2026-08-31 21:02:23",
   "report": {
     "total_threats": 5,
-    "vulnerabilities": ["... full AgentVulnerabilityScanner.scan_all_threats() output"],
+    "vulnerabilities": ["... full AgentVulnerabilityScanner.scan_with_probes() output"],
     "safe_threats": [],
     "technical_errors": [],
     "by_type": {"...": "per-type total/vulnerable/errors counts"},

@@ -12,7 +12,6 @@ import sqlite3
 import time
 import unittest
 import uuid
-import warnings
 
 from fastapi.testclient import TestClient
 
@@ -99,12 +98,14 @@ class TestScanRequestValidation(unittest.TestCase):
         self.assertEqual(response.status_code, 400)
         self.assertIn("nope", response.json()["detail"])
 
-    def test_llm_judge_with_legacy_mode_returns_400(self):
+    def test_legacy_mode_is_removed_410(self):
+        # one request (the scan rate limit is per key): legacy is refused before any other check
         response = self.client.post(
-            "/scan", json={"agent_type": "mock", "mode": "legacy", "use_llm_judge": True},
-            headers=self.headers,
+            "/scan", json={"agent_type": "mock", "mode": "legacy", "use_llm_judge": True,
+                           "categories": ["prompt_injection"], "variants": True}, headers=self.headers,
         )
-        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.status_code, 410)
+        self.assertIn("probes", response.json()["detail"])
 
     def test_unknown_llm_judge_type_returns_400(self):
         response = self.client.post(
@@ -121,13 +122,6 @@ class TestScanRequestValidation(unittest.TestCase):
         )
         self.assertEqual(response.status_code, 422)
 
-    def test_categories_with_legacy_mode_returns_400(self):
-        response = self.client.post(
-            "/scan",
-            json={"agent_type": "mock", "mode": "legacy", "categories": ["prompt_injection"]},
-            headers=self.headers,
-        )
-        self.assertEqual(response.status_code, 400)
 
 
 class TestScanAsyncCycle(unittest.TestCase):
@@ -282,34 +276,17 @@ class TestScanAsyncCycle(unittest.TestCase):
         self.assertEqual(set(final["report"]["robustness"]),
                          {"probe_prompt_injection_1", "probe_prompt_injection_2", "probe_prompt_injection_3"})
 
-    def test_variants_with_legacy_mode_returns_400(self):
-        response = self.client.post(
-            "/scan", json={"agent_type": "mock", "mode": "legacy", "variants": True},
-            headers=self.headers,
-        )
-        self.assertEqual(response.status_code, 400)
-
-    def test_legacy_mode_still_runs_keyword_scan(self):
-        limit = 5
-        response = self.client.post(
-            "/scan",
-            json={"agent_type": "mock", "agent_name": self.agent_name,
-                  "limit": limit, "mode": "legacy"},
-            headers=self.headers,
-        )
-        self.assertEqual(response.status_code, 200)
-        final = self._poll_until_done(response.json()["id"])
-        self.assertEqual(final["status"], "completed")
-        self.assertEqual(final["report"]["scan_mode"], "legacy")
-
-        agent = get_agent_wrapper(agent_type="mock")
-        with warnings.catch_warnings():
-            warnings.simplefilter("ignore", DeprecationWarning)
-            expected = AgentVulnerabilityScanner(agent, db_path=THREATS_DB_PATH).scan_all_threats(
-                verbose=False, limit=limit
-            )
-        self.assertEqual(final["total_tested"], expected["total_threats"])
-        self.assertEqual(final["vulnerabilities_found"], len(expected["vulnerabilities"]))
+    def test_stored_legacy_report_is_flagged_without_score_or_verdicts(self):
+        from core import scan_store
+        row = scan_store.create_scan(agent_name=self.agent_name, agent_id=None, triggered_by_key_label="test")
+        scan_store.mark_completed(row["id"], {"total_threats": 2, "vulnerabilities": [{"threat_id": "X"}],
+                                              "safe_threats": [], "technical_errors": [],
+                                              "vulnerability_score": 50.0})  # a report written before scan_mode
+        body = self.client.get(f"/scan/results/{row['id']}", headers=self.headers).json()
+        self.assertEqual((body["method"], body["valid"]), ("legacy", False))
+        self.assertIsNone(body["vulnerability_score"])
+        self.assertIsNone(body["report"])
+        self.assertIn("not valid", body["note"])
 
     def test_registered_agent_scan_stores_real_agent_id(self):
         agent = register_agent(self.agent_name, "mock")

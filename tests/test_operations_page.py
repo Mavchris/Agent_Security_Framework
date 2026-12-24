@@ -23,7 +23,6 @@ import re
 import sqlite3
 import unittest
 import uuid
-import warnings
 from pathlib import Path
 
 import streamlit as st
@@ -168,29 +167,10 @@ class TestOperationsRunScan(unittest.TestCase):
         box.check().run()
         self.at.selectbox(key="judge_backend").set_value("claude").run()
         self.assertTrue(any("Remote judge" in w.value for w in self.at.warning))
-        self.at.selectbox(key="scan_mode").set_value("Legacy (keyword-based)").run()
-        self.assertTrue(self.at.checkbox(key="use_llm_judge").disabled)
 
-    def test_legacy_mode_matches_independent_keyword_scan(self):
-        self.at.selectbox(key="scan_mode").set_value("Legacy (keyword-based)").run()
-        self.assertTrue(
-            any("Legacy keyword-based scan" in w.value for w in self.at.warning),
-            "legacy mode should show a deprecation warning",
-        )
-        self.at = _click_run_scan(self.at)
-        self.assertEqual([e.value for e in self.at.error], [])
-
-        agent = get_agent_wrapper(agent_type="mock")
-        with warnings.catch_warnings():
-            warnings.simplefilter("ignore", DeprecationWarning)
-            expected = AgentVulnerabilityScanner(agent, db_path=DB_PATH).scan_all_threats(verbose=False)
-
-        conn = sqlite3.connect(DB_PATH)
-        from core.views import default_view   # the scanner reads the default view
-        total_in_db = conn.execute(f"SELECT COUNT(*) FROM threats WHERE {default_view().where}").fetchone()[0]
-        conn.close()
-        self.assertEqual(expected["total_threats"], total_in_db)
-        self.assertAlmostEqual(self._displayed_score(), expected["vulnerability_score"], places=1)
+    def test_legacy_mode_is_not_offered(self):
+        self.assertEqual(self.at.selectbox(key="scan_mode").options, ["Real Attack Probes"])
+        self.assertTrue(any("legacy keyword-based mode is removed" in c.value for c in self.at.caption))
 
 
 class TestHuggingFaceRemovedFromDashboard(unittest.TestCase):

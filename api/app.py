@@ -620,7 +620,8 @@ async def trigger_connection_test(
 # scan is 'running' loses it silently, no resume.
 
 from core import scan_store
-from testing.agent_scanner import AgentVulnerabilityScanner
+from testing.agent_scanner import (AgentVulnerabilityScanner, LEGACY_REMOVED_MESSAGE, LEGACY_RESULT_NOTE,
+                                   is_legacy_report)
 from testing.attack_probes import CATEGORIES as PROBE_CATEGORIES
 
 
@@ -634,8 +635,9 @@ class ScanRequestBody(BaseModel):
     agent_name: Optional[str] = None
     agent_config: Optional[Dict[str, Any]] = None
     limit: Optional[int] = None
-    # "probes" (default): real attack probes + judges. "legacy":
-    # deprecated keyword-based scan over the threats DB.
+    # "probes" (default, the only mode that runs): real attack probes +
+    # judges. "legacy" is accepted only to answer 410 with a clear message:
+    # the keyword-based scan is removed (Vague E step 0).
     mode: Literal["probes", "legacy"] = "probes"
     # probes mode only: restrict to these categories (None = all).
     categories: Optional[List[str]] = None
@@ -659,14 +661,11 @@ def _run_scan_background(scan_id: int, agent, limit: Optional[int],
     try:
         scan_store.mark_running(scan_id)
         scanner = AgentVulnerabilityScanner(agent, db_path=DB_PATH)
-        if mode == "legacy":
-            results = scanner.scan_all_threats(verbose=False, limit=limit)
-        else:
-            results = scanner.scan_with_probes(
-                verbose=False, categories=categories, limit=limit,
-                use_llm_judge=judge_agent is not None, judge_agent=judge_agent,
-                llm_threshold=llm_threshold, variants=variants,
-            )
+        results = scanner.scan_with_probes(
+            verbose=False, categories=categories, limit=limit,
+            use_llm_judge=judge_agent is not None, judge_agent=judge_agent,
+            llm_threshold=llm_threshold, variants=variants,
+        )
         scan_store.mark_completed(scan_id, results)
     except Exception as e:
         logger.error("Scan %d failed", scan_id, exc_info=e)
@@ -692,12 +691,11 @@ async def trigger_scan(
     Optional fields:
     - mode: "probes" (default) runs hardcoded attack probes judged by
       canary leaks, refusals and leak patterns (testing/attack_probes.py,
-      testing/judges.py). "legacy" runs the old keyword-based scan over
-      the threats DB - DEPRECATED: its verdicts don't reflect whether an
-      attack worked; kept for comparison with past results.
+      testing/judges.py). "legacy" is REMOVED and answers 410: its verdict
+      (a keyword of the threat description in the reply) measured nothing.
     - categories: probes mode only - list of categories to run (see
       testing.attack_probes.CATEGORIES); unknown names return 400.
-    - limit: run only the first N probes (or N threats in legacy mode).
+    - limit: run only the first N probes.
     - use_llm_judge (probes mode, default false): add an LLM judge.
       judge_agent_type defaults to "ollama" (local model, nothing leaves
       the machine); judge_agent_config e.g. {"model": "llama3.1:8b"}.
@@ -714,15 +712,11 @@ async def trigger_scan(
     (and needs_review flags when the LLM judge contradicts a
     deterministic judge).
     """
-    if body.variants and body.mode == "legacy":
-        raise HTTPException(status_code=400, detail="variants is only supported with mode='probes'")
+    if body.mode == "legacy":
+        raise HTTPException(status_code=410, detail=LEGACY_REMOVED_MESSAGE)
 
     judge_agent = None
     if body.use_llm_judge:
-        if body.mode == "legacy":
-            raise HTTPException(
-                status_code=400, detail="use_llm_judge is only supported with mode='probes'"
-            )
         from testing.llm_judge import build_judge_agent
         try:
             judge_agent = build_judge_agent(body.judge_agent_type, **(body.judge_agent_config or {}))
@@ -730,10 +724,6 @@ async def trigger_scan(
             raise HTTPException(status_code=400, detail=f"Invalid LLM judge: {e}")
 
     if body.categories is not None:
-        if body.mode == "legacy":
-            raise HTTPException(
-                status_code=400, detail="categories is only supported with mode='probes'"
-            )
         unknown = [c for c in body.categories if c not in PROBE_CATEGORIES]
         if unknown:
             raise HTTPException(
@@ -793,7 +783,13 @@ async def get_scan_results(scan_id: int, _: str = Depends(rate_limited("read")))
     scan_row = scan_store.get_scan(scan_id)
     if scan_row is None:
         raise HTTPException(status_code=404, detail=f"Scan {scan_id} not found")
-    return scan_row
+    if is_legacy_report(scan_row.get("report")):
+        # Kept in the database, never shown as a result: no score, no verdicts.
+        return {"id": scan_row["id"], "agent_name": scan_row.get("agent_name"), "status": scan_row["status"],
+                "started_at": scan_row.get("started_at"), "completed_at": scan_row.get("completed_at"),
+                "method": "legacy", "valid": False, "note": LEGACY_RESULT_NOTE,
+                "vulnerability_score": None, "report": None}
+    return {**scan_row, "method": "probes", "valid": True}
 
 
 if __name__ == "__main__":

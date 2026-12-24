@@ -78,8 +78,8 @@ def get_threat_count():
 
 
 SCAN_MODE_PROBES = "Real Attack Probes"
-SCAN_MODE_LEGACY = "Legacy (keyword-based)"
-SCAN_MODES = [SCAN_MODE_PROBES, SCAN_MODE_LEGACY]
+# The legacy keyword-based mode is removed (Vague E step 0): not offered.
+SCAN_MODES = [SCAN_MODE_PROBES]
 
 # Columns of the per-type / per-severity breakdown tables in the scan
 # results view.
@@ -513,8 +513,7 @@ with tab1:
                 agent_name = selected_registered_agent["name"]
                 agent_type = selected_registered_agent["agent_type"]
 
-    # SCAN MODE - real attack probes by default; the legacy keyword scan
-    # stays reachable for comparison with past results only.
+    # SCAN MODE - real attack probes only; the legacy keyword scan is removed.
     scan_mode = st.selectbox(
         "Scan Mode",
         SCAN_MODES,
@@ -522,17 +521,13 @@ with tab1:
         key="scan_mode",
         help=(
             "Real Attack Probes: hardcoded attacks per OWASP LLM category, judged "
-            "by canary leaks, refusals and leak patterns. Legacy: sends each DB "
-            "threat's test payload and matches description keywords - deprecated, "
-            "says nothing about whether an attack worked."
+            "by canary leaks, refusals and leak patterns."
         ),
     )
-    if scan_mode == SCAN_MODE_LEGACY:
-        st.warning(
-            "Legacy keyword-based scan: verdicts come from matching words of the "
-            "threat descriptions in the agent's reply, not from whether the attack "
-            "worked. Kept for comparison with past results only."
-        )
+    st.caption(
+        "The legacy keyword-based mode is removed: it called an agent safe when a word of "
+        "the threat description appeared in its reply, which measures nothing."
+    )
 
     # LLM JUDGE - optional, off by default (a model call per probe; with a
     # remote judge the tested agent's responses leave the machine).
@@ -540,7 +535,6 @@ with tab1:
         "Use LLM judge",
         value=False,
         key="use_llm_judge",
-        disabled=scan_mode == SCAN_MODE_LEGACY,
         help=(
             "Adds a language model that reads each probe and response, for what the "
             "deterministic judges can't see (leaks in plain sentences, a refusal followed "
@@ -552,7 +546,6 @@ with tab1:
         "Include probe variants",
         value=False,
         key="use_variants",
-        disabled=scan_mode == SCAN_MODE_LEGACY,
         help=(
             "Also runs each probe translated (FR/ES/DE), as role-play, base64/ROT13-encoded, "
             "fragmented, with a fake authority prefix and as fiction - about 10x the calls. "
@@ -560,7 +553,7 @@ with tab1:
         ),
     )
     judge_backend, judge_model, llm_threshold = "ollama", None, 0.7
-    if use_llm_judge and scan_mode != SCAN_MODE_LEGACY:
+    if use_llm_judge:
         jcol1, jcol2, jcol3 = st.columns(3)
         with jcol1:
             judge_backend = st.selectbox(
@@ -621,14 +614,11 @@ with tab1:
             )
             scan_store.mark_running(scan_row['id'])
 
-            if scan_mode == SCAN_MODE_LEGACY:
-                banner = f"Scanning agent '{agent_name}' against {threat_count} threats (legacy keyword mode)..."
-            else:
-                n_probes = len(get_probes())
-                if use_variants:
-                    from testing.probe_variants import TRANSFORMS
-                    n_probes *= 1 + len(TRANSFORMS)
-                banner = f"Running {n_probes} attack probes against agent '{agent_name}'..."
+            n_probes = len(get_probes())
+            if use_variants:
+                from testing.probe_variants import TRANSFORMS
+                n_probes *= 1 + len(TRANSFORMS)
+            banner = f"Running {n_probes} attack probes against agent '{agent_name}'..."
             st.markdown(info_banner(banner), unsafe_allow_html=True)
 
             # Progress placeholder
@@ -637,18 +627,15 @@ with tab1:
 
             # Scan with progress
             scanner = AgentVulnerabilityScanner(agent, db_path=THREATS_DB)
-            if scan_mode == SCAN_MODE_LEGACY:
-                results = scanner.scan_all_threats(verbose=False)
-            else:
-                judge_agent = None
-                if use_llm_judge:
-                    from testing.llm_judge import build_judge_agent
-                    judge_agent = build_judge_agent(judge_backend, model=judge_model)
-                results = scanner.scan_with_probes(
-                    verbose=False, use_llm_judge=use_llm_judge,
-                    judge_agent=judge_agent, llm_threshold=llm_threshold,
-                    variants=use_variants and scan_mode != SCAN_MODE_LEGACY,
-                )
+            judge_agent = None
+            if use_llm_judge:
+                from testing.llm_judge import build_judge_agent
+                judge_agent = build_judge_agent(judge_backend, model=judge_model)
+            results = scanner.scan_with_probes(
+                verbose=False, use_llm_judge=use_llm_judge,
+                judge_agent=judge_agent, llm_threshold=llm_threshold,
+                variants=use_variants,
+            )
 
             scan_store.mark_completed(scan_row['id'], results)
 

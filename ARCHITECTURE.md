@@ -471,7 +471,7 @@ scan_with_probes()  - default
 │    None when nothing was decidable)                      │
 └──────────────────────────────────────────────────────────┘
 
-scan_all_threats()  - legacy, deprecated (DeprecationWarning)
+scan_all_threats()  - legacy, REMOVED (raises LegacyScanRemoved)
   Sends each catalog threat's test_payload and calls the agent "safe"
   when the threat's detection_keywords appear in the reply. Those
   keywords are words from the threat description, so the verdict
@@ -530,7 +530,7 @@ python testing/cli.py --scan-agent mock --categories prompt_injection
 python testing/cli.py --scan-agent mock --llm-judge --judge-model llama3.1:8b
 python testing/cli.py --scan-agent mock --variants --save-responses scan_responses.json
 python testing/label_responses.py scan_responses.json
-python testing/cli.py --scan-agent mock --mode legacy   # deprecated
+python testing/cli.py --scan-agent mock --mode legacy   # removed: stops with a message
 python testing/evaluate_judges.py [--json] [--llm-judge ollama --judge-model M | --simulate-llm oracle]
 
 Agents Supported:

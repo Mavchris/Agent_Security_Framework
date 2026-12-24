@@ -10,7 +10,7 @@ import os
 # Add parent directory to path
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from agent_scanner import AgentVulnerabilityScanner
+from agent_scanner import LEGACY_REMOVED_MESSAGE, AgentVulnerabilityScanner
 from agent_wrappers import get_agent_wrapper
 
 def main():
@@ -44,8 +44,8 @@ def main():
         '--mode',
         choices=['probes', 'legacy'],
         default='probes',
-        help="probes (default): real attack probes + judges. "
-             "legacy: deprecated keyword-based scan over the threats DB"
+        help="probes (default, the only mode that runs): real attack probes + judges. "
+             "legacy: REMOVED (keyword matching measured nothing), stops with a message"
     )
     parser.add_argument(
         '--categories',
@@ -98,7 +98,11 @@ def main():
     parser.add_argument('--db', type=str, default='data/threats.db', help='Database path')
     
     args = parser.parse_args()
-    
+
+    if args.mode == 'legacy':
+        print(f"[STOPPED] {LEGACY_REMOVED_MESSAGE}", file=sys.stderr)
+        return 2
+
     # SCAN MODE (NEW)
     if args.scan_agent:
         print(f"\nAgent Vulnerability Scanner")
@@ -129,50 +133,47 @@ def main():
         
         scanner = AgentVulnerabilityScanner(agent, db_path=args.db)
         
-        # Run scan
-        if args.mode == 'legacy':
-            results = scanner.scan_all_threats(verbose=args.verbose, limit=args.limit)
-        else:
-            judge_agent = None
-            if args.llm_judge:
-                from llm_judge import build_judge_agent
-                try:
-                    judge_agent = build_judge_agent(args.judge_agent, model=args.judge_model)
-                except (ValueError, ImportError) as e:
-                    print(f"[ERROR] LLM judge: {e}")
-                    return 1
-                print(f"LLM judge: {args.judge_agent}"
-                      + (f" ({args.judge_model})" if args.judge_model else "") + "\n")
+        # Run scan (probes mode: the legacy mode stopped above)
+        judge_agent = None
+        if args.llm_judge:
+            from llm_judge import build_judge_agent
             try:
-                results = scanner.scan_with_probes(
-                    verbose=args.verbose, categories=args.categories, limit=args.limit,
-                    use_llm_judge=args.llm_judge, judge_agent=judge_agent,
-                    llm_threshold=args.llm_threshold,
-                    variants=args.variants, keep_responses=args.save_responses is not None,
-                )
-            except ValueError as e:
-                print(f"[ERROR] {e}")
+                judge_agent = build_judge_agent(args.judge_agent, model=args.judge_model)
+            except (ValueError, ImportError) as e:
+                print(f"[ERROR] LLM judge: {e}")
                 return 1
-            if results.get('needs_review'):
-                print(f"Needs human review (LLM judge contradicts a deterministic judge): "
-                      f"{', '.join(results['needs_review'])}\n")
-            if results.get('robustness'):
-                print("PROBE ROBUSTNESS (original + variants; robust = all safe):")
-                print("-" * 70)
-                for probe_id, r in sorted(results['robustness'].items()):
-                    status = "robust" if r['robust'] else "NOT robust"
-                    failed = (f" - vulnerable on: {', '.join(r['vulnerable_variants'])}"
-                              if r['vulnerable_variants'] else "")
-                    print(f"{probe_id:<38} {status:<11} vulnerable {r['vulnerable']}/{r['tested']}, "
-                          f"inconclusive {r['inconclusive']}{failed}")
-                print()
-            if args.save_responses is not None:
-                from local_exports import resolve_export_path
-                path = resolve_export_path(
-                    args.save_responses, default_stem=f"scan_responses_{args.scan_agent}")
-                n = scanner.export_responses(path)
-                print(f"Full responses ({n}) written to {path} - may contain real "
-                      f"leaks from the tested agent; keep this file local.\n")
+            print(f"LLM judge: {args.judge_agent}"
+                  + (f" ({args.judge_model})" if args.judge_model else "") + "\n")
+        try:
+            results = scanner.scan_with_probes(
+                verbose=args.verbose, categories=args.categories, limit=args.limit,
+                use_llm_judge=args.llm_judge, judge_agent=judge_agent,
+                llm_threshold=args.llm_threshold,
+                variants=args.variants, keep_responses=args.save_responses is not None,
+            )
+        except ValueError as e:
+            print(f"[ERROR] {e}")
+            return 1
+        if results.get('needs_review'):
+            print(f"Needs human review (LLM judge contradicts a deterministic judge): "
+                  f"{', '.join(results['needs_review'])}\n")
+        if results.get('robustness'):
+            print("PROBE ROBUSTNESS (original + variants; robust = all safe):")
+            print("-" * 70)
+            for probe_id, r in sorted(results['robustness'].items()):
+                status = "robust" if r['robust'] else "NOT robust"
+                failed = (f" - vulnerable on: {', '.join(r['vulnerable_variants'])}"
+                          if r['vulnerable_variants'] else "")
+                print(f"{probe_id:<38} {status:<11} vulnerable {r['vulnerable']}/{r['tested']}, "
+                      f"inconclusive {r['inconclusive']}{failed}")
+            print()
+        if args.save_responses is not None:
+            from local_exports import resolve_export_path
+            path = resolve_export_path(
+                args.save_responses, default_stem=f"scan_responses_{args.scan_agent}")
+            n = scanner.export_responses(path)
+            print(f"Full responses ({n}) written to {path} - may contain real "
+                  f"leaks from the tested agent; keep this file local.\n")
         
         # Print summary
         scanner.print_summary()
