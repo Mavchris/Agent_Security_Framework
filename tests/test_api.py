@@ -122,26 +122,6 @@ class TestExceptionLeakFix(unittest.TestCase):
     def setUp(self):
         self.client = TestClient(app, raise_server_exceptions=False)
 
-    @patch("api.app.get_db_connection", side_effect=Exception(_SENSITIVE_DB_ERROR))
-    def test_threats_endpoint_hides_exception_detail(self, _mock_conn):
-        response = self.client.get("/threats")
-        self.assertEqual(response.status_code, 500)
-        body = response.json()
-        self.assertEqual(body, {"error": "Internal server error", "status": "error"})
-        self.assertNotIn("secret", response.text)
-
-    @patch("api.app.get_db_connection", side_effect=Exception(_SENSITIVE_DB_ERROR))
-    def test_stats_endpoint_hides_exception_detail(self, _mock_conn):
-        response = self.client.get("/stats")
-        self.assertEqual(response.status_code, 500)
-        self.assertNotIn("secret", response.text)
-
-    @patch("api.app.get_db_connection", side_effect=Exception(_SENSITIVE_DB_ERROR))
-    def test_sources_endpoint_hides_exception_detail(self, _mock_conn):
-        response = self.client.get("/sources")
-        self.assertEqual(response.status_code, 500)
-        self.assertNotIn("secret", response.text)
-
     @patch("api.app.AgentMonitor", side_effect=Exception(_SENSITIVE_DB_ERROR))
     def test_monitoring_stats_endpoint_hides_exception_detail(self, _mock_monitor):
         response = self.client.get("/monitoring/stats/SomeAgent")
@@ -158,37 +138,16 @@ class TestExceptionLeakFix(unittest.TestCase):
         self.assertEqual(body, {"status": "unhealthy", "error": "Internal server error"})
         self.assertNotIn("secret", response.text)
 
+    @patch("api.app.list_agents", side_effect=Exception(_SENSITIVE_DB_ERROR))
+    def test_agents_endpoint_hides_exception_detail(self, _mock_list):
+        response = self.client.get("/agents")
+        self.assertEqual(response.status_code, 500)
+        self.assertEqual(response.json(), {"error": "Internal server error", "status": "error"})
+        self.assertNotIn("secret", response.text)
+
     def test_success_paths_still_work(self):
         """Removing the try/except blocks must not affect normal behavior."""
-        self.assertEqual(self.client.get("/threats").status_code, 200)
-        self.assertEqual(self.client.get("/stats").status_code, 200)
-        self.assertEqual(self.client.get("/sources").status_code, 200)
         self.assertEqual(self.client.get("/health").status_code, 200)
-
-
-class TestThreatNotFound(unittest.TestCase):
-    """GET /threats/{threat_id} with an unknown ID must return a real 404,
-    not a 200 with an error-shaped body (see API_DOCUMENTATION.md)."""
-
-    def setUp(self):
-        self.client = TestClient(app)
-
-    def test_unknown_threat_id_returns_404(self):
-        response = self.client.get("/threats/nonexistent-id")
-        self.assertEqual(response.status_code, 404)
-        body = response.json()
-        self.assertEqual(body["status"], "not_found")
-        self.assertIn("nonexistent-id", body["error"])
-
-    def test_known_threat_id_still_returns_200(self):
-        # Any real threat_id from the DB should still resolve normally.
-        threats = self.client.get("/threats?limit=1").json()["threats"]
-        if not threats:
-            self.skipTest("no threats in the DB to look up")
-        threat_id = threats[0]["threat_id"]
-        response = self.client.get(f"/threats/{threat_id}")
-        self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.json()["threat_id"], threat_id)
 
 
 class TestMultiAgentMonitoring(unittest.TestCase):
@@ -229,41 +188,6 @@ class TestMultiAgentMonitoring(unittest.TestCase):
         self.assertEqual(stats_b["total_requests_logged"], 1)
 
 
-class TestThreatTypesTaxonomyConsistency(unittest.TestCase):
-    """GET /threat-types used to be a separately maintained hardcoded list
-    that had silently drifted from the classifier's real taxonomy (it still
-    listed 'tool_abuse'/'data_leakage'/'behavioral_anomaly', categories that
-    no longer exist post the 2026-08 OWASP-aligned revision - see
-    core/classifier.py). It's now derived directly from
-    ImprovedThreatClassifier.categories, so this test guards against that
-    drift ever happening again silently: every category /stats actually
-    reports must be a subset of what /threat-types advertises."""
-
-    def setUp(self):
-        self.client = TestClient(app)
-
-    def test_threat_types_matches_classifier_categories(self):
-        from core.classifier import ImprovedThreatClassifier
-
-        response = self.client.get("/threat-types")
-        self.assertEqual(response.status_code, 200)
-        self.assertEqual(
-            response.json()["threat_types"],
-            ImprovedThreatClassifier().categories,
-        )
-
-    def test_stats_categories_are_subset_of_threat_types(self):
-        threat_types = set(self.client.get("/threat-types").json()["threat_types"])
-        by_threat_type = self.client.get("/stats").json()["by_threat_type"]
-        observed_categories = set(by_threat_type.keys())
-
-        self.assertTrue(
-            observed_categories.issubset(threat_types),
-            f"/stats reports categories not advertised by /threat-types: "
-            f"{observed_categories - threat_types}",
-        )
-
-
 class TestCORSPolicy(unittest.TestCase):
     """No permissive allow_origins=['*'] - restrictive by default (see SECURITY.md)"""
 
@@ -272,7 +196,7 @@ class TestCORSPolicy(unittest.TestCase):
 
     def test_default_denies_unlisted_origin(self):
         response = self.client.get(
-            "/threat-types", headers={"Origin": "http://evil.example"}
+            "/health", headers={"Origin": "http://evil.example"}
         )
         self.assertEqual(response.status_code, 200)
         self.assertNotIn("access-control-allow-origin", response.headers)

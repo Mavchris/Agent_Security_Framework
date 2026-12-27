@@ -429,6 +429,11 @@ is done; the documentation is rewritten just before the tag.
   `POST /test-connection` (see Security), with their rate-limit categories
   (`scan`, `test_connection`) and the connection-test helper; a test checks
   they stay removed.
+- *(pending review)* The old catalogue routes `GET /threats`,
+  `/threats/{id}`, `/stats`, `/threat-types` and `/sources` (maintainer
+  decision 2026-12-27): nothing but the old API documentation called them,
+  and `/v1` replaces them. `/` and `/health` stay. Their tests go with them;
+  the leak and CORS tests now use `/agents` and `/health`.
 - *(pending review)* The Streamlit dashboard (`dashboard/`, port 8501, its
   theme and configuration) is removed (maintainer decision 2026-12-27): the
   React front replaces it, and it added unmaintained code and dependencies

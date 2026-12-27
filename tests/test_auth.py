@@ -233,7 +233,7 @@ class TestMonitoringEndpointsRequireApiKey(unittest.TestCase):
         self.assertEqual(row[0], self.label)
 
     def test_public_catalog_endpoints_unaffected(self):
-        for path in ["/", "/health", "/threats", "/stats", "/threat-types", "/sources"]:
+        for path in ["/", "/health", "/v1/overview"]:
             with self.subTest(path=path):
                 self.assertEqual(self.client.get(path).status_code, 200)
 

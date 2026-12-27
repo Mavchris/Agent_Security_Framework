@@ -39,18 +39,11 @@ app.add_middleware(
 )
 
 
-# Read-only routes of the dashboards (Vague D1 part 5): default view, figures
-# from core.stats (the functions scripts/audit_counts.py prints).
+# Read-only routes of the web front (Vague D1 part 5): default view, figures
+# from core.stats (the functions scripts/audit_counts.py prints). The old
+# catalogue routes (/threats, /stats, /threat-types, /sources) were removed
+# before v2.0.0: /v1 replaces them.
 from api.v1 import router as v1_router  # noqa: E402
-from api.v1 import view_params  # noqa: E402
-from core.views import View, exclusion_reasons  # noqa: E402
-
-# Legacy fields kept in the old routes for compatibility (step 8 of Vague D1
-# part 5): threat_type is the old keyword classification, replaced by the
-# three axes (weakness_class, ai_category, asi_category, each with its
-# confidence). Not used by the dashboards.
-LEGACY_FIELDS = {"threat_type": "legacy keyword classification, kept for compatibility; use weakness_class, "
-                                "ai_category and asi_category (GET /v1/axes)"}
 
 app.include_router(v1_router)
 
@@ -93,12 +86,9 @@ async def root():
         "name": "Agent Security Intelligence API",
         "version": "1.0.0",
         "endpoints": {
-            "/threats": "Get all threats with filtering",
-            "/stats": "Get statistics",
-            "/threats/{threat_id}": "Get specific threat",
             "/agents": "Registered agents: list, register, deactivate (requires X-API-Key)",
             "/health": "Health check",
-            "/v1/...": "Read-only dashboard routes (default view; see /docs)"
+            "/v1/...": "Read-only routes of the web front (default view; see /docs)"
         }
     }
 
@@ -129,153 +119,6 @@ async def health_check():
         }
 
 
-@app.get("/threats")
-async def get_threats(
-    threat_type: Optional[str] = Query(None, description="Filter by the legacy threat type (see LEGACY_FIELDS)"),
-    source: Optional[str] = Query(None, description="Filter by source (NVD, GHSA, EUVD...)"),
-    item_type: Optional[str] = Query(None, description="Filter by item type (vulnerability, technique...)"),
-    limit: int = Query(100, ge=1, le=1000, description="Limit results"),
-    offset: int = Query(0, ge=0, description="Offset for pagination"),
-    view: View = Depends(view_params),
-):
-    """
-    Threats of the default view (real, relevant, unique, active sources),
-    newest first; the include_* parameters widen it, like the /v1 routes.
-    Every column is returned, the three axes, their confidence, product,
-    KEV and item_type included; threat_type is a legacy field.
-
-    Query Parameters:
-    - threat_type: legacy threat type (see GET /threat-types)
-    - source, item_type: exact value
-    - limit: Number of results (default: 100, max: 1000)
-    - offset: Pagination offset (default: 0)
-    """
-    conn = get_db_connection()
-    cursor = conn.cursor()
-
-    where = [view.where]
-    params = []
-    for column, value in (("threat_type", threat_type), ("source", source), ("item_type", item_type)):
-        if value:
-            where.append(f"{column} = ?")
-            params.append(value)
-    clause = " AND ".join(f"({w})" for w in where)
-
-    cursor.execute(f"SELECT * FROM threats WHERE {clause} ORDER BY id DESC LIMIT ? OFFSET ?",
-                   params + [limit, offset])
-    threats = cursor.fetchall()
-    cursor.execute(f"SELECT COUNT(*) FROM threats WHERE {clause}", params)
-    total = cursor.fetchone()[0]
-    conn.close()
-
-    return {
-        "view": view.describe(),
-        "legacy_fields": LEGACY_FIELDS,
-        "total": total,
-        "limit": limit,
-        "offset": offset,
-        "count": len(threats),
-        "threats": [dict(threat) for threat in threats],
-    }
-
-
-@app.get("/threats/{threat_id}")
-async def get_threat(threat_id: str):
-    """Get specific threat by ID"""
-    conn = get_db_connection()
-    cursor = conn.cursor()
-
-    cursor.execute('SELECT * FROM threats WHERE threat_id = ?', (threat_id,))
-    threat = cursor.fetchone()
-
-    conn.close()
-
-    if threat:
-        # A record opened by its id stays readable when the default view leaves it out; it says why.
-        row = dict(threat)
-        reasons = exclusion_reasons(row)
-        return {**row, "in_default_view": not reasons, "excluded_because": reasons,
-                "legacy_fields": LEGACY_FIELDS}
-    else:
-        return JSONResponse(
-            status_code=404,
-            content={
-                "error": f"Threat {threat_id} not found",
-                "status": "not_found"
-            }
-        )
-
-
-@app.get("/stats")
-async def get_stats(view: View = Depends(view_params)):
-    """Counts over the default view (the include_* parameters widen it):
-    total, by source, by item type, and by the legacy threat type. Item types
-    are counted apart, never added up as one kind of threat; the figures of
-    the dashboards are in GET /v1/overview and GET /v1/axes."""
-    conn = get_db_connection()
-    cursor = conn.cursor()
-    w = view.where
-
-    cursor.execute(f"SELECT COUNT(*) FROM threats WHERE {w}")
-    total = cursor.fetchone()[0]
-
-    def group(column):
-        cursor.execute(f"SELECT {column}, COUNT(*) AS count FROM threats WHERE {w} "
-                       f"GROUP BY {column} ORDER BY count DESC")
-        return {row[0]: row[1] for row in cursor.fetchall()}
-
-    by_type = group("threat_type")
-    by_source = group("source")
-    by_item_type = group("item_type")
-
-    cursor.execute(f"SELECT MIN(collected_at), MAX(collected_at) FROM threats WHERE {w}")
-    min_date, max_date = cursor.fetchone()
-
-    conn.close()
-
-    return {
-        "view": view.describe(),
-        "legacy_fields": LEGACY_FIELDS,
-        "total_threats": total,
-        "by_item_type": by_item_type,
-        "by_threat_type": by_type,
-        "by_source": by_source,
-        "date_range": {
-            "earliest": min_date,
-            "latest": max_date
-        }
-    }
-
-
-@app.get("/threat-types")
-async def get_threat_types():
-    """Get list of available threat types - the classifier's own taxonomy
-    (core.classifier.ImprovedThreatClassifier.categories), not a separately
-    maintained list, so this can't drift from what /stats.by_threat_type
-    actually reports."""
-    return {
-        "threat_types": _classifier.categories,
-        "legacy": True,
-        "note": LEGACY_FIELDS["threat_type"],
-    }
-
-
-@app.get("/sources")
-async def get_sources(view: View = Depends(view_params)):
-    """Sources that have rows in the default view (the include_* parameters widen it)."""
-    conn = get_db_connection()
-    cursor = conn.cursor()
-
-    cursor.execute(f"SELECT DISTINCT source FROM threats WHERE {view.where} ORDER BY source")
-    sources = [row[0] for row in cursor.fetchall()]
-
-    conn.close()
-
-    return {
-        "view": view.describe(),
-        "sources": sources
-    }
-
 # ============================================
 # MONITORING ENDPOINTS
 # ============================================
@@ -287,10 +130,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from monitoring.agent_monitor import AgentMonitor
 from core.auth import verify_key
-from core.classifier import ImprovedThreatClassifier
 from core.rate_limit import check_rate_limit
-
-_classifier = ImprovedThreatClassifier()
 
 # One AgentMonitor per agent name, so monitoring multiple agents at once
 # doesn't overwrite each other's in-memory logs/alerts (used to be a single

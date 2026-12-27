@@ -4,6 +4,8 @@
   agents from the API, including an unregistered agent at any URL (SSRF
   risk), and stored answers without the report's secret masking. Scans run
   through scripts/scanner.py only; the API contacts no agent.
+- GET /threats, /threats/{id}, /stats, /threat-types, /sources: the old
+  catalogue routes, replaced by /v1 (the front's routes); / and /health stay.
 """
 
 import unittest
@@ -16,6 +18,11 @@ REMOVED = [
     ("post", "/scan"),
     ("get", "/scan/results/1"),
     ("post", "/test-connection"),
+    ("get", "/threats"),
+    ("get", "/threats/NVD-CVE-2024-0001"),
+    ("get", "/stats"),
+    ("get", "/threat-types"),
+    ("get", "/sources"),
 ]
 
 
@@ -27,6 +34,13 @@ class TestRemovedRoutes(unittest.TestCase):
                 body = {"agent_type": "remote_http", "agent_config": {"url": "http://169.254.169.254/"}}
                 response = client.post(path, json=body) if method == "post" else client.get(path)
                 self.assertEqual(response.status_code, 404)
+
+    def test_root_and_health_stay(self):
+        client = TestClient(app)
+        self.assertEqual(client.get("/health").status_code, 200)
+        endpoints = client.get("/").json()["endpoints"]
+        self.assertNotIn("/threats", endpoints)
+        self.assertNotIn("/stats", endpoints)
 
     def test_no_route_left_that_can_contact_an_agent(self):
         """Only /agents writes, and it only stores a registration."""

@@ -168,7 +168,7 @@ class TestAgentsCRUD(unittest.TestCase):
         self.assertEqual(response.status_code, 404)
 
     def test_public_catalog_endpoints_still_unaffected(self):
-        self.assertEqual(self.client.get("/threats?limit=1").status_code, 200)
+        self.assertEqual(self.client.get("/v1/overview").status_code, 200)
 
 
 if __name__ == "__main__":
