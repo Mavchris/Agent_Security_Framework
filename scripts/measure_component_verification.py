@@ -87,7 +87,12 @@ def main() -> int:
     p.add_argument("--set", default=SET)
     p.add_argument("--holdout", action="store_true",
                    help="the sealed held-out half: refused before the review and after its single measure")
+    p.add_argument("--holdout-development", action="store_true",
+                   help="the sealed half again, AFTER its single measure, to see a rule change: a development "
+                        "measure, logged apart (component_verification_holdout_dev_*), never replacing the published one")
     a = p.parse_args()
+    if a.holdout_development:
+        a.set = HOLDOUT
     logs = os.path.join(ROOT, "logs")
     if a.holdout:
         a.set = HOLDOUT
@@ -114,10 +119,13 @@ def main() -> int:
     print(f"dangerous errors (objective 0): {e['dangerous_total']} {e['dangerous']}; "
           f"prudent errors ('a verifier' where the truth is known): {e['prudent']}; other: {e['other']}")
     os.makedirs(logs, exist_ok=True)
-    prefix = HOLDOUT_LOG_PREFIX if a.holdout else "component_verification_"
+    prefix = (HOLDOUT_LOG_PREFIX if a.holdout else "component_verification_holdout_dev_" if a.holdout_development
+              else "component_verification_")
     path = os.path.join(logs, f"{prefix}{datetime.now():%Y%m%d_%H%M%S}.json")
     with open(path, "w", encoding="utf-8") as f:
-        json.dump({"db": a.db, "set": a.set, **report}, f, indent=1, ensure_ascii=False)
+        json.dump({"db": a.db, "set": a.set,
+                   **({"development_measure": "after the single published measure; does not replace it"}
+                      if a.holdout_development else {}), **report}, f, indent=1, ensure_ascii=False)
     print(f"log: {path}")
     return 1 if e["dangerous_total"] else 0
 

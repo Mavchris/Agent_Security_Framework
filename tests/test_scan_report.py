@@ -464,3 +464,15 @@ class TestSlowModels(unittest.TestCase):
             self.assertEqual(w.query("x"), "abc")
         self.assertEqual(w.last_done_reason, "length")
         self.assertEqual(post.call_args.kwargs["timeout"], 60)
+
+
+class TestNoFixPublishedText(unittest.TestCase):
+    def test_report_text(self):
+        self.assertEqual(R.REASON_FR["no_fix_published"],
+                         "aucune version corrigée publiée connue ; vérifiez auprès de l'éditeur")
+        res = {"components": [{"component": {"name": "ollama", "ecosystem": None, "version": "0.40.26"},
+                               "findings": [{"vulnerability": "CVE-2024-12055", "reference": "NVD-CVE-2024-12055",
+                                             "verdict": "to_verify", "reason": "no_fix_published", "kev": None,
+                                             "severity": "high"}]}]}
+        [x] = R.components_to_verify(res)
+        self.assertEqual(x["missing"], "aucune version corrigée publiée connue ; vérifiez auprès de l'éditeur")

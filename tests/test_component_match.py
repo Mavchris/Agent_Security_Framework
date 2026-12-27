@@ -64,6 +64,22 @@ class TestJudge(unittest.TestCase):
     def j(self, comp, *ranges, ambiguous=False):
         return M.judge(comp, [(r, "name") for r in ranges], ambiguous)
 
+    def test_a_last_affected_version_alone_never_proves_not_affected(self):
+        # maintainer decision 2026-12-27: "not affected" needs a fixed version in at least one source,
+        # or a version before the introduction
+        only_last = _r(introduced="0", last_affected="1.1")
+        r = self.j(EXACT, only_last)
+        self.assertEqual((r["verdict"], r["reason"]), ("to_verify", "no_fix_published"))
+        nvd_last = _r(id=2, source="nvd", ecosystem=None, introduced="0", last_affected="1.1")
+        self.assertEqual(self.j(EXACT, only_last, nvd_last)["reason"], "no_fix_published")
+        fixed_elsewhere = _r(id=3, source="nvd", ecosystem=None, introduced="0", fixed="1.2")
+        self.assertEqual(self.j(EXACT, only_last, fixed_elsewhere)["verdict"], "not_affected")
+        before_start = _r(id=4, introduced="1.5", last_affected="1.9")
+        self.assertEqual(self.j(EXACT, before_start)["verdict"], "not_affected")
+        says_in = _r(id=5, source="nvd", ecosystem=None, introduced="0", fixed="1.3")
+        r = self.j(EXACT, only_last, says_in)
+        self.assertEqual((r["verdict"], r["reason"]), ("to_verify", "sources_disagree"))   # never "affected" alone
+
     def test_bounds(self):
         rng = _r(introduced="1.0", introduced_inclusive=1, fixed="1.2.0")
         self.assertEqual(self.j(EXACT, rng)["verdict"], "not_affected")      # fixed: first version NOT affected

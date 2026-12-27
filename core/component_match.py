@@ -85,6 +85,8 @@ REASONS = {
                            "and does not agree with the sources that name it",
     "listed_versions_only": "the source lists affected versions one by one and this version is not listed: "
                             "that does not say it is safe",
+    "no_fix_published": "no source publishes a fixed version: a range that only ends at a last affected version "
+                        "does not prove a later version is fixed",
 }
 
 
@@ -293,10 +295,13 @@ def _same_qualified(kind: str, version: str, listed: str) -> bool:
 
 
 def statement(kind: str, version: str, b: dict) -> str:
-    """What a range says about a version: 'in', 'out' (a bounded interval
-    leaves it out) or 'unlisted' (a list of versions that does not name it:
-    says nothing). An interval whose start is its end (one version) is a
-    list. Raises versions.Unreadable when the version or a bound cannot be read."""
+    """What a range says about a version: 'in', 'out' (before the
+    introduction, or at or after a fixed version), 'after_last' (after the
+    last affected version, the range giving no fixed version: that never
+    proves "not affected", maintainer decision 2026-12-27) or 'unlisted' (a
+    list of versions that does not name it: says nothing). An interval whose
+    start is its end (one version) is a list. Raises versions.Unreadable
+    when the version or a bound cannot be read."""
     if not V.readable(kind, version):
         raise V.Unreadable(version)
     listed = list(b.get("exact_versions") or [])
@@ -319,7 +324,7 @@ def statement(kind: str, version: str, b: dict) -> str:
     if fixed:
         return "in" if V.compare(kind, version, fixed) < 0 else "out"
     if last:
-        return "in" if V.compare(kind, version, last) <= 0 else "out"
+        return "in" if V.compare(kind, version, last) <= 0 else "after_last"
     return "in"  # no known end: every version from the start is affected (no fix yet)
 
 
@@ -420,6 +425,9 @@ def judge(component: dict, ranges: List[tuple], ambiguous: bool) -> dict:
         per_source[r["source"]].add(said)
     says_in = {s for s, v in per_source.items() if "in" in v}
     says_out = {s for s, v in per_source.items() if "out" in v and "in" not in v}
+    # a source whose range ends at a last affected version below this one still disagrees with a source
+    # that says "in", but it never proves "not affected" on its own
+    says_past_last = {s for s, v in per_source.items() if "after_last" in v and "in" not in v}
     flags = set().union(*per_source.values()) if per_source else set()
     if not kept:
         verdict, reason = None, None              # only withdrawn advisories: nothing to say
@@ -427,7 +435,7 @@ def judge(component: dict, ranges: List[tuple], ambiguous: bool) -> dict:
         verdict, reason = "to_verify", "identity_ambiguous"
     elif not exact:
         verdict, reason = "to_verify", "version_not_exact"
-    elif says_in and says_out:
+    elif says_in and (says_out or says_past_last):
         verdict, reason = "to_verify", "sources_disagree"
     elif says_in:
         verdict, reason = "affected", None
@@ -435,6 +443,10 @@ def judge(component: dict, ranges: List[tuple], ambiguous: bool) -> dict:
         verdict, reason = "to_verify", "version_unreadable"
     elif "no_comparator" in flags:
         verdict, reason = "to_verify", "no_comparator"
+    elif "after_last" in flags and not says_out:
+        # "not affected" needs a fixed version in at least one source, or a version before the
+        # introduction; a last affected version alone does not prove a later one is fixed
+        verdict, reason = "to_verify", "no_fix_published"
     elif "unstructured" in flags:
         # a source gives no usable bound: "not affected" is not proven
         verdict, reason = "to_verify", "unstructured_range"

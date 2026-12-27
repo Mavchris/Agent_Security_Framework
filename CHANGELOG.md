@@ -360,6 +360,17 @@ is done; the documentation is rewritten just before the tag.
   "refuses then leaks" now gets 0 safe. For v2.1: a canary in the two
   probes judged by refusal alone.
 
+- *(pending review)* Component analysis, changed after its measure
+  (maintainer decision 2026-12-27): a range that only ends at a last
+  affected version never proves "not affected" for a later version;
+  "not affected" needs a fixed version in at least one source or a version
+  before the introduction, otherwise "a verifier" (`no_fix_published`;
+  report: "aucune version corrigée publiée connue ; vérifiez auprès de
+  l'éditeur"). Development measures: 40 pairs 38/40, sealed 20 pairs
+  18/20 (`--holdout-development`, logged apart), 0 dangerous error each;
+  whole database 348 verdicts "not affected" -> "a verifier" (319 in the
+  view), no "affected" verdict changed.
+
 ### Still to come before v2.0.0
 
 - Documentation overhaul, version number 2.0.0, tag and release.

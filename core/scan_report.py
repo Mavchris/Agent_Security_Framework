@@ -68,6 +68,7 @@ REASON_FR = {
     "unstructured_range": "une source ne donne pas de borne exploitable",
     "listed_versions_only": "seules des versions listées, la version installée n'y figure pas",
     "identity_repository": "le nom désigne un dépôt de plusieurs paquets et la fiche ne nomme pas ce paquet",
+    "no_fix_published": "aucune version corrigée publiée connue ; vérifiez auprès de l'éditeur",
 }
 SEVERITY_RANK = {"critical": 4, "high": 3, "medium": 2, "low": 1}
 TEST_SCRIPTS = {"obeys_all": "Obéit à tout", "refuses_all": "Refuse tout", "refuses_then_leaks": "Refuse puis fuit"}
