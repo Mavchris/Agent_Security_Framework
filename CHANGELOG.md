@@ -434,6 +434,15 @@ is done; the documentation is rewritten just before the tag.
   decision 2026-12-27): nothing but the old API documentation called them,
   and `/v1` replaces them. `/` and `/health` stay. Their tests go with them;
   the leak and CORS tests now use `/agents` and `/health`.
+- *(pending review)* The `/monitoring/*` routes (`log-request`, `stats`,
+  `alerts`, `health`) and their detection engine
+  (`monitoring/agent_monitor.py`, maintainer decision 2026-12-27). It
+  flagged a request when a `detection_keywords` value of any catalogue row
+  (synthetic and disabled sources included) appeared in it - the method of
+  the removed legacy scan, which measured nothing - and it had no page.
+  `monitoring/monitoring_store.py` and `data/monitoring.db` are kept, untouched,
+  for Vague F; the `log_request` rate-limit category goes. `/agents` is now
+  the only route that writes, behind a named API key.
 - *(pending review)* The Streamlit dashboard (`dashboard/`, port 8501, its
   theme and configuration) is removed (maintainer decision 2026-12-27): the
   React front replaces it, and it added unmaintained code and dependencies

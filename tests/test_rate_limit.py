@@ -22,11 +22,10 @@ from fastapi.testclient import TestClient
 import core.rate_limit as rate_limit
 from api.app import app
 from core.auth import deactivate_key, generate_key
-from core.paths import AUTH_DB, MONITORING_DB, THREATS_DB
+from core.paths import AUTH_DB, THREATS_DB
 
 AUTH_DB_PATH = AUTH_DB
 THREATS_DB_PATH = THREATS_DB
-MONITORING_DB_PATH = MONITORING_DB
 
 
 class TestCheckRateLimitUnit(unittest.TestCase):
@@ -134,12 +133,6 @@ class TestRateLimitedDependencyIntegration(unittest.TestCase):
         conn.commit()
         conn.close()
 
-        conn = sqlite3.connect(MONITORING_DB_PATH)
-        conn.execute("DELETE FROM monitoring_alerts WHERE agent_name = ?", (self.agent_name,))
-        conn.execute("DELETE FROM monitoring_logs WHERE agent_name = ?", (self.agent_name,))
-        conn.commit()
-        conn.close()
-
     def test_exceeding_read_limit_returns_429_with_retry_after(self):
         rate_limit.CATEGORIES["read"] = {"max_requests": 2, "window_seconds": 60}
 
@@ -165,15 +158,6 @@ class TestRateLimitedDependencyIntegration(unittest.TestCase):
             headers=self.headers,
         )
         self.assertEqual(response.status_code, 200)
-
-    def test_log_request_is_unlimited_by_default(self):
-        for _ in range(25):
-            response = self.client.post(
-                "/monitoring/log-request",
-                json={"agent_name": self.agent_name, "prompt": "hi", "response": "hi"},
-                headers=self.headers,
-            )
-            self.assertEqual(response.status_code, 200)
 
     def test_invalid_key_never_consumes_or_is_blocked_by_a_valid_keys_quota(self):
         rate_limit.CATEGORIES["read"] = {"max_requests": 1, "window_seconds": 60}

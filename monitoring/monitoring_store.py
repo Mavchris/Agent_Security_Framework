@@ -5,10 +5,10 @@ Separate database file (data/monitoring.db) from data/threats.db (the
 public threat catalog) - these tables can contain real production
 prompt/response text, kept apart from the catalog (see SECURITY.md).
 
-This is the shared source of truth read by api/app.py - AgentMonitor (monitoring/
-agent_monitor.py) no longer keeps its own in-memory logs/alerts as the
-authoritative record, it writes through to this module and this module
-is what gets read back, from either process.
+Kept for Vague F (maintainer decision 2026-12-27): the /monitoring routes
+of the API and the keyword detection engine (monitoring/agent_monitor.py)
+were removed before v2.0.0. Nothing writes here in v2; the module and
+data/monitoring.db stay for the rebuilt monitoring.
 """
 
 import json
@@ -135,8 +135,7 @@ def get_logs(
     limit: Optional[int] = 100,
     db_path: str = DB_PATH,
 ) -> List[Dict[str, Any]]:
-    """Most recent logs first. limit=None returns everything (used by
-    AgentMonitor.export_logs())."""
+    """Most recent logs first. limit=None returns everything."""
     conn = _get_connection(db_path)
     try:
         query = 'SELECT * FROM monitoring_logs'
@@ -178,8 +177,7 @@ def get_alerts(
 
 
 def get_statistics(agent_name: str, db_path: str = DB_PATH) -> Dict[str, Any]:
-    """Same shape as the old in-memory AgentMonitor.get_statistics(), now
-    computed fresh from the shared DB so it's consistent across processes."""
+    """Counts for one agent, computed from the database."""
     conn = _get_connection(db_path)
     try:
         total_requests = conn.execute(

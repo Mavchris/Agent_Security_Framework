@@ -6,6 +6,8 @@
   through scripts/scanner.py only; the API contacts no agent.
 - GET /threats, /threats/{id}, /stats, /threat-types, /sources: the old
   catalogue routes, replaced by /v1 (the front's routes); / and /health stay.
+- /monitoring/*: keyword detection over every catalogue row, which measured
+  nothing; monitoring_store and data/monitoring.db are kept for Vague F.
 """
 
 import unittest
@@ -23,6 +25,10 @@ REMOVED = [
     ("get", "/stats"),
     ("get", "/threat-types"),
     ("get", "/sources"),
+    ("post", "/monitoring/log-request"),
+    ("get", "/monitoring/stats/AnyAgent"),
+    ("get", "/monitoring/alerts/AnyAgent"),
+    ("get", "/monitoring/health/AnyAgent"),
 ]
 
 

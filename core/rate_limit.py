@@ -37,15 +37,10 @@ def _category_from_env(env_prefix: str, default_max: int, default_window: int) -
     }
 
 
-# A category with max_requests <= 0 is unlimited - used below for
-# log_request by default (see SECURITY.md: rate-limiting the endpoint
-# meant to receive every production agent interaction would risk
-# silently dropping monitoring data exactly when an agent's behavior
-# spikes, the scenario monitoring exists to catch).
+# A category with max_requests <= 0 is unlimited.
 CATEGORIES: Dict[str, Dict[str, int]] = {
     "read": _category_from_env("READ", default_max=120, default_window=60),
     "write": _category_from_env("WRITE", default_max=20, default_window=60),
-    "log_request": _category_from_env("LOG_REQUEST", default_max=0, default_window=60),
 }
 
 _lock = threading.Lock()

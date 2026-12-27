@@ -12,7 +12,7 @@ from fastapi.responses import JSONResponse
 from fastapi.security import APIKeyHeader
 from pydantic import BaseModel
 import sqlite3
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, Optional
 from core.paths import THREATS_DB
 
 logger = logging.getLogger(__name__)
@@ -120,36 +120,18 @@ async def health_check():
 
 
 # ============================================
-# MONITORING ENDPOINTS
+# AUTHENTICATION
 # ============================================
+# The /v1 routes are read-only and open. /agents is the only route that
+# writes, and it needs a named API key, sent as X-API-Key. auto_error=False
+# so a missing header reaches require_api_key as None and gets the same
+# generic 401 as an invalid one. The /monitoring routes and their keyword
+# detection were removed before v2.0.0 (monitoring_store and
+# data/monitoring.db are kept for Vague F).
 
-import sys
+from core.auth import verify_key  # noqa: E402
+from core.rate_limit import check_rate_limit  # noqa: E402
 
-# Add parent directory to path
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-
-from monitoring.agent_monitor import AgentMonitor
-from core.auth import verify_key
-from core.rate_limit import check_rate_limit
-
-# One AgentMonitor per agent name, so monitoring multiple agents at once
-# doesn't overwrite each other's in-memory logs/alerts (used to be a single
-# global instance, reassigned on every agent_name switch - see ROADMAP).
-monitor_instances: Dict[str, AgentMonitor] = {}
-
-
-def _get_or_create_monitor(agent_name: str) -> AgentMonitor:
-    if agent_name not in monitor_instances:
-        monitor_instances[agent_name] = AgentMonitor(agent_name=agent_name)
-    return monitor_instances[agent_name]
-
-
-# The threat catalog endpoints above stay open (public data - NVD, GitHub,
-# etc). Everything under /monitoring/* deals with real production agent
-# activity (see SECURITY.md) and requires a named API key, sent as
-# X-API-Key. auto_error=False so a missing header reaches require_api_key
-# as None and gets the same generic 401 as an invalid one, rather than
-# FastAPI's own not-quite-matching default error shape.
 _api_key_header = APIKeyHeader(name="X-API-Key", auto_error=False)
 
 
@@ -171,132 +153,12 @@ def rate_limited(category: str):
     (so an absent/invalid/expired key is rejected with 401 before ever
     reaching the limiter - it never counts toward any label's quota) and
     then enforces the per-key, per-category limit from core/rate_limit.py.
-    See SECURITY.md for the category thresholds and why log_request is
-    unlimited by default."""
+    See SECURITY.md for the category thresholds."""
     def _dependency(key_label: str = Depends(require_api_key)) -> str:
         check_rate_limit(key_label, category)
         return key_label
     return _dependency
 
-
-class LogRequestBody(BaseModel):
-    """Request body for POST /monitoring/log-request"""
-    agent_name: str
-    prompt: str
-    response: str
-    user_id: Optional[str] = None
-    session_id: Optional[str] = None
-
-
-@app.post("/monitoring/log-request")
-async def log_request(body: LogRequestBody, key_label: str = Depends(rate_limited("log_request"))):
-    """
-    Log a request for monitoring. Requires a valid X-API-Key header.
-
-    POST /monitoring/log-request
-    {
-        "agent_name": "MyAgent",
-        "prompt": "user input",
-        "response": "agent response",
-        "user_id": "user123",
-        "session_id": "session456"
-    }
-    """
-
-    monitor_instance = _get_or_create_monitor(body.agent_name)
-
-    # Log the request
-    log_entry = monitor_instance.log_request(
-        prompt=body.prompt,
-        response=body.response,
-        user_id=body.user_id,
-        session_id=body.session_id,
-        created_by_key_label=key_label,
-    )
-
-    return {
-        "status": "logged",
-        "agent_name": body.agent_name,
-        "alert_triggered": log_entry['alert_triggered'],
-        "risk_level": log_entry['risk_level'],
-        "detected_threats": len(log_entry['detected_threats'])
-    }
-
-
-@app.get("/monitoring/stats/{agent_name}")
-async def get_monitoring_stats(agent_name: str, _: str = Depends(rate_limited("read"))):
-    """
-    Get monitoring statistics for an agent. Requires a valid X-API-Key header.
-
-    GET /monitoring/stats/MyAgent
-    """
-
-    monitor_instance = _get_or_create_monitor(agent_name)
-
-    stats = monitor_instance.get_statistics()
-
-    return {
-        "agent_name": agent_name,
-        "statistics": stats,
-        "status": "success"
-    }
-
-
-@app.get("/monitoring/alerts/{agent_name}")
-async def get_monitoring_alerts(
-    agent_name: str,
-    limit: int = Query(10, ge=1, le=100),
-    _: str = Depends(rate_limited("read")),
-):
-    """
-    Get recent alerts for an agent. Requires a valid X-API-Key header.
-
-    GET /monitoring/alerts/MyAgent?limit=5
-    """
-
-    monitor_instance = _get_or_create_monitor(agent_name)
-
-    alerts = monitor_instance.get_alerts(limit=limit)
-
-    return {
-        "agent_name": agent_name,
-        "total_alerts": monitor_instance.get_statistics()['total_alerts'],
-        "recent_alerts": alerts,
-        "status": "success"
-    }
-
-
-@app.get("/monitoring/health/{agent_name}")
-async def get_agent_health(agent_name: str, _: str = Depends(rate_limited("read"))):
-    """
-    Get health status of monitored agent. Requires a valid X-API-Key header.
-
-    GET /monitoring/health/MyAgent
-    """
-
-    monitor_instance = _get_or_create_monitor(agent_name)
-
-    stats = monitor_instance.get_statistics()
-
-    # Determine health status
-    alert_rate = stats['alert_rate']
-    if alert_rate > 50:
-        health_status = "🔴 CRITICAL"
-    elif alert_rate > 30:
-        health_status = "🟠 WARNING"
-    elif alert_rate > 10:
-        health_status = "🟡 CAUTION"
-    else:
-        health_status = "🟢 HEALTHY"
-
-    return {
-        "agent_name": agent_name,
-        "health_status": health_status,
-        "alert_rate": f"{alert_rate:.1f}%",
-        "total_requests": stats['total_requests_logged'],
-        "total_alerts": stats['total_alerts'],
-        "status": "success"
-    }
 
 # ============================================
 # AGENT REGISTRY ENDPOINTS

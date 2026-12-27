@@ -14,7 +14,8 @@ a FOREIGN KEY across two separate database files, so the link to
 registered_agents (in data/threats.db) is maintained at the application
 level (core/agent_registry.get_agent_by_name), not by the schema. It's
 nullable - an agent doesn't have to be pre-registered to log monitoring
-activity, matching the existing POST /monitoring/log-request behavior.
+activity (the /monitoring routes that wrote here were removed before v2.0.0;
+the tables are kept for Vague F).
 
 created_by_key_label is the same kind of plain-TEXT, no-FK link to a
 named API key (data/auth.db, core/auth.py) - present here so a brand-new

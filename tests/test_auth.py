@@ -1,7 +1,8 @@
 """
 Unit tests for core/auth.py (named API keys, see SECURITY.md) and
 integration tests for the X-API-Key protection api/app.py applies to its
-4 /monitoring/* endpoints via the require_api_key dependency.
+/agents endpoints (the only ones that need a key) via the require_api_key
+dependency.
 """
 
 import os
@@ -14,15 +15,14 @@ from fastapi.testclient import TestClient
 
 from api.app import app
 from core.auth import deactivate_key, generate_key, list_keys, verify_key
-from core.paths import AUTH_DB, MONITORING_DB
+from core.paths import AUTH_DB
 
 AUTH_DB_PATH = AUTH_DB
-MONITORING_DB_PATH = MONITORING_DB
 
 
 class TestCoreAuth(unittest.TestCase):
     """core/auth.py in isolation, against a throwaway temp db - never
-    touches data/auth.db (see TestMonitoringEndpointsRequireApiKey below
+    touches data/auth.db (see TestAgentEndpointsRequireApiKey below
     for the real-file integration tests api/app.py's dependency needs,
     since it has no db_path override of its own)."""
 
@@ -125,19 +125,19 @@ class TestCoreAuth(unittest.TestCase):
             self.assertNotIn("key", row)
 
 
-class TestMonitoringEndpointsRequireApiKey(unittest.TestCase):
+class TestAgentEndpointsRequireApiKey(unittest.TestCase):
     """api/app.py's require_api_key dependency has no db_path override
     (it always checks the real data/auth.db), so this class - unlike
     TestCoreAuth above - creates and cleans up real keys there. Covers
     all 4 protected endpoints at once per case (absent/invalid/inactive/
     valid key) rather than one test per endpoint, since they all share
-    the exact same dependency."""
+    the exact same dependency. None of them writes anything here: an
+    unknown agent id is used."""
 
     ENDPOINTS = [
-        ("get", "/monitoring/stats/AuthTestAgent"),
-        ("get", "/monitoring/alerts/AuthTestAgent"),
-        ("get", "/monitoring/health/AuthTestAgent"),
-        ("post", "/monitoring/log-request"),
+        ("get", "/agents"),
+        ("get", "/agents/999999999"),
+        ("post", "/agents/999999999/deactivate"),
     ]
 
     @classmethod
@@ -153,18 +153,8 @@ class TestMonitoringEndpointsRequireApiKey(unittest.TestCase):
         conn.commit()
         conn.close()
 
-    def tearDown(self):
-        conn = sqlite3.connect(MONITORING_DB_PATH)
-        conn.execute("DELETE FROM monitoring_alerts WHERE agent_name = 'AuthTestAgent'")
-        conn.execute("DELETE FROM monitoring_logs WHERE agent_name = 'AuthTestAgent'")
-        conn.commit()
-        conn.close()
-
     def _call(self, method, path, headers=None):
-        if method == "post":
-            body = {"agent_name": "AuthTestAgent", "prompt": "hi", "response": "hi"}
-            return self.client.post(path, headers=headers or {}, json=body)
-        return self.client.get(path, headers=headers or {})
+        return getattr(self.client, method)(path, headers=headers or {})
 
     def test_absent_key_returns_401_on_every_endpoint(self):
         for method, path in self.ENDPOINTS:
@@ -209,28 +199,12 @@ class TestMonitoringEndpointsRequireApiKey(unittest.TestCase):
             conn.commit()
             conn.close()
 
-    def test_valid_key_returns_200_on_every_endpoint(self):
+    def test_valid_key_passes_on_every_endpoint(self):
+        expected = {"/agents": 200, "/agents/999999999": 404, "/agents/999999999/deactivate": 404}
         for method, path in self.ENDPOINTS:
             with self.subTest(path=path):
                 response = self._call(method, path, headers={"X-API-Key": self.raw_key})
-                self.assertEqual(response.status_code, 200)
-
-    def test_valid_key_attributes_the_log_it_writes_to_its_own_label(self):
-        response = self.client.post(
-            "/monitoring/log-request",
-            headers={"X-API-Key": self.raw_key},
-            json={"agent_name": "AuthTestAgent", "prompt": "hi", "response": "hi"},
-        )
-        self.assertEqual(response.status_code, 200)
-
-        conn = sqlite3.connect(MONITORING_DB_PATH)
-        row = conn.execute(
-            "SELECT created_by_key_label FROM monitoring_logs "
-            "WHERE agent_name = 'AuthTestAgent' ORDER BY id DESC LIMIT 1"
-        ).fetchone()
-        conn.close()
-
-        self.assertEqual(row[0], self.label)
+                self.assertEqual(response.status_code, expected[path])
 
     def test_public_catalog_endpoints_unaffected(self):
         for path in ["/", "/health", "/v1/overview"]:
