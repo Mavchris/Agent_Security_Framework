@@ -1,22 +1,14 @@
 """
-Persistence for asynchronous agent vulnerability scans (scan_results
-table, data/threats.db - see scripts/maintenance/create_scan_results_table.py,
-SECURITY.md, API_DOCUMENTATION.md).
+Persistence for agent vulnerability scans (scan_results table,
+data/threats.db - see scripts/maintenance/create_scan_results_table.py).
 
-This module only persists scans; it never runs one - api/app.py's
-POST /scan orchestrates create_scan() -> mark_running() -> the actual
-AgentVulnerabilityScanner.scan_all_threats() call (via a FastAPI
-BackgroundTask) -> mark_completed()/mark_failed(), the same separation
-already used elsewhere (core/agent_registry.py stores agents,
-testing/agent_wrappers.py runs them; monitoring/monitoring_store.py
-stores logs, monitoring/agent_monitor.py detects threats in them).
+This module only persists scans; it never runs one. scripts/scanner.py
+runs them: create_scan() -> mark_running() -> the scan and its report ->
+mark_completed()/mark_failed(). The API only reads them (GET /v1/scans);
+POST /scan was removed before v2.0.0 (it contacted agents from the API).
 
-No queue, no worker process: a scan just runs in a background thread of
-the API's own process (FastAPI's BackgroundTasks). Assumed limitation -
-acceptable at this project's scale, not a hardened job system: a server
-restart while a scan is 'running' loses it silently (the row is left
-stuck in 'running' forever, with no automatic recovery/resumption). See
-DEPLOYMENT.md.
+A scan interrupted while 'running' (the process killed) leaves its row in
+'running': there is no automatic recovery.
 """
 
 import json

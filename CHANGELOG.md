@@ -412,8 +412,23 @@ is done; the documentation is rewritten just before the tag.
   whole database 348 verdicts "not affected" -> "a verifier" (319 in the
   view), no "affected" verdict changed.
 
+### Security
+
+- *(pending review)* The API no longer contacts any agent. `POST /scan`
+  accepted an unregistered agent (`agent_type` + `agent_config`) at any
+  URL, a server-side request forgery risk, and stored the agent's answers
+  without the report's secret masking; `POST /test-connection` sent a
+  message to any agent the same way. Both are removed with
+  `GET /scan/results/{id}` (maintainer decision 2026-12-27). Scans run only
+  through `scripts/scanner.py`, on registered agents; `GET /v1/scans` still
+  lists every stored scan.
+
 ### Removed
 
+- *(pending review)* `POST /scan`, `GET /scan/results/{id}` and
+  `POST /test-connection` (see Security), with their rate-limit categories
+  (`scan`, `test_connection`) and the connection-test helper; a test checks
+  they stay removed.
 - *(pending review)* The Streamlit dashboard (`dashboard/`, port 8501, its
   theme and configuration) is removed (maintainer decision 2026-12-27): the
   React front replaces it, and it added unmaintained code and dependencies

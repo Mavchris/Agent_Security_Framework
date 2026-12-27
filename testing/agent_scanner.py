@@ -23,8 +23,7 @@ logger = logging.getLogger(__name__)
 LEGACY_REMOVED_MESSAGE = (
     "The legacy scan mode (scan_all_threats, mode 'legacy') is removed: it called an agent safe "
     "when a keyword of the threat description appeared in its reply, which measures nothing. "
-    "Use the probes mode: scan_with_probes(), POST /scan with mode 'probes' (the default), "
-    "or python testing/cli.py --mode probes."
+    "Use the probes mode: python scripts/scanner.py scan --agent NAME."
 )
 LEGACY_RESULT_NOTE = "historical method, not valid: keyword matching, measures nothing (removed in Vague E step 0)"
 

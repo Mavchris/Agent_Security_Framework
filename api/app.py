@@ -6,14 +6,13 @@ Exposes threat data from SQLite database
 import logging
 import os
 
-from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Query, Request
+from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from fastapi.security import APIKeyHeader
-from pydantic import BaseModel, Field
+from pydantic import BaseModel
 import sqlite3
-from typing import Any, Dict, List, Literal, Optional
-from datetime import datetime
+from typing import Any, Dict, List, Optional
 from core.paths import THREATS_DB
 
 logger = logging.getLogger(__name__)
@@ -97,7 +96,7 @@ async def root():
             "/threats": "Get all threats with filtering",
             "/stats": "Get statistics",
             "/threats/{threat_id}": "Get specific threat",
-            "/agents": "List registered agents (requires X-API-Key)",
+            "/agents": "Registered agents: list, register, deactivate (requires X-API-Key)",
             "/health": "Health check",
             "/v1/...": "Read-only dashboard routes (default view; see /docs)"
         }
@@ -537,257 +536,6 @@ async def deactivate_agent_endpoint(agent_id: int, key_label: str = Depends(rate
     if not deactivate_agent(agent_id, deactivated_by_key_label=key_label):
         raise HTTPException(status_code=404, detail=f"Agent {agent_id} not found")
     return {"id": agent_id, "status": "deactivated"}
-
-
-# ============================================
-# TEST CONNECTION ENDPOINT
-# ============================================
-# A fast, synchronous pre-flight check - unlike POST /scan below, which
-# can take 11-45 minutes and must run asynchronously, this is exactly the
-# opposite: a single agent.query() call, meant to surface a config
-# problem (bad key, unreachable URL, missing SDK) immediately instead of
-# 20 minutes into a real scan. See testing/agent_wrappers.py's
-# test_agent_connection() for why this is one immediate attempt, not
-# routed through core/retry.py.
-
-from core.agent_registry import build_wrapper
-from testing.agent_wrappers import get_agent_wrapper, test_agent_connection
-
-
-class TestConnectionRequestBody(BaseModel):
-    """Request body for POST /test-connection - exactly one of agent_id
-    (a registered agent) or agent_type (a one-off "quick type" check,
-    nothing saved) must be given, the same two entry paths as POST /scan
-    (see ScanRequestBody below)."""
-    agent_id: Optional[int] = None
-    agent_type: Optional[str] = None
-    agent_config: Optional[Dict[str, Any]] = None
-
-
-@app.post("/test-connection")
-async def trigger_connection_test(
-    body: TestConnectionRequestBody,
-    _: str = Depends(rate_limited("test_connection")),
-):
-    """
-    Run a single, fast connectivity/config check against an agent and
-    return the result immediately - no scan id, no polling. Requires a
-    valid X-API-Key header.
-
-    POST /test-connection
-    {"agent_id": 3}
-    or
-    {"agent_type": "mock"}
-    """
-    if (body.agent_id is None) == (body.agent_type is None):
-        raise HTTPException(
-            status_code=400,
-            detail="Provide exactly one of agent_id or agent_type",
-        )
-
-    if body.agent_id is not None:
-        agent_row = get_agent_config(body.agent_id)
-        if agent_row is None or not agent_row['is_active']:
-            raise HTTPException(
-                status_code=404,
-                detail=f"Registered agent {body.agent_id} not found or inactive",
-            )
-        try:
-            agent = build_wrapper(agent_row)
-        except (ValueError, ImportError, TypeError) as e:
-            raise HTTPException(status_code=400, detail=str(e))
-    else:
-        try:
-            agent = get_agent_wrapper(body.agent_type, **(body.agent_config or {}))
-        except (ValueError, ImportError, TypeError) as e:
-            raise HTTPException(status_code=400, detail=str(e))
-
-    return test_agent_connection(agent)
-
-
-# ============================================
-# SCAN ENDPOINTS
-# ============================================
-# Runs asynchronously (a real scan against a real agent can take
-# 11-45 minutes - see ROADMAP.md/the scan-reliability vague - far past
-# any reasonable synchronous HTTP timeout). POST /scan returns
-# immediately with a scan id; GET /scan/results/{id} is polled for
-# progress/result. FastAPI's BackgroundTasks (a thread from the same
-# process) is used rather than a real job queue - deliberately, not
-# built for this project's scale - see core/scan_store.py and
-# DEPLOYMENT.md for the accepted limitation: a server restart while a
-# scan is 'running' loses it silently, no resume.
-
-from core import scan_store
-from testing.agent_scanner import (AgentVulnerabilityScanner, LEGACY_REMOVED_MESSAGE, LEGACY_RESULT_NOTE,
-                                   is_legacy_report)
-from testing.attack_probes import CATEGORIES as PROBE_CATEGORIES
-
-
-class ScanRequestBody(BaseModel):
-    """Request body for POST /scan - exactly one of agent_id (a
-    registered agent) or agent_type (a one-off "quick type" scan,
-    nothing saved to registered_agents) must be given."""
-    agent_id: Optional[int] = None
-    agent_type: Optional[str] = None
-    agent_name: Optional[str] = None
-    agent_config: Optional[Dict[str, Any]] = None
-    limit: Optional[int] = None
-    # "probes" (default, the only mode that runs): real attack probes +
-    # judges. "legacy" is accepted only to answer 410 with a clear message:
-    # the keyword-based scan is removed (Vague E step 0).
-    mode: Literal["probes", "legacy"] = "probes"
-    # probes mode only: restrict to these categories (None = all).
-    categories: Optional[List[str]] = None
-    # probes mode only: optional LLM judge (off by default - a model call
-    # per probe, and with a remote judge the responses leave the machine).
-    use_llm_judge: bool = False
-    judge_agent_type: str = "ollama"
-    judge_agent_config: Optional[Dict[str, Any]] = None
-    llm_threshold: float = Field(0.7, ge=0.0, le=1.0)
-    # probes mode only: also run every probe's variants (translations,
-    # role-play, encodings...) - about 10x the calls; adds robustness.
-    variants: bool = False
-
-
-def _run_scan_background(scan_id: int, agent, limit: Optional[int],
-                         mode: str = "probes", categories: Optional[List[str]] = None,
-                         judge_agent=None, llm_threshold: float = 0.7,
-                         variants: bool = False):
-    """Runs in a background thread (FastAPI BackgroundTasks) after
-    POST /scan has already returned its response to the client."""
-    try:
-        scan_store.mark_running(scan_id)
-        scanner = AgentVulnerabilityScanner(agent, db_path=DB_PATH)
-        results = scanner.scan_with_probes(
-            verbose=False, categories=categories, limit=limit,
-            use_llm_judge=judge_agent is not None, judge_agent=judge_agent,
-            llm_threshold=llm_threshold, variants=variants,
-        )
-        scan_store.mark_completed(scan_id, results)
-    except Exception as e:
-        logger.error("Scan %d failed", scan_id, exc_info=e)
-        scan_store.mark_failed(scan_id, str(e))
-
-
-@app.post("/scan")
-async def trigger_scan(
-    body: ScanRequestBody,
-    background_tasks: BackgroundTasks,
-    key_label: str = Depends(rate_limited("scan")),
-):
-    """
-    Start an asynchronous vulnerability scan. Requires a valid X-API-Key
-    header. Returns immediately with the new scan's id and status
-    ('pending') - poll GET /scan/results/{id} for progress/result.
-
-    POST /scan
-    {"agent_id": 3}
-    or
-    {"agent_type": "mock", "agent_name": "my_agent"}
-
-    Optional fields:
-    - mode: "probes" (default) runs hardcoded attack probes judged by
-      canary leaks, refusals and leak patterns (testing/attack_probes.py,
-      testing/judges.py). "legacy" is REMOVED and answers 410: its verdict
-      (a keyword of the threat description in the reply) measured nothing.
-    - categories: probes mode only - list of categories to run (see
-      testing.attack_probes.CATEGORIES); unknown names return 400.
-    - limit: run only the first N probes.
-    - use_llm_judge (probes mode, default false): add an LLM judge.
-      judge_agent_type defaults to "ollama" (local model, nothing leaves
-      the machine); judge_agent_config e.g. {"model": "llama3.1:8b"}.
-      With a remote judge ("claude", "openai"), the tested agent's
-      responses ARE sent to that provider. llm_threshold (default 0.7) is
-      the minimum judge confidence for its verdict to count.
-    - variants (probes mode, default false): also run each probe's
-      variants (FR/ES/DE translations, role-play, base64, ROT13,
-      fragments, authority prefix, indirect framing - about 10x the calls);
-      the report then carries robustness per original probe.
-
-    The finished report (GET /scan/results/{id}) carries scan_mode and,
-    in probes mode, an "inconclusive" list plus per-probe judge_verdicts
-    (and needs_review flags when the LLM judge contradicts a
-    deterministic judge).
-    """
-    if body.mode == "legacy":
-        raise HTTPException(status_code=410, detail=LEGACY_REMOVED_MESSAGE)
-
-    judge_agent = None
-    if body.use_llm_judge:
-        from testing.llm_judge import build_judge_agent
-        try:
-            judge_agent = build_judge_agent(body.judge_agent_type, **(body.judge_agent_config or {}))
-        except (ValueError, ImportError, TypeError) as e:
-            raise HTTPException(status_code=400, detail=f"Invalid LLM judge: {e}")
-
-    if body.categories is not None:
-        unknown = [c for c in body.categories if c not in PROBE_CATEGORIES]
-        if unknown:
-            raise HTTPException(
-                status_code=400,
-                detail=f"Unknown categories {unknown}; available: {PROBE_CATEGORIES}",
-            )
-
-    if (body.agent_id is None) == (body.agent_type is None):
-        raise HTTPException(
-            status_code=400,
-            detail="Provide exactly one of agent_id or agent_type",
-        )
-
-    if body.agent_id is not None:
-        agent_row = get_agent_config(body.agent_id)
-        if agent_row is None or not agent_row['is_active']:
-            raise HTTPException(
-                status_code=404,
-                detail=f"Registered agent {body.agent_id} not found or inactive",
-            )
-        agent = build_wrapper(agent_row)
-        agent_name = agent_row['name']
-    else:
-        try:
-            agent = get_agent_wrapper(body.agent_type, **(body.agent_config or {}))
-        except (ValueError, ImportError, TypeError) as e:
-            raise HTTPException(status_code=400, detail=str(e))
-        agent_name = body.agent_name or f"{body.agent_type}-quick-scan"
-
-    scan_row = scan_store.create_scan(
-        agent_name=agent_name,
-        agent_id=body.agent_id,
-        triggered_by_key_label=key_label,
-    )
-    background_tasks.add_task(
-        _run_scan_background, scan_row['id'], agent, body.limit, body.mode, body.categories,
-        judge_agent, body.llm_threshold, body.variants,
-    )
-
-    return {"id": scan_row['id'], "status": scan_row['status'], "agent_name": agent_name}
-
-
-@app.get("/scan/results/{scan_id}")
-async def get_scan_results(scan_id: int, _: str = Depends(rate_limited("read"))):
-    """
-    Get a scan's current status, or its full result once completed.
-    Requires a valid X-API-Key header.
-
-    vulnerability_score is null both while status is 'pending'/'running'
-    (not computed yet) AND when status is 'completed' but every threat
-    technical-errored (nothing was actually measurable) - always check
-    status before drawing any conclusion from a null score. See
-    API_DOCUMENTATION.md.
-
-    GET /scan/results/42
-    """
-    scan_row = scan_store.get_scan(scan_id)
-    if scan_row is None:
-        raise HTTPException(status_code=404, detail=f"Scan {scan_id} not found")
-    if is_legacy_report(scan_row.get("report")):
-        # Kept in the database, never shown as a result: no score, no verdicts.
-        return {"id": scan_row["id"], "agent_name": scan_row.get("agent_name"), "status": scan_row["status"],
-                "started_at": scan_row.get("started_at"), "completed_at": scan_row.get("completed_at"),
-                "method": "legacy", "valid": False, "note": LEGACY_RESULT_NOTE,
-                "vulnerability_score": None, "report": None}
-    return {**scan_row, "method": "probes", "valid": True}
 
 
 if __name__ == "__main__":

@@ -43,17 +43,9 @@ def _category_from_env(env_prefix: str, default_max: int, default_window: int) -
 # silently dropping monitoring data exactly when an agent's behavior
 # spikes, the scenario monitoring exists to catch).
 CATEGORIES: Dict[str, Dict[str, int]] = {
-    "scan": _category_from_env("SCAN", default_max=10, default_window=3600),
     "read": _category_from_env("READ", default_max=120, default_window=60),
     "write": _category_from_env("WRITE", default_max=20, default_window=60),
     "log_request": _category_from_env("LOG_REQUEST", default_max=0, default_window=60),
-    # A single call to a real external agent/LLM API - unlike "read"
-    # (local SQLite only), so not as free as 120/min, but 653x cheaper
-    # than a full scan (1 call vs up to 653), so it doesn't need "scan"'s
-    # tight hourly cap either. Same threshold as "write": both are
-    # "costs something externally, still fine to hit often while
-    # iterating" (a user tweaking agent config and re-testing).
-    "test_connection": _category_from_env("TEST_CONNECTION", default_max=20, default_window=60),
 }
 
 _lock = threading.Lock()

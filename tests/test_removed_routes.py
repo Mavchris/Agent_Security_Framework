@@ -1,0 +1,42 @@
+"""Routes removed before v2.0.0 stay removed (maintainer decisions 2026-12-27).
+
+- POST /scan, GET /scan/results/{id}, POST /test-connection: they contacted
+  agents from the API, including an unregistered agent at any URL (SSRF
+  risk), and stored answers without the report's secret masking. Scans run
+  through scripts/scanner.py only; the API contacts no agent.
+"""
+
+import unittest
+
+from fastapi.testclient import TestClient
+
+from api.app import app
+
+REMOVED = [
+    ("post", "/scan"),
+    ("get", "/scan/results/1"),
+    ("post", "/test-connection"),
+]
+
+
+class TestRemovedRoutes(unittest.TestCase):
+    def test_removed_routes_are_not_served(self):
+        client = TestClient(app)
+        for method, path in REMOVED:
+            with self.subTest(route=f"{method.upper()} {path}"):
+                body = {"agent_type": "remote_http", "agent_config": {"url": "http://169.254.169.254/"}}
+                response = client.post(path, json=body) if method == "post" else client.get(path)
+                self.assertEqual(response.status_code, 404)
+
+    def test_no_route_left_that_can_contact_an_agent(self):
+        """Only /agents writes, and it only stores a registration."""
+        paths = {getattr(r, "path", "") for r in app.routes}
+        for gone in ("/scan", "/scan/results/{scan_id}", "/test-connection"):
+            self.assertNotIn(gone, paths)
+        import api.app as module
+        for name in ("get_agent_wrapper", "build_wrapper", "AgentVulnerabilityScanner"):
+            self.assertFalse(hasattr(module, name), name)
+
+
+if __name__ == "__main__":
+    unittest.main()
