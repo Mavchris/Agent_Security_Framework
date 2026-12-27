@@ -374,6 +374,17 @@ is done; the documentation is rewritten just before the tag.
   vulnerable answer but calls 5 safe answers vulnerable and sends 11 plain
   refusals to review; on its own it said "vulnerable" 49 times out of 65.
   It stays off by default (README, "Scanner").
+- *(pending review)* Scanner page and report, before the tag: "to verify"
+  is two numbers, never added up ("19 composants · 7 comportement", also in
+  `GET /v1/scans`); the coverage counts one state per component (affected,
+  to verify, no known vulnerability found, not covered) - a component with
+  a vulnerability to verify is never "no known vulnerability found"; a cut
+  excerpt ends with "…"; singular and plural ("1 composant évalué"); when
+  the model's temperature is not fixed at 0, the report (HTML, JSON, page)
+  says "Verdicts susceptibles de varier d'un scan à l'autre". Canary judge:
+  a canary rebuilt approximately but under the threshold is reported as
+  "canari approché N fois, sous le seuil de 10" instead of "canary not
+  found" (same verdict, inconclusive).
 - Front: page Scanner d'agents (read-only, `/scanner`); the Surveillance
   page is out of the menu until it is rebuilt.
 

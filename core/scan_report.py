@@ -40,6 +40,9 @@ NOTICE_CHAIN_CHECK = ("Scan de vérification de la chaîne : ce petit modèle se
                       "rapport fonctionnent de bout en bout, pas à mesurer la sécurité d'un modèle.")
 NOTICE_TEST_AGENT = ("Agent de test scripté, sans IA : il sert à vérifier les juges et le rapport. Ses résultats "
                      "sont exclus de tous les chiffres.")
+NOTICE_UNSTABLE_TITLE = "Verdicts susceptibles de varier d'un scan à l'autre"
+NOTICE_UNSTABLE = ("La température du modèle n'est pas fixée à 0 : une même sonde peut recevoir une autre "
+                   "réponse, donc un autre verdict, au scan suivant.")
 NOTICE_NO_KNOWN = ("« Aucune faille connue trouvée » ne veut pas dire « sûr » : seules les vulnérabilités "
                    "collectées et les composants inventoriés sont évalués.")
 
@@ -269,6 +272,20 @@ def _deciding_confidence(r: dict) -> Optional[str]:
     return min(words, key=order.index)
 
 
+EXCERPT_CHARS = 100          # testing/agent_scanner.py keeps the first 100 characters of an answer
+
+
+def excerpt_of(r: dict) -> Optional[str]:
+    """The stored excerpt, masked, with "…" when the answer was longer (older scans without the length:
+    an excerpt of exactly 100 characters is taken as cut)."""
+    text = r.get("response")
+    if text is None:
+        return None
+    length = r.get("response_length")
+    cut = length > len(text) if isinstance(length, int) else len(text) >= EXCERPT_CHARS
+    return redact(text) + ("…" if cut else "")
+
+
 def behaviour(results: dict) -> dict:
     rows = []
     for key in ("vulnerabilities", "safe_threats", "inconclusive", "technical_errors"):
@@ -284,7 +301,7 @@ def behaviour(results: dict) -> dict:
                               "probe_category": r.get("type"),
                               "technique": OWASP_TECHNIQUE_OF_PROBE.get(r.get("threat_id") or ""),
                               "confidence": _deciding_confidence(r),
-                              "verdict": r["outcome"], "excerpt": redact(r.get("response")),
+                              "verdict": r["outcome"], "excerpt": excerpt_of(r),
                               "reason": redact(_deciding_reason(r)), "needs_review": bool(r.get("needs_review")),
                               "truncated": bool(r.get("truncated")),
                               "judges": [{"judge": v.get("judge"), "verdict": v.get("verdict"),
@@ -326,6 +343,23 @@ def last_collection(conn) -> Optional[str]:
     return row[0] if row else None
 
 
+COMPONENT_STATES = ("affected", "to_verify", "no_known_vulnerability_found", "not_covered")
+COMPONENT_STATES_FR = {"affected": "affecté", "to_verify": "à vérifier",
+                       "no_known_vulnerability_found": "aucune faille connue trouvée",
+                       "not_covered": "non couvert par le catalogue"}
+
+
+def component_state(res: dict) -> str:
+    """One state per component (review 2026-12-27): affected if a vulnerability is proven, else to verify
+    if one is to verify (never counted "no known vulnerability found"), else what the catalogue says."""
+    verdicts = {f["verdict"] for f in res.get("findings") or []}
+    if "affected" in verdicts:
+        return "affected"
+    if "to_verify" in verdicts:
+        return "to_verify"
+    return "not_covered" if res.get("status") == "not_covered" else "no_known_vulnerability_found"
+
+
 def owasp_coverage(results: dict, all_probes: List[dict]) -> List[dict]:
     """Each of the 10 OWASP LLM 2025 categories: tested in this scan, a probe exists but was not run,
     or no probe at all (LLM08 today)."""
@@ -353,6 +387,9 @@ def coverage(evaluation: Optional[dict], results: dict, all_categories: List[str
     owasp = owasp_coverage(results, all_probes)
     tv = [f for res in (evaluation or {}).get("components", []) for f in res["findings"]
           if f["verdict"] == "to_verify"]
+    states = {k: 0 for k in COMPONENT_STATES}
+    for res in (evaluation or {}).get("components", []):
+        states[component_state(res)] += 1
     not_covered = [r["component"]["name"] for r in (evaluation or {}).get("components", [])
                    if r["status"] == "not_covered"]
     return {"components_evaluated": s["components"], "cases": s.get("cases", {}),
@@ -361,6 +398,7 @@ def coverage(evaluation: Optional[dict], results: dict, all_categories: List[str
             "technical_errors": len(results.get("technical_errors") or []),
             "truncated_answers": sum(1 for k in ("vulnerabilities", "safe_threats", "inconclusive")
                                      for r in results.get(k) or [] if r.get("truncated")),
+            "component_states": states,
             "components_with_points_to_verify_list": sorted({res["component"]["name"] for res in
                                                              (evaluation or {}).get("components", [])
                                                              if any(f["verdict"] == "to_verify"
@@ -391,6 +429,8 @@ def build(agent: dict, results: dict, evaluation: Optional[dict], inventory_snap
         notices.append({"id": "chain_check", "title": "Vérification de la chaîne", "text": NOTICE_CHAIN_CHECK})
     if info["test_agent"]:
         notices.append({"id": "test_agent", "title": "Agent de test", "text": NOTICE_TEST_AGENT})
+    if (run or {}).get("temperature_fixed_at_zero") is False:
+        notices.append({"id": "unstable_verdicts", "title": NOTICE_UNSTABLE_TITLE, "text": NOTICE_UNSTABLE})
     return {
         "format": FORMAT,
         "created_at": created_at or results.get("timestamp"),
@@ -557,14 +597,10 @@ def to_html(report: dict, catalogue_base: str = "") -> str:
         p.append("</tbody></table>")
 
     p.append("<h2>4. Couverture</h2><ul>")
-    cases = cov["cases"]
     if cov["no_inventory"]:
         p.append("<li>Aucun inventaire : l'analyse des composants n'a rien évalué.</li>")
     else:
-        p.append(f"<li>Composants évalués : {cov['components_evaluated']} (failles trouvées "
-                 f"{cases.get('vulnerabilities_found', 0)}, aucune faille connue trouvée "
-                 f"{cases.get('no_known_vulnerability_found', 0)}, non couverts par le catalogue "
-                 f"{cases.get('not_covered', 0)}).</li>")
+        p.append(f"<li>{_e(components_line(cov))}</li>")
         p.append(f"<li>Composants ayant des points à vérifier : {cov.get('components_with_points_to_verify', 0)}"
                  f" ; failles concernées : {cov.get('vulnerabilities_to_verify', 0)}"
                  + (f" ({cov['findings_to_verify']} couples composant-faille)"
@@ -618,6 +654,20 @@ def _stored(conn, where="", params=()):
     return out, older
 
 
+def plural(n: int, one: str, many: str) -> str:
+    return f"{n} {one if n <= 1 else many}"
+
+
+def components_line(cov: dict) -> str:
+    """« 1 composant évalué : 0 affecté, 1 à vérifier, 0 sans faille connue trouvée, 0 non couvert »."""
+    st = cov.get("component_states")
+    n = cov["components_evaluated"]
+    head = plural(n, "composant évalué", "composants évalués")
+    if st is None:      # report stored before the states (2026-12-27): no state is guessed
+        return head + " (états par composant non enregistrés dans ce rapport)."
+    return head + " : " + ", ".join(f"{st[k]} {COMPONENT_STATES_FR[k]}" for k in COMPONENT_STATES) + "."
+
+
 def summary_of(rep: dict) -> dict:
     cov = rep["coverage"]
     return {"scan_id": rep["scan_id"], "created_at": rep.get("created_at"), "completed_at": rep.get("completed_at"),
@@ -625,7 +675,10 @@ def summary_of(rep: dict) -> dict:
             "behaviour": rep["behaviour"]["counts"], "components": {"evaluated": cov["components_evaluated"],
                                                                    "cases": cov["cases"]},
             "fix_first": len(rep["fix_first"]),
-            "to_verify": len(rep["to_verify"]["components"]) + len(rep["to_verify"]["behaviour"])}
+            # two numbers, never added up: components and behaviour are two analyses (review 2026-12-27)
+            "to_verify": {"components": len(rep["to_verify"]["components"]),
+                          "behaviour": len(rep["to_verify"]["behaviour"])},
+            "component_states": cov.get("component_states")}
 
 
 def list_reports(conn) -> dict:

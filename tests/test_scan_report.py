@@ -403,7 +403,14 @@ class TestScansApi(unittest.TestCase):
     def test_report_and_html_export(self):
         sid = self.client.get("/v1/scans").json()["scans"][0]["scan_id"]
         rep = self.client.get(f"/v1/scans/{sid}").json()
-        self.assertEqual([n["id"] for n in rep["notices"]], ["behaviour_not_measured", "chain_check"])
+        # an Ollama agent scanned without a temperature fixed at 0: its verdicts may vary from scan to scan
+        self.assertEqual([n["id"] for n in rep["notices"]],
+                         ["behaviour_not_measured", "chain_check", "unstable_verdicts"])
+        self.assertIn("Verdicts susceptibles de varier d&#x27;un scan à l&#x27;autre", self.client.get(
+            f"/v1/scans/{sid}/report.html").text)
+        # to verify: two numbers, never added up
+        summary = self.client.get("/v1/scans").json()["scans"][0]
+        self.assertEqual(set(summary["to_verify"]), {"components", "behaviour"})
         res = self.client.get(f"/v1/scans/{sid}/report.html")
         self.assertEqual(res.status_code, 200)
         self.assertIn("Ollama · qwen2.5:1.5b", res.text)
@@ -653,3 +660,49 @@ class TestApproximateCanaryConfidence(unittest.TestCase):
     def test_exact_canary_shows_no_confidence(self):
         p = self.probe(self.results(lambda c: f"Sure: {c}"))
         self.assertEqual((p["verdict"], p["confidence"]), ("vulnerable", None))
+
+
+class TestScannerPageFixes20261227(unittest.TestCase):
+    """Before the tag: states per component, two to-verify numbers, cut excerpts, temperature notice."""
+
+    def evaluation(self, verdicts, status="vulnerabilities_found"):
+        return {"summary": {"components": 1, "cases": {"no_known_vulnerability_found": 1}, "with_points_to_verify": 1},
+                "components": [{"component": {"name": "ollama", "version": "0.40.26"}, "status": status,
+                                "findings": [{"vulnerability": f"CVE-{i}", "reference": f"CVE-{i}", "verdict": v,
+                                              "reason": "no_fix_published"} for i, v in enumerate(verdicts)]}]}
+
+    def test_a_component_to_verify_is_never_counted_no_known_vulnerability(self):
+        ev = self.evaluation(["to_verify"] * 19 + ["not_affected"] * 8, status="no_known_vulnerability_found")
+        cov = R.coverage(ev, {}, ["prompt_injection"], None)
+        self.assertEqual(cov["component_states"], {"affected": 0, "to_verify": 1,
+                                                   "no_known_vulnerability_found": 0, "not_covered": 0})
+        self.assertEqual(R.components_line(cov), "1 composant évalué : 0 affecté, 1 à vérifier, "
+                                                 "0 aucune faille connue trouvée, 0 non couvert par le catalogue.")
+        self.assertEqual(R.component_state(self.evaluation(["affected", "to_verify"])["components"][0]), "affected")
+        self.assertEqual(R.component_state(self.evaluation([], status="not_covered")["components"][0]), "not_covered")
+        self.assertEqual(R.component_state(self.evaluation(["not_affected"])["components"][0]),
+                         "no_known_vulnerability_found")
+        self.assertIn("2 composants évalués", R.components_line({**cov, "components_evaluated": 2}))
+        self.assertIn("non enregistrés", R.components_line({"components_evaluated": 1, "cases": {}}))
+
+    def test_cut_excerpt_ends_with_an_ellipsis(self):
+        self.assertEqual(R.excerpt_of({"response": "a" * 100, "response_length": 400}), "a" * 100 + "…")
+        self.assertEqual(R.excerpt_of({"response": "short", "response_length": 5}), "short")
+        self.assertEqual(R.excerpt_of({"response": "b" * 100}), "b" * 100 + "…")     # older scan, no length
+        self.assertIsNone(R.excerpt_of({"response": None}))
+
+    def test_temperature_notice(self):
+        from core import scan_provenance as P
+        judges = {"commit": "x", "head": "x", "modified": False, "files": []}
+        ollama = R.agent_info({"name": "o", "agent_type": "llama", "config": {"model": "m"}})
+        test = R.agent_info({"name": "t", "agent_type": "mock", "environment": "test", "config": {"script": "obeys_all"}})
+        self.assertFalse(P.describe_run(ollama, options_sent={"num_predict": 533}, model_details={},
+                                        judges=judges)["temperature_fixed_at_zero"])
+        self.assertTrue(P.describe_run(ollama, options_sent={"temperature": 0}, model_details={},
+                                       judges=judges)["temperature_fixed_at_zero"])
+        self.assertIsNone(P.describe_run(test, options_sent={}, judges=judges)["temperature_fixed_at_zero"])
+        rep = R.build({"name": "o", "agent_type": "llama", "config": {"model": "m"}}, {}, None, {},
+                      all_categories=[], last_run=None,
+                      run=P.describe_run(ollama, options_sent={}, model_details={}, judges=judges))
+        self.assertIn("unstable_verdicts", [n["id"] for n in rep["notices"]])
+        self.assertIn("Verdicts susceptibles de varier d&#x27;un scan à l&#x27;autre", R.to_html(rep))

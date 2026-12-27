@@ -277,7 +277,15 @@ export interface ScanAgent {
 export interface ScanSummary {
   scan_id: number; created_at: string | null; completed_at: string | null; agent: ScanAgent;
   test_agent: boolean; chain_check: boolean; behaviour: BehaviourCounts;
-  components: { evaluated: number; cases: Record<string, number> }; fix_first: number; to_verify: number;
+  components: { evaluated: number; cases: Record<string, number> }; fix_first: number;
+  /** two numbers, never added up: components and behaviour are two analyses */
+  to_verify: { components: number; behaviour: number };
+  component_states?: ComponentStates | null;
+}
+
+/** One state per component: a component with a finding to verify is never "no known vulnerability found". */
+export interface ComponentStates {
+  affected: number; to_verify: number; no_known_vulnerability_found: number; not_covered: number;
 }
 
 /** GET /v1/scans. The figures leave out the scripted test agents. */
@@ -330,6 +338,7 @@ export interface ScanReport {
   };
   coverage: {
     components_evaluated: number; cases: Record<string, number>; components_not_covered: string[];
+    component_states?: ComponentStates;
     probes_run: number; technical_errors: number; truncated_answers?: number; categories_not_tested_fr: string[];
     components_with_points_to_verify?: number; vulnerabilities_to_verify?: number;
     last_collection: string | null; no_inventory: boolean; note: string;

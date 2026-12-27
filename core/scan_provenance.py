@@ -96,7 +96,13 @@ def describe_run(agent_info: dict, *, options_sent: Optional[dict], model_detail
         sp = system_prompt_info(None, None, known=False)
     if kind == "ollama" and not details:
         details = {"name": agent_info.get("model"), "served_by": "Ollama", "host": agent_info.get("host")}
+    opts = options_sent or {}
+    # stable verdicts need a temperature fixed at 0; a scripted test agent has none (no model)
+    temperature = opts.get("temperature")
+    stable = None if kind == "test" else (temperature == 0)
     return {
+        "temperature": temperature,
+        "temperature_fixed_at_zero": stable,
         "model": details or ({"name": agent_info.get("model")} if agent_info.get("model") else None),
         "options_sent": options_sent or {},
         "options_note": ("seules ces options sont envoyées ; les autres (température...) sont celles du modèle"

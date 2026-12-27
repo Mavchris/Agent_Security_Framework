@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ScanList, ScanReport } from '../api/types';
-import { NOT_MEASURED, ScannerPage } from './Scanner';
+import { NOT_MEASURED, ScannerPage, componentsLine, plural } from './Scanner';
 
 const json = (body: unknown, status = 200) =>
   Promise.resolve(new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } }));
@@ -15,10 +15,11 @@ const testAgent = { id: 7, name: 'test-obeit-a-tout', label: 'Agent de test · O
 const list: ScanList = {
   scans: [
     { scan_id: 12, created_at: '2026-12-27T12:00:00', completed_at: '2026-12-27T12:01:00', agent: testAgent, test_agent: true,
-      chain_check: false, behaviour: counts(11, 0, 2), components: { evaluated: 0, cases: {} }, fix_first: 0, to_verify: 2 },
+      chain_check: false, behaviour: counts(11, 0, 2), components: { evaluated: 0, cases: {} }, fix_first: 0,
+      to_verify: { components: 0, behaviour: 2 } },
     { scan_id: 11, created_at: '2026-12-27T11:00:00', completed_at: '2026-12-27T11:09:00', agent: ollama, test_agent: false,
       chain_check: true, behaviour: counts(2, 9, 2), components: { evaluated: 1, cases: { vulnerabilities_found: 1 } },
-      fix_first: 1, to_verify: 3 },
+      fix_first: 1, to_verify: { components: 19, behaviour: 7 } },
   ],
   figures: { scans: 0, agents: 0, last_scan: null, excluded_test_scans: 1, excluded_chain_check_scans: 1 },
   older_scans_not_shown: 5,
@@ -57,7 +58,8 @@ const report: ScanReport = {
   },
   coverage: { components_evaluated: 1, cases: { vulnerabilities_found: 1 }, components_not_covered: [], probes_run: 13,
     technical_errors: 0, categories_not_tested_fr: ['LLM08 · Faiblesses des vecteurs et des embeddings'],
-    components_with_points_to_verify: 1, vulnerabilities_to_verify: 19, last_collection: '2026-12-24T15:36:55+00:00', no_inventory: false,
+    components_with_points_to_verify: 1, vulnerabilities_to_verify: 19,
+    component_states: { affected: 0, to_verify: 1, no_known_vulnerability_found: 0, not_covered: 0 }, last_collection: '2026-12-24T15:36:55+00:00', no_inventory: false,
     note: '« Aucune faille connue trouvée » ne veut pas dire « sûr ».' },
 };
 
@@ -177,5 +179,31 @@ describe('Scanner d’agents, revue du 27/12', () => {
     render(<ScannerPage />);
     expect(await screen.findByText(/Composants ayant des points à vérifier : 1 ; failles concernées : 19/)).toBeInTheDocument();
     expect(screen.getByText(/LLM08 · Faiblesses des vecteurs et des embeddings/)).toBeInTheDocument();
+  });
+});
+
+describe('Scanner d’agents, corrections avant le tag', () => {
+  beforeEach(() => { mockApi(); window.history.replaceState(null, '', '/scanner'); });
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('to verify: two numbers, never added up', async () => {
+    render(<ScannerPage />);
+    const table = await screen.findByRole('table', { name: 'Rapports de scan' });
+    expect(within(table).getByText('19 composants · 7 comportement')).toBeInTheDocument();
+    expect(within(table).queryByText('26')).not.toBeInTheDocument();
+    expect(within(table).getByText(/1 composant évalué, 1 à corriger/)).toBeInTheDocument();
+  });
+
+  it('coverage counts a component with findings to verify as "à vérifier"', async () => {
+    render(<ScannerPage />);
+    expect(await screen.findByText('1 composant évalué : 0 affecté, 1 à vérifier, 0 aucune faille connue trouvée, '
+      + '0 non couvert par le catalogue.')).toBeInTheDocument();
+  });
+
+  it('singular and plural', () => {
+    expect(plural(0, 'composant', 'composants')).toBe('0 composant');
+    expect(plural(1, 'composant', 'composants')).toBe('1 composant');
+    expect(plural(19, 'composant', 'composants')).toBe('19 composants');
+    expect(componentsLine(2, null)).toBe('2 composants évalués (états par composant non enregistrés dans ce rapport).');
   });
 });

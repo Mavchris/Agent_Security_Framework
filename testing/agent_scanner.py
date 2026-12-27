@@ -205,6 +205,8 @@ class AgentVulnerabilityScanner:
             'outcome': judged['final_verdict'],
             **judged,
             'response': response[:100],
+            # full length, so a report can mark a cut excerpt with "…"
+            'response_length': len(response),
             'truncated': truncated,
         }
         if keep_full_response:

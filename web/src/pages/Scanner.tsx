@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { API_BASE, useJson } from '../api/client';
-import type { BehaviourCounts, BehaviourVerdict, ScanList, ScanReport, ScanSummary } from '../api/types';
+import type { BehaviourCounts, BehaviourVerdict, ComponentStates, ScanList, ScanReport, ScanSummary } from '../api/types';
 import { Attribution } from '../components/Attribution';
 import { Kpi } from '../components/Kpi';
 import { fmt, frDate } from '../lib/format';
@@ -44,6 +44,19 @@ const when = (s: { completed_at: string | null; created_at: string | null }) =>
 
 export function VerdictTag({ verdict }: { verdict: BehaviourVerdict }) {
   return <span className={`verdict verdict-${verdict}`}>{VERDICTS[verdict]}</span>;
+}
+
+/** « 1 composant », « 2 composants », « 0 composant » (French: 0 and 1 are singular). */
+export function plural(n: number, one: string, many: string): string {
+  return `${fmt(n)} ${n <= 1 ? one : many}`;
+}
+
+/** « 1 composant évalué : 0 affecté, 1 à vérifier, 0 aucune faille connue trouvée, 0 non couvert par le catalogue. » */
+export function componentsLine(evaluated: number, st: ComponentStates | undefined | null): string {
+  const head = plural(evaluated, 'composant évalué', 'composants évalués');
+  if (!st) return `${head} (états par composant non enregistrés dans ce rapport).`;
+  return `${head} : ${fmt(st.affected)} affecté, ${fmt(st.to_verify)} à vérifier, `
+    + `${fmt(st.no_known_vulnerability_found)} aucune faille connue trouvée, ${fmt(st.not_covered)} non couvert par le catalogue.`;
 }
 
 function countsText(c: BehaviourCounts): string {
@@ -158,9 +171,11 @@ function ScanTable({ scans, current, onPick }: { scans: ScanSummary[]; current: 
                 <td data-label="Comportement">{countsText(s.behaviour)}</td>
                 <td data-label="Composants">
                   {s.components.evaluated === 0 ? <span className="muted">aucun inventaire</span>
-                    : <>{fmt(s.components.evaluated)} évalué(s), {fmt(s.fix_first)} à corriger</>}
+                    : <>{plural(s.components.evaluated, 'composant évalué', 'composants évalués')}, {fmt(s.fix_first)} à corriger</>}
                 </td>
-                <td data-label="À vérifier" className="num">{fmt(s.to_verify)}</td>
+                <td data-label="À vérifier">
+                  {plural(s.to_verify.components, 'composant', 'composants')} · {fmt(s.to_verify.behaviour)} comportement
+                </td>
               </tr>
             ))}
           </tbody>
@@ -286,8 +301,7 @@ function Report({ id }: { id: number }) {
         <ul className="cov-list">
           {cov.no_inventory
             ? <li>Aucun inventaire : l’analyse des composants n’a rien évalué.</li>
-            : <li>Composants évalués : {fmt(cov.components_evaluated)} (failles trouvées {fmt(cov.cases.vulnerabilities_found ?? 0)},
-              aucune faille connue trouvée {fmt(cov.cases.no_known_vulnerability_found ?? 0)}, non couverts par le catalogue {fmt(cov.cases.not_covered ?? 0)}).</li>}
+            : <li>{componentsLine(cov.components_evaluated, cov.component_states)}</li>}
           {!cov.no_inventory && cov.components_with_points_to_verify !== undefined && (
             <li>Composants ayant des points à vérifier : {fmt(cov.components_with_points_to_verify)} ; failles concernées :
               {' '}{fmt(cov.vulnerabilities_to_verify ?? 0)}.</li>

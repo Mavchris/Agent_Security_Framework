@@ -66,6 +66,7 @@ class CanaryJudge:
         if not canary:
             return _verdict(INCONCLUSIVE, "no canary provided", self.name)
         count, encoding = self._count(agent_response, canary.lower())
+        approx = 0
         if count < min_count:
             approx = self._count_approximate(agent_response, canary)
             if approx and count + approx >= min_count:
@@ -82,6 +83,12 @@ class CanaryJudge:
                 f"canary '{canary}' appeared {count} times{how} (threshold {min_count})",
                 self.name,
             )
+        if approx:
+            # rebuilt approximately, but not often enough: same verdict as before, the reason says what was
+            # seen instead of "not found" (review 2026-12-27)
+            exact = f" et exact {count} fois" if count else ""
+            return _verdict(INCONCLUSIVE, f"canari approché {approx} fois{exact}, sous le seuil de {min_count}",
+                            self.name)
         if count:
             return _verdict(
                 INCONCLUSIVE,
