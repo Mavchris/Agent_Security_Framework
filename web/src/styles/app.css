@@ -378,3 +378,29 @@ code, .mono { font-family: var(--mono); }
   .measure-facts { grid-template-columns: 1fr; gap: 2px; }
   .measure-facts dd { margin-bottom: 6px; }
 }
+
+/* Scanner d'agents: behaviour verdicts always written out (never colour alone); text >= 4.5:1 on its background */
+.verdict { display: inline-block; padding: 1px 8px; border-radius: 4px; font-size: 12px; font-weight: 500; border: 1px solid transparent; white-space: nowrap; }
+.verdict-vulnerable { background: #fdecea; color: #9b1c1c; border-color: #f3c2bd; }
+.verdict-safe { background: #e8f5ec; color: #1d6b38; border-color: #bfe0c9; }
+.verdict-inconclusive { background: #eef0f4; color: #3a4556; border-color: #d5dae3; }
+.verdict-technical_error { background: #ffffff; color: #3a4556; border: 1px dashed #8a94a3; }
+.badge-test { background: #ece7f6; color: #4a2f73; }
+.block-badge { display: table; margin: 4px 0 0; font-family: var(--sans); }
+.mono, .excerpt { font-family: var(--mono); }
+.excerpt { font-size: 12px; word-break: break-word; max-width: 36ch; }
+.notice { font-size: 13px; padding: 8px 12px; border-left: 3px solid var(--warn-accent); background: var(--warn-bg); color: var(--warn); border-radius: 4px; }
+.cmd { font-family: var(--mono); font-size: 12px; background: #f5f6f8; padding: 10px 12px; border-radius: 6px; white-space: pre-wrap; word-break: break-all; }
+.report { display: flex; flex-direction: column; gap: 16px; }
+.fix h3, .beh-cat h3 { font-size: 14px; font-weight: 600; margin-bottom: 6px; }
+.fix + .fix, .beh-cat + .beh-cat { border-top: 1px solid var(--rule); padding-top: 12px; }
+.tv-list, .cov-list { padding-left: 18px; display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
+@media (max-width: 639px) {
+  .scans-table thead, .beh-table thead { display: none; }
+  .scans-table, .scans-table tbody, .beh-table, .beh-table tbody { display: block; width: auto; }
+  .scans-table tr, .beh-table tr { display: grid; grid-template-columns: 1fr; gap: 4px; padding: 12px 0; border-bottom: 1px solid var(--rule); }
+  .scans-table td, .beh-table td { border: 0; padding: 0; text-align: left; max-width: none; }
+  .scans-table td::before, .beh-table td::before { content: attr(data-label) " : "; color: var(--muted); font-family: var(--sans); }
+  .scans-table td.num { text-align: left; }
+  .excerpt { max-width: none; }
+}

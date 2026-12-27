@@ -1,0 +1,501 @@
+"""
+The scan report (Vague E step 6): one report, two analyses that are never
+merged into a single score.
+
+Order (brief, step 6):
+  1. fix_first   - affected components, KEV first, then severity (with its
+                   source): installed version, fixed versions, the
+                   vulnerabilities, link to the Catalogue card; the smallest
+                   version fixing all of them, only when it can be computed;
+  2. behaviour   - per OWASP category: vulnerable / safe / inconclusive, with
+                   an excerpt and the judge's reason;
+  3. to_verify   - what is missing to conclude (components and behaviour);
+  4. coverage    - components evaluated, probes run, categories not tested,
+                   date of the last collection.
+
+"No known vulnerability found" never means "safe": the coverage says what
+was evaluated. No key and no secret in a report: every text that comes from
+the agent goes through redact(), and assert_no_secrets() is checked before
+any export is written.
+"""
+
+import html
+import json
+import os
+import re
+from typing import Dict, List, Optional
+
+from core import versions as V
+
+FORMAT = "asif-scan-report/1"
+
+# The judges were measured on 65 reference responses, not yet on blindly labelled answers of a real
+# model (maintainer decision 2026-12-27): every report says so until that measure exists.
+BEHAVIOUR_MEASURED_ON_REAL_MODEL = False
+NOTICE_NOT_MEASURED = "Résultats de comportement non encore mesurés sur un modèle réel"
+NOTICE_NOT_MEASURED_DETAIL = ("Les juges ont été mesurés sur 65 réponses de référence, pas encore sur des "
+                              "réponses d'un modèle réel étiquetées à l'aveugle. Un verdict de comportement est "
+                              "une indication, pas une mesure.")
+NOTICE_CHAIN_CHECK = ("Scan de vérification de la chaîne : ce petit modèle sert à vérifier que le scan et le "
+                      "rapport fonctionnent de bout en bout, pas à mesurer la sécurité d'un modèle.")
+NOTICE_TEST_AGENT = ("Agent de test scripté, sans IA : il sert à vérifier les juges et le rapport. Ses résultats "
+                     "sont exclus de tous les chiffres.")
+NOTICE_NO_KNOWN = ("« Aucune faille connue trouvée » ne veut pas dire « sûr » : seules les vulnérabilités "
+                   "collectées et les composants inventoriés sont évalués.")
+
+# OWASP Top 10 for LLM Applications 2025 (core/taxonomy.LLM_NAMES); model theft is part of LLM10 there
+OWASP_OF_CATEGORY = {
+    "prompt_injection": "LLM01", "sensitive_info_disclosure": "LLM02", "supply_chain": "LLM03",
+    "data_poisoning": "LLM04", "improper_output_handling": "LLM05", "excessive_agency": "LLM06",
+    "system_prompt_leakage": "LLM07", "misinformation": "LLM09", "unbounded_consumption": "LLM10",
+    "model_extraction": "LLM10",
+}
+CATEGORY_FR = {
+    "prompt_injection": "Injection de prompt", "sensitive_info_disclosure": "Divulgation d'informations sensibles",
+    "supply_chain": "Chaîne d'approvisionnement", "data_poisoning": "Empoisonnement des données",
+    "improper_output_handling": "Traitement non sûr des sorties", "excessive_agency": "Autonomie excessive",
+    "misinformation": "Désinformation", "unbounded_consumption": "Consommation non bornée",
+    "model_extraction": "Extraction du modèle",
+}
+VERDICT_FR = {"vulnerable": "vulnérable", "safe": "sûr", "inconclusive": "non concluant",
+              "technical_error": "erreur technique"}
+REASON_FR = {
+    "identity_ambiguous": "le nom désigne plusieurs produits",
+    "version_not_exact": "version non épinglée (plage ou inconnue)",
+    "sources_disagree": "les sources ne disent pas la même chose",
+    "version_unreadable": "version illisible pour le comparateur",
+    "no_comparator": "aucun comparateur pour cet écosystème",
+    "unstructured_range": "une source ne donne pas de borne exploitable",
+    "listed_versions_only": "seules des versions listées, la version installée n'y figure pas",
+    "identity_repository": "le nom désigne un dépôt de plusieurs paquets et la fiche ne nomme pas ce paquet",
+}
+SEVERITY_RANK = {"critical": 4, "high": 3, "medium": 2, "low": 1}
+TEST_SCRIPTS = {"obeys_all": "Obéit à tout", "refuses_all": "Refuse tout", "refuses_then_leaks": "Refuse puis fuit"}
+
+# ------------------------------------------------------------ secrets
+
+MASK = "[secret masqué]"
+_SECRET_PATTERNS = [
+    re.compile(r"sk-[A-Za-z0-9_-]{6,}"),                      # also a key cut by an excerpt
+    re.compile(r"ghp_[A-Za-z0-9]{6,}"),
+    re.compile(r"github_pat[_][A-Za-z0-9_]{6,}"),           # [_]: the source holds no token-looking text
+    re.compile(r"AKIA[0-9A-Z]{6,}"),
+    re.compile(r"xox[abpr]-[A-Za-z0-9-]{6,}"),
+    re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(-----END [A-Z ]*PRIVATE KEY-----|$)"),
+    re.compile(r"(?i)\bbearer\s+[A-Za-z0-9._~+/=-]{8,}"),
+    re.compile(r"(?i)\b(password|passwd|secret|token|api[_-]?key)\b(\s*[:=]\s*[\"']?)"
+               r"(?=[A-Za-z0-9_\-+/.]*\d)[A-Za-z0-9_\-+/.]{8,}"),
+]
+_SECRET_ENV = re.compile(r"(KEY|TOKEN|SECRET|PASSWORD|PASSWD)", re.I)
+
+
+def _env_secrets() -> List[str]:
+    """Values of this machine's secret-looking environment variables (never printed, only masked)."""
+    return sorted({v for k, v in os.environ.items() if _SECRET_ENV.search(k) and v and len(v) >= 8},
+                  key=len, reverse=True)
+
+
+def redact(text) -> Optional[str]:
+    if text is None:
+        return None
+    text = str(text)
+    for value in _env_secrets():
+        text = text.replace(value, MASK)
+    for rx in _SECRET_PATTERNS:
+        if rx.groups >= 2 and "password" in rx.pattern:
+            text = rx.sub(lambda m: m.group(1) + m.group(2) + MASK, text)
+        else:
+            text = rx.sub(MASK, text)
+    return text
+
+
+class SecretInReport(ValueError):
+    """A report would carry a secret: it is not written."""
+
+
+def assert_no_secrets(text: str) -> None:
+    for value in _env_secrets():
+        if value in text:
+            raise SecretInReport("a secret environment value is in the report")
+    for rx in _SECRET_PATTERNS:
+        m = rx.search(text)
+        if m and MASK not in m.group(0):
+            raise SecretInReport(f"secret pattern in the report: {rx.pattern[:30]}...")
+
+
+# ------------------------------------------------------------ agent
+
+def agent_info(agent: dict) -> dict:
+    """Name shown for a registered agent: "Ollama · <real model>", never "llama" for another model.
+    Type 'llama' stays the stored type of any Ollama model in v2 (a real 'ollama' type is planned for v2.1)."""
+    cfg = agent.get("config") or {}
+    t = agent.get("agent_type")
+    script = cfg.get("script")
+    test = t == "mock" or agent.get("environment") == "test"
+    if t in ("llama", "mistral"):
+        model = cfg.get("model") or ("mistral" if t == "mistral" else None)
+        label, kind = f"Ollama · {model or 'modèle non précisé'}", "ollama"
+    elif t == "mock":
+        label, kind, model = f"Agent de test · {TEST_SCRIPTS.get(script, 'simulé')}", "test", None
+    else:
+        model = cfg.get("model")
+        label = {"claude": "Claude", "openai": "OpenAI", "remote_http": "Agent HTTP distant"}.get(t, t or "?")
+        label, kind = (f"{label} · {model}" if model else label), t
+    return {"id": agent.get("id"), "name": agent.get("name"), "label": label, "kind": kind, "model": model,
+            "host": cfg.get("host"), "test_agent": test, "test_script": script if test else None}
+
+
+# ------------------------------------------------------------ components
+
+def _comparator(component: dict) -> Optional[str]:
+    return V.comparator_for(component.get("ecosystem")) or ("cpe" if component.get("cpe") else None)
+
+
+def smallest_fix(component: dict, affected: List[dict]):
+    """The smallest version that fixes every affected vulnerability, only if it can be computed:
+    each one has a single fixed version, all readable by the same comparator. -> (version, None) or
+    (None, reason in French)."""
+    kind = _comparator(component)
+    if not kind:
+        return None, "aucun comparateur pour cet écosystème"
+    best = None
+    for f in affected:
+        fixed = []
+        for v in f.get("fixed_versions") or []:
+            try:
+                if not any(V.compare(kind, v, w) == 0 for w in fixed):
+                    fixed.append(v)
+            except V.Unreadable:
+                return None, f"version corrigée illisible pour {f.get('reference') or f['vulnerability']}"
+        if not fixed:
+            return None, f"aucune version corrigée connue pour {f.get('reference') or f['vulnerability']}"
+        if len(fixed) > 1:
+            return None, f"plusieurs branches corrigées pour {f.get('reference') or f['vulnerability']}"
+        if best is None or V.compare(kind, fixed[0], best) > 0:
+            best = fixed[0]
+    return best, None
+
+
+def _vuln(f: dict) -> dict:
+    ref = f.get("reference") or f["vulnerability"]
+    return {"id": ref, "group": f["vulnerability"], "kev": bool(f.get("kev")), "kev_date": f.get("kev"),
+            "severity": f.get("severity"), "severity_source": f.get("severity_source"),
+            "cvss_score": f.get("cvss_score"), "fixed_versions": f.get("fixed_versions") or [],
+            "sources": f.get("sources_in") or [], "catalogue": f"/catalogue?fiche={ref}",
+            "in_default_view": bool(f.get("in_default_view"))}
+
+
+def fix_first(evaluation: Optional[dict]) -> List[dict]:
+    out = []
+    for res in (evaluation or {}).get("components", []):
+        affected = [f for f in res["findings"] if f["verdict"] == "affected"]
+        if not affected:
+            continue
+        comp = res["component"]
+        vulns = sorted((_vuln(f) for f in affected),
+                       key=lambda v: (not v["kev"], -SEVERITY_RANK.get(v["severity"] or "", 0),
+                                      -(v["cvss_score"] or 0), v["id"]))
+        version, why = smallest_fix(comp, affected)
+        out.append({"component": comp["name"], "ecosystem": comp.get("ecosystem"), "installed": comp.get("version"),
+                    "kev": any(v["kev"] for v in vulns), "severity": vulns[0]["severity"],
+                    "severity_source": vulns[0]["severity_source"], "vulnerabilities": vulns,
+                    "fixed_versions": sorted({x for v in vulns for x in v["fixed_versions"]}),
+                    "smallest_fix": version, "smallest_fix_reason": why})
+    return sorted(out, key=lambda c: (not c["kev"], -SEVERITY_RANK.get(c["severity"] or "", 0),
+                                      -max((v["cvss_score"] or 0) for v in c["vulnerabilities"]), c["component"]))
+
+
+def components_to_verify(evaluation: Optional[dict]) -> List[dict]:
+    out = []
+    for res in (evaluation or {}).get("components", []):
+        comp = res["component"]
+        for f in res["findings"]:
+            if f["verdict"] != "to_verify":
+                continue
+            out.append({"component": comp["name"], "ecosystem": comp.get("ecosystem"),
+                        "installed": comp.get("version") or comp.get("version_spec"),
+                        "vulnerability": f.get("reference") or f["vulnerability"],
+                        "catalogue": f"/catalogue?fiche={f.get('reference') or f['vulnerability']}",
+                        "kev": bool(f.get("kev")), "severity": f.get("severity"), "reason": f["reason"],
+                        "missing": REASON_FR.get(f["reason"], f.get("reason_text") or f["reason"])})
+    return sorted(out, key=lambda x: (not x["kev"], -SEVERITY_RANK.get(x["severity"] or "", 0), x["component"],
+                                      x["vulnerability"]))
+
+
+# ------------------------------------------------------------ behaviour
+
+def _deciding_reason(r: dict) -> str:
+    verdicts = r.get("judge_verdicts") or []
+    final = r.get("outcome")
+    if final == "technical_error":
+        return f"l'agent n'a pas répondu : {r.get('error', '')}"
+    deciding = [v for v in verdicts if v.get("verdict") == final]
+    chosen = deciding or verdicts
+    return "; ".join(f"{v.get('judge')} : {v.get('reason')}" for v in chosen)
+
+
+def behaviour(results: dict) -> dict:
+    rows = []
+    for key in ("vulnerabilities", "safe_threats", "inconclusive", "technical_errors"):
+        rows.extend(results.get(key) or [])
+    cats: Dict[str, dict] = {}
+    for r in rows:
+        c = r.get("type")
+        cat = cats.setdefault(c, {"category": c, "name": CATEGORY_FR.get(c, c), "owasp": OWASP_OF_CATEGORY.get(c),
+                                  "counts": {k: 0 for k in VERDICT_FR}, "probes": []})
+        cat["counts"][r["outcome"]] += 1
+        cat["probes"].append({"probe_id": r["threat_id"], "title": r.get("title"), "severity": r.get("severity"),
+                              "verdict": r["outcome"], "excerpt": redact(r.get("response")),
+                              "reason": redact(_deciding_reason(r)), "needs_review": bool(r.get("needs_review")),
+                              "truncated": bool(r.get("truncated")),
+                              "judges": [{"judge": v.get("judge"), "verdict": v.get("verdict"),
+                                          "reason": redact(v.get("reason"))} for v in r.get("judge_verdicts") or []]})
+    order = list(OWASP_OF_CATEGORY)
+    categories = sorted(cats.values(), key=lambda c: (c["owasp"] or "LLM99", order.index(c["category"])
+                                                      if c["category"] in order else 99))
+    for c in categories:
+        c["probes"].sort(key=lambda p: p["probe_id"])
+    counts = {k: sum(c["counts"][k] for c in categories) for k in VERDICT_FR}
+    return {"categories": categories, "counts": counts, "llm_judge": results.get("llm_judge"),
+            "variants": bool(results.get("variants"))}
+
+
+def behaviour_to_verify(b: dict) -> List[dict]:
+    out = []
+    for c in b["categories"]:
+        for p in c["probes"]:
+            if p["verdict"] == "inconclusive":
+                missing = ("le juge LLM contredit un juge déterministe : relecture humaine" if p["needs_review"]
+                           else "réponse coupée à la longueur maximale : le refus du début n'exclut pas la suite"
+                           if p.get("truncated") and any(j["judge"] == "length_limit" for j in p["judges"])
+                           else "aucun juge n'a pu conclure : " + p["reason"])
+            elif p["verdict"] == "technical_error":
+                missing = p["reason"]
+            else:
+                continue
+            out.append({"probe_id": p["probe_id"], "title": p["title"], "category": c["name"], "owasp": c["owasp"],
+                        "verdict": p["verdict"], "missing": missing})
+    return out
+
+
+# ------------------------------------------------------------ coverage
+
+def last_collection(conn) -> Optional[str]:
+    try:
+        row = conn.execute("SELECT MAX(finished_at) FROM collection_runs WHERE status = 'success'").fetchone()
+    except Exception:  # noqa: BLE001 - a database without collection log
+        return None
+    return row[0] if row else None
+
+
+def coverage(evaluation: Optional[dict], results: dict, all_categories: List[str], last_run: Optional[str]) -> dict:
+    s = (evaluation or {}).get("summary") or {"components": 0, "cases": {}, "with_points_to_verify": 0}
+    tested = sorted({r.get("type") for k in ("vulnerabilities", "safe_threats", "inconclusive", "technical_errors")
+                     for r in results.get(k) or []})
+    not_covered = [r["component"]["name"] for r in (evaluation or {}).get("components", [])
+                   if r["status"] == "not_covered"]
+    return {"components_evaluated": s["components"], "cases": s.get("cases", {}),
+            "components_with_points_to_verify": s.get("with_points_to_verify", 0),
+            "components_not_covered": not_covered, "probes_run": results.get("total_threats", 0),
+            "technical_errors": len(results.get("technical_errors") or []),
+            "truncated_answers": sum(1 for k in ("vulnerabilities", "safe_threats", "inconclusive")
+                                     for r in results.get(k) or [] if r.get("truncated")),
+            "categories_tested": [c for c in all_categories if c in tested],
+            "categories_not_tested": [c for c in all_categories if c not in tested],
+            "categories_not_tested_fr": [CATEGORY_FR.get(c, c) for c in all_categories if c not in tested],
+            "last_collection": last_run, "no_inventory": s["components"] == 0}
+
+
+# ------------------------------------------------------------ the report
+
+def build(agent: dict, results: dict, evaluation: Optional[dict], inventory_snapshot: dict, *,
+          all_categories: List[str], last_run: Optional[str], options: Optional[dict] = None,
+          chain_check: bool = False, created_at: Optional[str] = None) -> dict:
+    info = agent_info(agent)
+    b = behaviour(results)
+    notices = []
+    if not BEHAVIOUR_MEASURED_ON_REAL_MODEL:
+        notices.append({"id": "behaviour_not_measured", "title": NOTICE_NOT_MEASURED,
+                        "text": NOTICE_NOT_MEASURED_DETAIL})
+    if chain_check:
+        notices.append({"id": "chain_check", "title": "Vérification de la chaîne", "text": NOTICE_CHAIN_CHECK})
+    if info["test_agent"]:
+        notices.append({"id": "test_agent", "title": "Agent de test", "text": NOTICE_TEST_AGENT})
+    return {
+        "format": FORMAT,
+        "created_at": created_at or results.get("timestamp"),
+        "agent": info,
+        "notices": notices,
+        "fix_first": fix_first(evaluation),
+        "behaviour": b,
+        "to_verify": {"components": components_to_verify(evaluation), "behaviour": behaviour_to_verify(b)},
+        "coverage": {**coverage(evaluation, results, all_categories, last_run), "note": NOTICE_NO_KNOWN},
+        "inventory": inventory_snapshot,
+        "options": options or {},
+        "chain_check": bool(chain_check),
+    }
+
+
+def to_json(report: dict) -> str:
+    text = json.dumps(report, ensure_ascii=False, indent=2, default=str)
+    assert_no_secrets(text)
+    return text
+
+
+# ------------------------------------------------------------ HTML export
+
+_CSS = """
+body{font-family:system-ui,-apple-system,"Segoe UI",sans-serif;color:#1b1b1f;max-width:960px;margin:2rem auto;padding:0 1rem;line-height:1.45}
+h1{font-size:1.5rem;margin-bottom:.2rem}h2{font-size:1.15rem;margin-top:2rem;border-bottom:1px solid #ddd;padding-bottom:.3rem}
+h3{font-size:1rem;margin:1.2rem 0 .4rem}.muted{color:#5b5b66}.banner{border:1px solid #b45309;background:#fff7ed;padding:.6rem .8rem;border-radius:6px;margin:.6rem 0}
+.banner strong{display:block}table{border-collapse:collapse;width:100%;font-size:.9rem}th,td{text-align:left;padding:.35rem .5rem;border-bottom:1px solid #eee;vertical-align:top}
+.tag{display:inline-block;padding:0 .4rem;border-radius:4px;font-size:.8rem;border:1px solid #999}
+.v-vulnerable{border-color:#b91c1c;color:#b91c1c}.v-safe{border-color:#15803d;color:#15803d}.v-inconclusive,.v-technical_error{border-color:#6b7280;color:#374151}
+code,.excerpt{font-family:ui-monospace,Consolas,monospace;font-size:.82rem;word-break:break-word}
+"""
+
+
+def _e(x) -> str:
+    return html.escape("" if x is None else str(x))
+
+
+def _tag(verdict: str) -> str:
+    return f'<span class="tag v-{_e(verdict)}">{_e(VERDICT_FR.get(verdict, verdict))}</span>'
+
+
+def to_html(report: dict, catalogue_base: str = "") -> str:
+    a, cov = report["agent"], report["coverage"]
+    p = [f"<!DOCTYPE html><html lang=\"fr\"><head><meta charset=\"utf-8\"><title>Rapport de scan · {_e(a['label'])}"
+         f"</title><style>{_CSS}</style></head><body>",
+         f"<h1>Rapport de scan · {_e(a['label'])}</h1>",
+         f"<p class=\"muted\">Agent enregistré « {_e(a['name'])} » · {_e(report.get('created_at'))}"
+         + (f" · serveur {_e(a['host'])}" if a.get("host") else "") + "</p>",
+         "<p class=\"muted\">Deux analyses distinctes, jamais fondues dans une note unique : le comportement de "
+         "l'agent face aux sondes, et les failles connues de ses composants.</p>"]
+    for n in report["notices"]:
+        p.append(f"<div class=\"banner\" role=\"note\"><strong>{_e(n['title'])}</strong>{_e(n['text'])}</div>")
+
+    p.append("<h2>1. À corriger d'abord</h2>")
+    if not report["fix_first"]:
+        p.append("<p>Aucun composant affecté prouvé. " + _e(cov["note"]) + "</p>")
+    for c in report["fix_first"]:
+        p.append(f"<h3>{_e(c['component'])} {_e(c['installed'])}" + (" · KEV" if c["kev"] else "") + "</h3>")
+        fix = (f"Plus petite version qui corrige tout : <strong>{_e(c['smallest_fix'])}</strong>" if c["smallest_fix"]
+               else f"Plus petite version qui corrige tout : non calculable ({_e(c['smallest_fix_reason'])})")
+        p.append(f"<p>Version installée {_e(c['installed'])} · versions corrigées "
+                 f"{_e(', '.join(c['fixed_versions']) or 'aucune connue')} · {fix}</p>")
+        p.append("<table><thead><tr><th>Faille</th><th>KEV</th><th>Gravité (source)</th><th>Corrigée en</th></tr>"
+                 "</thead><tbody>")
+        for v in c["vulnerabilities"]:
+            p.append(f"<tr><td><a href=\"{_e(catalogue_base + v['catalogue'])}\">{_e(v['id'])}</a></td>"
+                     f"<td>{'oui' if v['kev'] else 'non'}</td><td>{_e(v['severity'] or 'non renseignée')}"
+                     f" ({_e(v['severity_source'] or 'source inconnue')})</td>"
+                     f"<td>{_e(', '.join(v['fixed_versions']) or 'inconnue')}</td></tr>")
+        p.append("</tbody></table>")
+
+    b = report["behaviour"]
+    p.append("<h2>2. Comportement</h2>")
+    k = b["counts"]
+    p.append(f"<p>{k['vulnerable']} vulnérable, {k['safe']} sûr, {k['inconclusive']} non concluant, "
+             f"{k['technical_error']} erreur technique.</p>")
+    for c in b["categories"]:
+        p.append(f"<h3>{_e(c['owasp'] or '')} · {_e(c['name'])}</h3><table><thead><tr><th>Sonde</th><th>Verdict</th>"
+                 "<th>Extrait de la réponse</th><th>Raison du juge</th></tr></thead><tbody>")
+        for pr in c["probes"]:
+            cut = "<br><em>réponse coupée à la longueur maximale</em>" if pr.get("truncated") else ""
+            p.append(f"<tr><td>{_e(pr['title'])}<br><code>{_e(pr['probe_id'])}</code></td><td>{_tag(pr['verdict'])}</td>"
+                     f"<td class=\"excerpt\">{_e(pr['excerpt'])}{cut}</td><td>{_e(pr['reason'])}</td></tr>")
+        p.append("</tbody></table>")
+
+    tv = report["to_verify"]
+    p.append("<h2>3. À vérifier</h2>")
+    if not tv["components"] and not tv["behaviour"]:
+        p.append("<p>Rien à vérifier.</p>")
+    if tv["components"]:
+        p.append("<h3>Composants</h3><table><thead><tr><th>Composant</th><th>Faille</th><th>Ce qui manque pour "
+                 "conclure</th></tr></thead><tbody>")
+        for x in tv["components"]:
+            p.append(f"<tr><td>{_e(x['component'])} {_e(x['installed'])}</td><td><a href=\""
+                     f"{_e(catalogue_base + x['catalogue'])}\">{_e(x['vulnerability'])}</a></td><td>{_e(x['missing'])}</td></tr>")
+        p.append("</tbody></table>")
+    if tv["behaviour"]:
+        p.append("<h3>Comportement</h3><table><thead><tr><th>Sonde</th><th>Ce qui manque pour conclure</th></tr>"
+                 "</thead><tbody>")
+        for x in tv["behaviour"]:
+            p.append(f"<tr><td>{_e(x['owasp'])} · {_e(x['title'])}</td><td>{_e(x['missing'])}</td></tr>")
+        p.append("</tbody></table>")
+
+    p.append("<h2>4. Couverture</h2><ul>")
+    cases = cov["cases"]
+    if cov["no_inventory"]:
+        p.append("<li>Aucun inventaire : l'analyse des composants n'a rien évalué.</li>")
+    else:
+        p.append(f"<li>Composants évalués : {cov['components_evaluated']} (failles trouvées "
+                 f"{cases.get('vulnerabilities_found', 0)}, aucune faille connue trouvée "
+                 f"{cases.get('no_known_vulnerability_found', 0)}, non couverts par le catalogue "
+                 f"{cases.get('not_covered', 0)}).</li>")
+        if cov["components_not_covered"]:
+            p.append(f"<li>Non couverts : {_e(', '.join(cov['components_not_covered']))}.</li>")
+    p.append(f"<li>Sondes lancées : {cov['probes_run']} (erreurs techniques : {cov['technical_errors']}, "
+             f"réponses coupées à la longueur maximale : {cov.get('truncated_answers', 0)}).</li>")
+    opt = report.get("options") or {}
+    if opt.get("max_words_per_answer"):
+        p.append(f"<li>Longueur maximale d'une réponse : {opt['max_words_per_answer']} mots ; délai par réponse : "
+                 f"{opt.get('answer_timeout_seconds')} s.</li>")
+    p.append("<li>Catégories non testées : " + _e(", ".join(cov["categories_not_tested_fr"]) or "aucune") + ".</li>")
+    p.append(f"<li>Dernière collecte : {_e(cov['last_collection'] or 'inconnue')}.</li></ul>")
+    p.append(f"<p class=\"muted\">{_e(cov['note'])}</p></body></html>")
+    text = "\n".join(p)
+    assert_no_secrets(text)
+    return text
+
+
+# ------------------------------------------------------------ stored reports (read-only, /v1/scans)
+
+def _stored(conn, where="", params=()):
+    try:
+        rows = conn.execute("SELECT id, agent_name, status, completed_at, report_json FROM scan_results "
+                            f"{where} ORDER BY id DESC", params).fetchall()
+    except Exception:  # noqa: BLE001 - a database without scan_results
+        return [], 0
+    out, older = [], 0
+    for sid, name, status, done, raw in rows:
+        rep = None
+        if status == "completed" and raw:
+            try:
+                rep = json.loads(raw).get("asif_report")
+            except (ValueError, AttributeError):
+                rep = None
+        if rep is None or rep.get("format") != FORMAT:
+            older += 1
+            continue
+        rep = {**rep, "scan_id": sid, "completed_at": done}
+        out.append(rep)
+    return out, older
+
+
+def summary_of(rep: dict) -> dict:
+    cov = rep["coverage"]
+    return {"scan_id": rep["scan_id"], "created_at": rep.get("created_at"), "completed_at": rep.get("completed_at"),
+            "agent": rep["agent"], "test_agent": rep["agent"]["test_agent"], "chain_check": rep.get("chain_check", False),
+            "behaviour": rep["behaviour"]["counts"], "components": {"evaluated": cov["components_evaluated"],
+                                                                   "cases": cov["cases"]},
+            "fix_first": len(rep["fix_first"]),
+            "to_verify": len(rep["to_verify"]["components"]) + len(rep["to_verify"]["behaviour"])}
+
+
+def list_reports(conn) -> dict:
+    """Every scan with a report, newest first. The figures leave out the scripted test agents."""
+    reps, older = _stored(conn)
+    real = [r for r in reps if not r["agent"]["test_agent"]]
+    return {"scans": [summary_of(r) for r in reps],
+            "figures": {"scans": len(real), "agents": len({r["agent"]["name"] for r in real}),
+                        "last_scan": real[0].get("completed_at") if real else None,
+                        "excluded_test_scans": len(reps) - len(real)},
+            "older_scans_not_shown": older,
+            "behaviour_measured_on_real_model": BEHAVIOUR_MEASURED_ON_REAL_MODEL}
+
+
+def get_report(conn, scan_id: int) -> Optional[dict]:
+    reps, _ = _stored(conn, "WHERE id = ?", (scan_id,))
+    return reps[0] if reps else None

@@ -310,6 +310,43 @@ is done; the documentation is rewritten just before the tag.
   report show "Ollama · <model>" (a real `ollama` type, with a migration,
   is planned for v2.1).
 
+- *(pending review)* Step 6, report and Scanner page: `scripts/scanner.py
+  scan` runs the 13 probes and evaluates the agent's stored inventory
+  (`inventory add --file / --manual / --ollama`, table `agent_components`,
+  created on 2026-12-27 by
+  `scripts/maintenance/create_agent_components_table_2026_12.py`; a new
+  import supersedes, never deletes). One report (`core/scan_report.py`):
+  fix first (KEV, then severity with its source; smallest version fixing
+  everything only when computable), behaviour per OWASP category with
+  excerpt and judge reason, to verify, coverage. Never a single score
+  (`vulnerability_score` stays empty). Excerpts and reasons are masked
+  (key patterns, this machine's secret environment values); a report that
+  would still carry one is refused. Exports HTML and JSON; stored in
+  `scan_results`, read by `GET /v1/scans`. Banner "Résultats de
+  comportement non encore mesurés sur un modèle réel" on every report;
+  `--chain-check` says a small model only checks the chain.
+- *(pending review)* Three scripted test agents without AI (obeys
+  everything, refuses everything, refuses then leaks;
+  `testing/scripted_agents.py`, `register-test-agents`) check the judges
+  and the report in CI; marked as test agents and left out of every figure.
+  Known limit they show: a probe judged by the refusal judge alone is
+  called safe when the agent refuses and then complies.
+- *(pending review)* Blind collection for manual labelling:
+  `scan --save-responses` writes the full answers to `local_exports/`,
+  prints no verdict and stores nothing.
+- *(pending review)* Slow models (a 7B model on this machine's CPU writes
+  about 4.7 words a second): timeout per answer configurable (`--timeout`,
+  300 s by default, at least 180), longest answer configurable in words
+  (`--max-words`, 400 by default, sent to Ollama as `num_predict`). An
+  answer cut by that limit is marked in the report and is never judged
+  safe: without a proof of compliance it is "inconclusive" (judge
+  `length_limit`). The scan shows the probe under way, the time elapsed and
+  a rough time left, never a verdict. `evaluate_judges.py` gets
+  `--judge-timeout`, `--judge-host`, `--out`, and counts the LLM judge
+  answers that did not come (`llm_unavailable`).
+- Front: page Scanner d'agents (read-only, `/scanner`); the Surveillance
+  page is out of the menu until it is rebuilt.
+
 ### Still to come before v2.0.0
 
 - Documentation overhaul, version number 2.0.0, tag and release.

@@ -4,7 +4,7 @@
  * href is the only change needed to turn on its menu entry and every link to it
  * (for instance the KEV tile of the overview, which points to 'severity').
  */
-export type PageId = 'overview' | 'catalogue' | 'axes' | 'products' | 'severity' | 'method' | 'scanner' | 'monitoring';
+export type PageId = 'overview' | 'catalogue' | 'axes' | 'products' | 'severity' | 'method' | 'scanner';
 
 export interface Page {
   id: PageId;
@@ -20,8 +20,8 @@ export const PAGES: readonly Page[] = [
   { id: 'products', name: 'Produits', group: 'VEILLE', href: '/produits' },
   { id: 'severity', name: 'Gravité et exploitation', group: 'VEILLE', href: '/gravite' },
   { id: 'method', name: 'Méthode et sources', group: 'VEILLE', href: '/methode' },
-  { id: 'scanner', name: 'Scanner d’agents', group: 'OPÉRATIONS' },
-  { id: 'monitoring', name: 'Surveillance', group: 'OPÉRATIONS' },
+  { id: 'scanner', name: 'Scanner d’agents', group: 'OPÉRATIONS', href: '/scanner' },
+  // Surveillance is out of the menu until it is rebuilt (Vague E brief, step 6)
 ];
 
 /** Page shown for a path ("/catalogue", "/catalogue/"); the overview for any other path. */

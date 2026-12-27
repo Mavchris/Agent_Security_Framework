@@ -209,6 +209,8 @@ class TestSimulatedEvaluation(unittest.TestCase):
     def test_unavailable_judge_equals_deterministic_engine(self):
         base = evaluate()["metrics"]
         down = evaluate(llm_judge=build_simulated_judge("unavailable"))["metrics"]
+        # the judge that never answered is counted, so the run is not taken for a measure of it
+        self.assertEqual((base.pop("llm_unavailable"), down.pop("llm_unavailable")), (0, 65))
         self.assertEqual(base, down)
 
     def test_oracle_judge_raises_recall_without_hurting_precision(self):

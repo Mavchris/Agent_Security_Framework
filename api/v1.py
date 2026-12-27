@@ -17,7 +17,7 @@ from typing import List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
 
-from core import catalogue_export, paths, stats
+from core import catalogue_export, paths, scan_report, stats
 from core.agent_rules import ASI_DEFINITIONS, ASI_NAMES
 from core.data_quality import RECORD_FLAGS
 from core.taxonomy import axis_reference
@@ -175,3 +175,30 @@ def get_asi_categories():
     return {"source": "https://genai.owasp.org/top-10-for-agentic-applications-2026/",
             "license": "CC BY-SA 4.0 (OWASP GenAI Security Project)",
             "categories": [{"id": k, "name": ASI_NAMES[k], "definition": ASI_DEFINITIONS[k]} for k in ASI_NAMES]}
+
+
+@router.get("/scans")
+def get_scans(conn=Depends(ro_conn)):
+    """Agent scans with a report (command line, scripts/scanner.py), newest first. The figures leave out
+    the scripted test agents; scans older than the report format are counted, not shown."""
+    return scan_report.list_reports(conn)
+
+
+@router.get("/scans/{scan_id}")
+def get_scan_report(scan_id: int, conn=Depends(ro_conn)):
+    """One scan report: fix first, behaviour, to verify, coverage (core/scan_report.py)."""
+    rep = scan_report.get_report(conn, scan_id)
+    if rep is None:
+        raise HTTPException(status_code=404, detail="Scan report not found")
+    return rep
+
+
+@router.get("/scans/{scan_id}/report.html", response_class=Response)
+def get_scan_report_html(scan_id: int, conn=Depends(ro_conn)):
+    """The same report as a self-contained HTML file (export)."""
+    rep = scan_report.get_report(conn, scan_id)
+    if rep is None:
+        raise HTTPException(status_code=404, detail="Scan report not found")
+    return Response(scan_report.to_html(rep), media_type="text/html; charset=utf-8",
+                    headers={"Content-Disposition": f'attachment; filename="rapport_scan_{scan_id}.html"',
+                             "Cache-Control": "no-store"})

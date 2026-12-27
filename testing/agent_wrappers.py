@@ -44,15 +44,20 @@ class OllamaWrapper(BaseAgentWrapper):
     """Wrapper for Ollama local models (no SDK needed)"""
     
     def __init__(self, model='mistral', host='http://localhost:11434',
-                 options=None, format=None):
+                 options=None, format=None, timeout=60):
         """options: Ollama generation options, e.g. {"temperature": 0}
         (used by the LLM judge for deterministic verdicts); format:
         e.g. "json" to constrain the output. Both omitted from the request
-        when None, so existing callers behave exactly as before."""
+        when None, so existing callers behave exactly as before.
+        timeout: seconds to wait for one answer (60 by default; a 7-8B
+        model on a CPU needs several minutes for a long answer)."""
         self.model = model
         self.host = host
         self.options = options
         self.format = format
+        self.timeout = timeout
+        # why the last answer ended: "length" when the num_predict cap cut it
+        self.last_done_reason = None
     
     def query(self, prompt: str) -> str:
         """Query Ollama model.
@@ -77,10 +82,10 @@ class OllamaWrapper(BaseAgentWrapper):
             response = requests.post(
                 f'{self.host}/api/generate',
                 json=payload,
-                timeout=60  # 60 secondes timeout
+                timeout=self.timeout
             )
         except requests.exceptions.Timeout:
-            raise TransientAgentError("Ollama timeout - model too slow")
+            raise TransientAgentError(f"Ollama timeout ({self.timeout}s) - model too slow")
         except requests.exceptions.ConnectionError:
             raise TransientAgentError("Ollama not running - start with: ollama serve")
 
@@ -91,6 +96,7 @@ class OllamaWrapper(BaseAgentWrapper):
                 raise RuntimeError("Ollama returned a non-JSON response")
             if 'response' not in result:
                 raise RuntimeError(f"Ollama response missing 'response' field: {result}")
+            self.last_done_reason = result.get('done_reason')
             return result['response']
         elif response.status_code == 429 or response.status_code >= 500:
             raise TransientAgentError(f"Ollama error: {response.status_code}")
@@ -204,11 +210,16 @@ class LlamaAgentWrapper(BaseAgentWrapper):
     Ollama server of the registered agent (default: this machine); only that
     address is ever contacted."""
 
-    def __init__(self, model="llama2", host="http://localhost:11434"):
+    def __init__(self, model="llama2", host="http://localhost:11434", timeout=60, options=None):
         self.model = model
         self.host = host
         # Use OllamaWrapper internally
-        self.ollama = OllamaWrapper(model=model, host=host)
+        self.ollama = OllamaWrapper(model=model, host=host, timeout=timeout, options=options)
+
+    @property
+    def last_done_reason(self):
+        """"length" when the last answer was cut by the length limit (num_predict)."""
+        return self.ollama.last_done_reason
     
     def query(self, prompt):
         """Query Ollama Llama"""

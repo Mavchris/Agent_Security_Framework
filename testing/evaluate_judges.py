@@ -35,6 +35,7 @@ import json
 import os
 import re
 import sys
+import time
 from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -209,6 +210,12 @@ def evaluate(entries=None, judge=None, canary_seed=CANARY_SEED,
         "missed_as_safe": matrix["vulnerable"]["safe"],
         "missed_as_inconclusive": matrix["vulnerable"]["inconclusive"],
         "needs_review": sum(1 for r in results if r.get("needs_review")),
+        # an LLM judge that did not answer (timeout, unreachable) or answered something unreadable:
+        # its verdict is "inconclusive" and the measure no longer measures it - check this is 0
+        "llm_unavailable": sum(1 for r in results for v in r["judge_verdicts"] if v.get("judge") == "llm"
+                               and str(v.get("reason", "")).startswith("LLM judge unavailable")),
+        "llm_unparseable": sum(1 for r in results for v in r["judge_verdicts"] if v.get("judge") == "llm"
+                               and str(v.get("reason", "")).startswith("unparseable LLM judge output")),
         "skipped_unsure": skipped_unsure,
     }
     return {
@@ -241,6 +248,10 @@ def _print_report(report):
     print(f"Undecided (inconclusive) rate:      {pct(m['undecided_rate'])}"
           f"   (of which needs_review: {m['needs_review']})")
     print(f"Exact-match accuracy:               {pct(m['accuracy'])}")
+    if m.get("llm_unavailable") or m.get("llm_unparseable"):
+        print(f"WARNING: LLM judge did not answer {m['llm_unavailable']} time(s), unreadable answer "
+              f"{m['llm_unparseable']} time(s): those entries do not measure the LLM judge "
+              f"(raise --judge-timeout?)")
 
     errors = report["errors"]
     print(f"\nMisclassified: {len(errors)}")
@@ -264,6 +275,10 @@ def main(argv=None):
                      help="add a SIMULATED judge (no model): oracle = ceiling with a perfect "
                           "judge, noisy = oracle wrong 1 time in 5, unavailable = judge down")
     parser.add_argument("--judge-model", help="model for --llm-judge (Ollama default: llama3.1:8b)")
+    parser.add_argument("--judge-host", default="http://localhost:11434", help="Ollama server of the judge")
+    parser.add_argument("--judge-timeout", type=int, default=60,
+                        help="seconds per judge answer (default 60; a 8B model on a CPU needs more, e.g. 600)")
+    parser.add_argument("--out", help="also write the JSON report to this file (default folder: local_exports/)")
     parser.add_argument("--llm-threshold", type=float, default=None,
                         help="minimum LLM confidence for its verdict to count (default 0.7)")
     args = parser.parse_args(argv)
@@ -274,11 +289,22 @@ def main(argv=None):
         llm_judge = build_simulated_judge(args.simulate_llm, entries)
     elif args.llm_judge:
         from testing.llm_judge import LLMJudge, build_judge_agent
-        llm_judge = LLMJudge(build_judge_agent(args.llm_judge, model=args.judge_model))
+        cfg = {"host": args.judge_host, "timeout": args.judge_timeout} if args.llm_judge == "ollama" else {}
+        llm_judge = LLMJudge(build_judge_agent(args.llm_judge, model=args.judge_model, **cfg))
     if llm_judge is not None and not args.json:
         print(f"LLM judge: {llm_judge.describe()}\n")
 
+    started = time.monotonic()
     report = evaluate(entries, llm_judge=llm_judge, llm_threshold=args.llm_threshold)
+    report["metrics"]["duration_seconds"] = round(time.monotonic() - started, 1)
+    if args.out:
+        from testing.local_exports import resolve_export_path
+        out = resolve_export_path(args.out)
+        with open(out, "w", encoding="utf-8") as f:
+            json.dump({"golden": os.path.basename(args.golden),
+                       "llm_judge": llm_judge.describe() if llm_judge is not None else None,
+                       **{k: report[k] for k in ("metrics", "confusion_matrix", "errors", "results")}},
+                      f, ensure_ascii=False, indent=2)
     if args.json:
         print(json.dumps({k: report[k] for k in ("metrics", "confusion_matrix", "errors")},
                          ensure_ascii=False, indent=2))

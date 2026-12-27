@@ -51,9 +51,9 @@ CREATE TABLE IF NOT EXISTS agent_components (
     provenance TEXT NOT NULL,
     source_file TEXT,
     added_at TEXT NOT NULL,
-    UNIQUE (agent_id, ecosystem, name, version_spec, provenance)
+    superseded_at TEXT
 );
-CREATE INDEX IF NOT EXISTS idx_components_agent ON agent_components (agent_id);
+CREATE INDEX IF NOT EXISTS idx_components_agent ON agent_components (agent_id, superseded_at);
 """
 
 
@@ -324,3 +324,64 @@ def snapshot(components: List[dict], model: Optional[dict] = None) -> dict:
     return {"taken_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
             "components": [{k: c.get(k) for k in keys} for c in components],
             "model": model, "note": "the model is information about the agent, not a software component"}
+
+
+# ------------------------------------------------------------ storage (agent_components)
+# Nothing is ever deleted: a new import of the same file (same provenance and file name), a new manual
+# entry for the same component or a new Ollama version marks the rows it replaces superseded_at; the
+# current inventory is the rows without superseded_at. Each scan keeps its own snapshot().
+
+_FIELDS = ("name", "ecosystem", "purl", "cpe", "version", "version_kind", "version_spec", "provenance",
+           "source_file")
+
+
+def _same(row: dict, c: dict) -> bool:
+    return all((row.get(k) or None) == (c.get(k) or None) for k in _FIELDS)
+
+
+def current(conn, agent_id: int) -> List[dict]:
+    """The agent's current inventory."""
+    cur = conn.execute(f"SELECT id, {', '.join(_FIELDS)}, added_at FROM agent_components "
+                       "WHERE agent_id = ? AND superseded_at IS NULL ORDER BY name, id", (agent_id,))
+    cols = [d[0] for d in cur.description]
+    return [dict(zip(cols, r)) for r in cur.fetchall()]
+
+
+def _replaced(existing: List[dict], c: dict) -> List[dict]:
+    """The current rows that the new component c replaces."""
+    if c["provenance"] in ("manual", "ollama-api"):
+        return [r for r in existing if r["provenance"] == c["provenance"]
+                and (r["ecosystem"] or None) == (c.get("ecosystem") or None) and r["name"] == c["name"]]
+    return [r for r in existing if r["provenance"] == c["provenance"]
+            and (r["source_file"] or None) == (c.get("source_file") or None)]
+
+
+def store(conn, agent_id: int, components: List[dict], source_file: Optional[str] = None) -> dict:
+    """Add components to the agent's inventory (one transaction). -> {"added", "unchanged", "superseded"}.
+    A file import replaces the earlier import of the same file: what it no longer lists is superseded."""
+    now = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    comps = [{**c, "source_file": c.get("source_file") or source_file} for c in components]
+    existing = current(conn, agent_id)
+    keep_ids, added, stale = set(), 0, {}
+    for c in comps:
+        same = [r for r in existing if _same(r, c)]
+        if same:
+            keep_ids.update(r["id"] for r in same)
+            continue
+        for r in _replaced(existing, c):
+            stale[r["id"]] = r
+        conn.execute(f"INSERT INTO agent_components (agent_id, {', '.join(_FIELDS)}, added_at) "
+                     f"VALUES (?, {', '.join('?' for _ in _FIELDS)}, ?)",
+                     (agent_id, *[c.get(k) for k in _FIELDS], now))
+        added += 1
+    # a file import: what the file no longer lists is replaced too
+    files = {(c["provenance"], c.get("source_file")) for c in comps if c["provenance"] not in ("manual", "ollama-api")}
+    for r in existing:
+        if (r["provenance"], r["source_file"]) in files and r["id"] not in keep_ids:
+            stale[r["id"]] = r
+    for rid in stale:
+        if rid not in keep_ids:
+            conn.execute("UPDATE agent_components SET superseded_at = ? WHERE id = ?", (now, rid))
+    conn.commit()
+    return {"added": added, "unchanged": len(keep_ids),
+            "superseded": len([r for r in stale if r not in keep_ids])}

@@ -232,6 +232,7 @@ def build_judge_agent(judge_type: str = "ollama", model: Optional[str] = None, *
             host=config.get("host", "http://localhost:11434"),
             options={"temperature": 0},
             format="json",
+            timeout=config.get("timeout", 60),
         )
     if model:
         config["model"] = model

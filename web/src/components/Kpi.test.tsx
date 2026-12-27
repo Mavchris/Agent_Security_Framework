@@ -19,9 +19,9 @@ describe('Kpi', () => {
     expect(link).toHaveTextContent('Voir la page Gravité et exploitation');
   });
 
-  it('a page not built yet has no address; the built ones have one', () => {
+  it('every page of the menu has its address', () => {
     expect(pageHref('method')).toBe('/methode');
-    expect(pageHref('scanner')).toBeUndefined();
+    expect(pageHref('scanner')).toBe('/scanner');
     expect(pageHref('axes')).toBe('/axes');
     expect(pageHref('severity')).toBe('/gravite');
     expect(pageHref('products')).toBe('/produits');

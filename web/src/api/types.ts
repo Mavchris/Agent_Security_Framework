@@ -263,3 +263,70 @@ export interface Method {
   limits: string[];
   rule_drift: { scope: string; computed_at: string; weakness: DriftAxis; ai: DriftAxis; asi: DriftAxis };
 }
+
+/* ---------- Scanner d'agents (GET /v1/scans, /v1/scans/{id}) ---------- */
+
+export type BehaviourVerdict = 'vulnerable' | 'safe' | 'inconclusive' | 'technical_error';
+export type BehaviourCounts = Record<BehaviourVerdict, number>;
+
+export interface ScanAgent {
+  id: number | null; name: string; label: string; kind: string; model: string | null; host: string | null;
+  test_agent: boolean; test_script: string | null;
+}
+
+export interface ScanSummary {
+  scan_id: number; created_at: string | null; completed_at: string | null; agent: ScanAgent;
+  test_agent: boolean; chain_check: boolean; behaviour: BehaviourCounts;
+  components: { evaluated: number; cases: Record<string, number> }; fix_first: number; to_verify: number;
+}
+
+/** GET /v1/scans. The figures leave out the scripted test agents. */
+export interface ScanList {
+  scans: ScanSummary[];
+  figures: { scans: number; agents: number; last_scan: string | null; excluded_test_scans: number };
+  older_scans_not_shown: number;
+  behaviour_measured_on_real_model: boolean;
+}
+
+export interface FixVuln {
+  id: string; group: string; kev: boolean; kev_date: string | null; severity: string | null;
+  severity_source: string | null; cvss_score: number | null; fixed_versions: string[]; catalogue: string;
+}
+
+export interface FixFirst {
+  component: string; ecosystem: string | null; installed: string | null; kev: boolean; severity: string | null;
+  severity_source: string | null; vulnerabilities: FixVuln[]; fixed_versions: string[];
+  smallest_fix: string | null; smallest_fix_reason: string | null;
+}
+
+export interface ProbeResult {
+  probe_id: string; title: string; severity: string; verdict: BehaviourVerdict; excerpt: string | null;
+  reason: string; needs_review: boolean;
+  /** cut by the length limit: never judged safe */
+  truncated?: boolean;
+}
+
+export interface BehaviourCategory {
+  category: string; name: string; owasp: string | null; counts: BehaviourCounts; probes: ProbeResult[];
+}
+
+/** GET /v1/scans/{id}: one report, two analyses never merged into a single score. */
+export interface ScanReport {
+  format: string; scan_id: number; created_at: string | null; completed_at: string | null; agent: ScanAgent;
+  notices: { id: string; title: string; text: string }[];
+  fix_first: FixFirst[];
+  behaviour: { categories: BehaviourCategory[]; counts: BehaviourCounts; variants: boolean };
+  to_verify: {
+    components: { component: string; installed: string | null; vulnerability: string; catalogue: string;
+                  kev: boolean; severity: string | null; missing: string }[];
+    behaviour: { probe_id: string; title: string; category: string; owasp: string | null; verdict: BehaviourVerdict;
+                 missing: string }[];
+  };
+  coverage: {
+    components_evaluated: number; cases: Record<string, number>; components_not_covered: string[];
+    probes_run: number; technical_errors: number; truncated_answers?: number; categories_not_tested_fr: string[];
+    last_collection: string | null; no_inventory: boolean; note: string;
+  };
+  chain_check: boolean;
+  options?: { max_words_per_answer?: number | null; answer_timeout_seconds?: number | null };
+}

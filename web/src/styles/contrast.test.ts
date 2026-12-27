@@ -34,3 +34,15 @@ describe('warning colours', () => {
     expect(ratio(token('warn-accent'), token('warn-bg'))).toBeGreaterThanOrEqual(3);
   });
 });
+
+describe('scanner verdicts', () => {
+  it('each verdict is written out, its text at least 4.5:1 on its background', () => {
+    for (const v of ['vulnerable', 'safe', 'inconclusive', 'technical_error']) {
+      const rule = css.match(new RegExp(`\\.verdict-${v} \\{([^}]*)\\}`))?.[1] ?? '';
+      const bg = /background: (#[0-9a-fA-F]{6})/.exec(rule)?.[1];
+      const fg = /color: (#[0-9a-fA-F]{6})/.exec(rule)?.[1];
+      expect(bg && fg, v).toBeTruthy();
+      expect(ratio(fg!, bg!), v).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+});
