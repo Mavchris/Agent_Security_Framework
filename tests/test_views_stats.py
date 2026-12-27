@@ -4,7 +4,6 @@ Temporary database, no network."""
 
 import json
 import os
-import re
 import shutil
 import sqlite3
 import tempfile
@@ -506,15 +505,6 @@ class TestEveryConsumerUsesTheView(unittest.TestCase):
             self.assertNotIn("CENSYS-1", got)
         finally:
             shutil.rmtree(tmp)
-
-    def test_streamlit_threat_queries_go_through_the_view(self):
-        for page in ("dashboard/main.py", "dashboard/pages/intelligence.py", "dashboard/pages/catalog.py",
-                     "dashboard/pages/operations.py"):
-            text = (ROOT / page).read_text(encoding="utf-8")
-            for m in re.finditer(r"FROM threats\b(.{0,40})", text, re.S):
-                self.assertIn("WHERE", m.group(1), f"{page}: {m.group(0)!r}")
-        for page in ("dashboard/main.py", "dashboard/pages/intelligence.py", "dashboard/pages/catalog.py"):
-            self.assertIn("sidebar_view()", (ROOT / page).read_text(encoding="utf-8"), page)
 
     def test_api_listens_locally_by_default(self):
         text = (ROOT / "api" / "app.py").read_text(encoding="utf-8")

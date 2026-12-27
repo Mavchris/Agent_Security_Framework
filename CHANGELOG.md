@@ -412,6 +412,20 @@ is done; the documentation is rewritten just before the tag.
   whole database 348 verdicts "not affected" -> "a verifier" (319 in the
   view), no "affected" verdict changed.
 
+### Removed
+
+- *(pending review)* The Streamlit dashboard (`dashboard/`, port 8501, its
+  theme and configuration) is removed (maintainer decision 2026-12-27): the
+  React front replaces it, and it added unmaintained code and dependencies
+  to the attack surface. Dependencies dropped with it: `streamlit`,
+  `pandas`, `plotly`, `pyarrow` (no import left outside the dashboard; the
+  whole test suite passes with them blocked). Its tests go with it; a scan
+  launched by `scripts/scanner.py` is now tested directly (stored, origin
+  `cli`, failure stored as failed). The monitoring store, used by the API,
+  is kept. The data attribution moves to the React footer: every Creative
+  Commons source links to its licence and says what ASIF changed. The
+  Hugging Face agent example now listens on port 8502.
+
 ### Still to come before v2.0.0
 
 - Documentation overhaul, version number 2.0.0, tag and release.

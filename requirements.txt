@@ -1,43 +1,4 @@
 requests==2.31.0
-pandas==2.2.1
-# 1.32.2 (the previous pin here) predates st.container(key=...), which
-# dashboard/pages/catalog.py relies on - that pin was already stale before
-# this file's pyarrow entry below was added; bumped to the earliest release
-# that has it (1.39.0), confirmed via AppTest against every dashboard page.
-streamlit==1.39.0
-# pyarrow isn't imported directly anywhere in this repo (no ArrowDtype,
-# dtype_backend="pyarrow", etc.) - it's pulled in transitively by both
-# pandas (pandas.core.arrays.arrow eagerly imports pyarrow.compute whenever
-# pyarrow is present at all, even on a plain `import pandas`) and streamlit
-# itself (>=7.0, for st.dataframe/st.table serialization). Left unpinned,
-# either one will happily pull the latest release. Pinned explicitly here
-# after the latest (25.0.1) got silently installed by an out-of-band,
-# unpinned `pip install streamlit` and had its native _compute extension
-# blocked by this machine's Windows Application Control Policy - 15.0.0
-# satisfies both pandas' and streamlit's constraints and its DLL isn't
-# blocked. Not a version the dashboard needs for any Arrow feature -
-# purely picked to be an unflagged, compatible build; if this specific
-# pin ever gets flagged too, any other pyarrow release that still imports
-# cleanly on the target machine works equally well.
-#
-# That "any release that imports cleanly" is Windows-specific, though: the
-# block above is this dev machine's Application Control policy flagging one
-# specific compiled DLL, not a defect in pyarrow 15.0.0-or-later as a range.
-# On macOS/Linux there's no such policy, and 15.0.0 predates cp313 wheels
-# entirely (confirmed via PyPI: no cp38-cp312-only release ever got cp313
-# wheels added later) - Python 3.13 on those platforms falls back to a
-# source build, which fails on missing `pkg_resources` (setuptools isn't
-# installed by default in venvs since Python 3.12). pyarrow first shipped
-# cp313 wheels for macOS/Linux in 18.0.0 (2024-10-28); floor macOS/Linux
-# there instead of matching the Windows pin exactly. Do NOT collapse this
-# back into one line - the two platforms are pinned for unrelated reasons.
-# Capped below 26: pyarrow 26.0.0+ refuses to import with NumPy < 2.0
-# ("pyarrow requires NumPy 2.0 or newer", checked in pyarrow/lib.pyx), and
-# this dependency set resolves NumPy 1.26.x. Found by the Linux CI job;
-# 25.x has no such check.
-pyarrow==15.0.0; sys_platform == "win32"
-pyarrow>=18.0.0,<26; sys_platform != "win32"
-plotly==5.20.0
 # 0.109.0 (the previous pin) bundles starlette<0.36, whose TestClient
 # passes app= to httpx.Client - removed in the httpx==0.28.1 pinned below
 # ("TypeError: Client.__init__() got an unexpected keyword argument

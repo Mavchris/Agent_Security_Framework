@@ -2,7 +2,7 @@
 # HuggingFace model as its own process, registered in ASIF as a
 # `remote_http` agent.
 #
-# Not required to run the pipeline, dashboard, or API - without it, ASIF
+# Not required to run the pipeline, the API or the web front - without it, ASIF
 # simply has no built-in HuggingFace agent type (see
 # testing/agent_wrappers.py's HuggingFaceAgentWrapper docstring and
 # get_agent_wrapper()'s explicit 'huggingface'/'hf' rejection for why:

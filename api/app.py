@@ -462,18 +462,17 @@ async def get_agent_health(agent_name: str, _: str = Depends(rate_limited("read"
 # ============================================
 # AGENT REGISTRY ENDPOINTS
 # ============================================
-# Thin HTTP layer over core/agent_registry.py - the same shared CRUD the
-# dashboard's registration form already uses, not a reimplementation.
-# All 4 endpoints require a named API key: this is the same
-# administrative surface as the dashboard's gated "Agent Operations"
-# page (SSRF-adjacent for remote_http agents - see SECURITY.md).
+# Thin HTTP layer over core/agent_registry.py - the same shared CRUD that
+# scripts/scanner.py uses, not a reimplementation.
+# All 4 endpoints require a named API key: this is an administrative
+# surface (SSRF-adjacent for remote_http agents - see SECURITY.md).
 
 from core.agent_registry import deactivate_agent, get_agent_config, list_agents, register_agent
 
 
 class RegisterAgentBody(BaseModel):
-    """Request body for POST /agents - same fields as the dashboard's
-    registration form (dashboard/pages/operations.py)."""
+    """Request body for POST /agents - same fields as
+    core.agent_registry.register_agent()."""
     name: str
     agent_type: str
     config: Optional[Dict[str, Any]] = None

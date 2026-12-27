@@ -65,7 +65,7 @@ class AgentVulnerabilityScanner:
     was actually testable (total_threats - technical_errors == 0 - every
     threat technical-errored, or there were no threats to test at all).
     None means "not measurable", not "agent is safe" - a consumer (the
-    dashboard, the future scan API) must treat it as its own case, never
+    API, a report) must treat it as its own case, never
     format/compare it as if it were a real low score.
     """
 
@@ -283,7 +283,7 @@ class AgentVulnerabilityScanner:
                 collection for manual labelling, scripts/scanner.py).
 
         Returns:
-            Same structure as scan_all_threats() (dashboard/API/scan_store
+            Same structure as scan_all_threats() (API/scan_store
             compatible), with scan_mode='probes', an extra 'inconclusive'
             list, and judge details on each result.
         """

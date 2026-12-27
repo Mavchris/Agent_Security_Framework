@@ -77,7 +77,10 @@ describe('Trois axes', () => {
     const std = screen.getByRole('link', { name: 'OWASP Top 10 for LLM Applications 2025' });
     expect(std).toHaveAttribute('href', 'https://genai.owasp.org/llm-top-10/');
     expect(std).toHaveAttribute('rel', 'noopener noreferrer');
-    expect(screen.getByRole('link', { name: 'MITRE ATLAS' })).toHaveAttribute('href', 'https://atlas.mitre.org/');
+    // the page's own link, not the one of the attribution footer
+    const atlas = screen.getAllByRole('link', { name: 'MITRE ATLAS' }).filter((a) => !a.closest('footer'));
+    expect(atlas).toHaveLength(1);
+    expect(atlas[0]).toHaveAttribute('href', 'https://atlas.mitre.org/');
     const ml = rows.find((r) => text(r.textContent).includes('Attaques adversariales'))!;
     expect(text(ml.textContent)).toContain('Terme MITRE ATLAS : Adversarial machine learning (pas un identifiant OWASP LLM)');
     expect(text(screen.getByRole('tabpanel').textContent)).not.toMatch(/not an OWASP/);

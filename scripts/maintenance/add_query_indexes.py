@@ -3,11 +3,12 @@ One-off manual maintenance script, not part of the automated pipeline (run
 from the repository root).
 
 Adds indexes for query patterns actually observed in the codebase (grepped
-across pipeline/, api/, dashboard/, core/, monitoring/, scripts/maintenance/ -
+across pipeline/, api/, core/, monitoring/, scripts/maintenance/ and the
+since-removed dashboard pages -
 see ARCHITECTURE.md's Data Layer section for the summary): threats.threat_type/
 source/severity/created_at and registered_agents.created_at are each filtered,
-grouped, or sorted by on a hot path (public API endpoints, every dashboard
-page load) with no index behind them. At the current scale (~650 threats, 2
+grouped, or sorted by on a hot path (public API endpoints, every page
+load) with no index behind them. At the current scale (~650 threats, 2
 agents) the effect is not measurable - this is preparation for growth, not a
 fix for an observed slowdown; say so if anyone asks why it was done now.
 

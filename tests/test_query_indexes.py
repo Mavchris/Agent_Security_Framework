@@ -40,7 +40,7 @@ CREATE TABLE registered_agents (
 """
 
 # Representative of the real hot-path queries found in the audit (see
-# api/app.py, dashboard/pages/intelligence.py, dashboard/pages/catalog.py).
+# api/app.py and the read-only /v1 routes).
 QUERIES = [
     ("SELECT * FROM threats WHERE threat_type = ? ORDER BY id", ("prompt_injection",)),
     ("SELECT * FROM threats WHERE source = ? ORDER BY id", ("CVE",)),

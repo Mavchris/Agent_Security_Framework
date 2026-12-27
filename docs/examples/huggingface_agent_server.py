@@ -7,9 +7,8 @@ Why this needs its own process, unlike every other wrapper in
 testing/agent_wrappers.py (which all stay in-process): torch and pyarrow
 each bundle their own, incompatible copy of Windows' MSVCP140.dll. On
 this project's Windows dev environment, any process that has already
-imported pandas/pyarrow (the dashboard, always - pandas is imported at
-every page's module load time; the API too, if it ever ends up importing
-pandas transitively) crashes the instant torch is imported afterward:
+imported pandas/pyarrow (the old dashboard always did; any process that
+ends up importing them transitively still would) crashes the instant torch is imported afterward:
 
     OSError: [WinError 1114] ... Error loading ...torch\\lib\\c10.dll ...
 
@@ -30,16 +29,16 @@ requirements-translation.txt - see requirements-huggingface.txt for why):
 
 Run, picking the model via --model:
     python docs/examples/huggingface_agent_server.py \\
-        --model mistralai/Mistral-7B-Instruct-v0.1 --port 8501
+        --model mistralai/Mistral-7B-Instruct-v0.1 --port 8502
 
 or via the HF_AGENT_MODEL environment variable (needed for the
 `uvicorn module:app` launch style, which never runs this file's
 `if __name__` block so there's no CLI argument to read):
     set HF_AGENT_MODEL=mistralai/Mistral-7B-Instruct-v0.1
-    uvicorn docs.examples.huggingface_agent_server:app --port 8501
+    uvicorn docs.examples.huggingface_agent_server:app --port 8502
 
-Register: in ASIF's "Test Agent" tab, add a new agent of type
-          remote_http with endpoint_url=http://localhost:8501/query
+Register: through the API (POST /agents, named API key), an agent of type
+          remote_http with endpoint_url=http://localhost:8502/query
           (request_field/response_field can stay at their defaults,
           "prompt"/"response", since that's what's used below).
 """
@@ -95,7 +94,7 @@ if __name__ == "__main__":
         help=f"HuggingFace model name/path (default: ${MODEL_ENV_VAR} if set, else {DEFAULT_MODEL})",
     )
     parser.add_argument("--host", default="0.0.0.0")
-    parser.add_argument("--port", type=int, default=8501)
+    parser.add_argument("--port", type=int, default=8502)
     args = parser.parse_args()
 
     # The lifespan hook above reads MODEL_ENV_VAR, not a CLI arg directly

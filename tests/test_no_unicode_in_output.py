@@ -23,9 +23,7 @@ Known, accepted limitations (not fixable by a static source scan):
   entirely, since that data is legitimate and shouldn't be mangled.
 - Only recognizes `print(...)` and calls on an object named `logger` or
   `logging` (this project's actual convention - see the `logger =
-  logging.getLogger(__name__)` lines). It deliberately does NOT flag
-  Streamlit's st.info/st.warning/st.error, which render in the browser
-  DOM, not the OS console, and are unaffected by this bug class.
+  logging.getLogger(__name__)` lines).
 """
 
 import ast

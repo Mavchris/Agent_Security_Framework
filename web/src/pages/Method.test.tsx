@@ -68,7 +68,10 @@ describe('Méthode et sources', () => {
     expect(rows[2]).toContain('3 / 5 451');
     expect(text(drift.closest('section')!.textContent)).toContain('recalculé à chaque écriture');
     expect(screen.getByText('« Faille classique » est une valeur par défaut.')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'CISA KEV' })).toHaveAttribute('rel', 'noopener noreferrer');
+    // the page's own link, not the one of the attribution footer
+    const kev = screen.getAllByRole('link', { name: 'CISA KEV' }).filter((a) => !a.closest('footer'));
+    expect(kev).toHaveLength(1);
+    expect(kev[0]).toHaveAttribute('rel', 'noopener noreferrer');
   });
 
   it('a checked licence links to the official page it was checked on', async () => {

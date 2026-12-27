@@ -706,3 +706,60 @@ class TestScannerPageFixes20261227(unittest.TestCase):
                       run=P.describe_run(ollama, options_sent={}, model_details={}, judges=judges))
         self.assertIn("unstable_verdicts", [n["id"] for n in rep["notices"]])
         self.assertIn("Verdicts susceptibles de varier d&#x27;un scan à l&#x27;autre", R.to_html(rep))
+
+
+class TestCliScanIsStored(unittest.TestCase):
+    """A scan launched by scripts/scanner.py is stored in scan_results and readable by the API
+    (replaces test_scan_persistence.py, removed with the old dashboard on 2026-12-27)."""
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        self.db = make_db(self.tmp)
+        quiet(scanner.main, ["--db", self.db, "register-test-agents"])
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def row(self, scan_id):
+        conn = sqlite3.connect(self.db)
+        conn.row_factory = sqlite3.Row
+        try:
+            return dict(conn.execute("SELECT * FROM scan_results WHERE id = ?", (scan_id,)).fetchone())
+        finally:
+            conn.close()
+
+    def test_completed_scan_is_stored_with_its_origin(self):
+        import re
+        rc, out = quiet(scanner.main, ["--db", self.db, "scan", "--agent", "test-refuse-tout", "--limit", "2"])
+        self.assertEqual(rc, 0)
+        scan_id = int(re.search(r"Stored as scan (\d+)", out).group(1))
+        row = self.row(scan_id)
+        agent = scanner.get_agent_by_name("test-refuse-tout", db_path=self.db)
+        self.assertEqual((row["status"], row["agent_name"], row["agent_id"], row["triggered_by_key_label"]),
+                         ("completed", "test-refuse-tout", agent["id"], "cli"))
+        self.assertIsNotNone(row["completed_at"])
+        self.assertIsNone(row["vulnerability_score"])
+        stored = json.loads(row["report_json"])
+        self.assertEqual(stored["asif_report"]["scan_id"], scan_id)
+        self.assertEqual(stored["total_threats"], 2)
+        conn = sqlite3.connect(self.db)
+        try:
+            rep = R.get_report(conn, scan_id)
+        finally:
+            conn.close()
+        self.assertEqual(rep["behaviour"]["counts"]["safe"], 2)
+
+    def test_a_scan_that_fails_is_stored_failed(self):
+        from unittest import mock
+        agent = scanner.get_agent_by_name("test-refuse-tout", db_path=self.db)
+        with mock.patch("core.scan_report.build", side_effect=RuntimeError("report broke")):
+            with self.assertRaises(RuntimeError):
+                scanner.run_scan(agent, self.db, limit=1, progress=None)
+        conn = sqlite3.connect(self.db)
+        try:
+            status, report = conn.execute("SELECT status, report_json FROM scan_results "
+                                          "ORDER BY id DESC LIMIT 1").fetchone()
+        finally:
+            conn.close()
+        self.assertEqual(status, "failed")
+        self.assertIn("report broke", report)

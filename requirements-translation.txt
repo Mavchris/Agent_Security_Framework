@@ -1,7 +1,7 @@
 # Optional: enables core/translation.py (auto-translation of CNVD/FSTEC/CERT-FR
 # entries into English via Argos Translate - offline, no API key/cost).
 #
-# Not required to run the pipeline or dashboard: without it, non-English
+# Not required to run the pipeline, the API or the web front: without it, non-English
 # entries are stored as-is (original text only), same as before this feature
 # existed. See INSTALLATION.md for how/when to install this.
 #
