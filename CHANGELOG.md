@@ -426,6 +426,23 @@ is done; the documentation is rewritten just before the tag.
   Commons source links to its licence and says what ASIF changed. The
   Hugging Face agent example now listens on port 8502.
 
+### Licences, labels and secrets
+
+- *(pending review)* Footer and Méthode et sources page: the CVE Program
+  (MITRE, CVE Program Terms of Use), CERT-FR (Licence Ouverte Etalab 2.0,
+  with the date of our last collection of its rows) and JVN iPedia (quoting
+  with notice to JVN). DATA_SOURCES gets a "Licences and attributions"
+  section: the OWASP category names and their French translations are
+  shared under CC BY-SA 4.0; CNVD and FSTEC stay unverified.
+- *(pending review)* One French name per OWASP LLM category, the same in the
+  front and in the scan report (LLM05 « Gestion incorrecte des sorties »,
+  LLM06 « Autonomie excessive »), checked by a test.
+- `scripts/check_secrets.py`: the pre-commit check of staged files is in the
+  repository, with tests. `.env.example` is allowed by name and its content
+  is always checked (key formats, UUIDs, real local values); every other
+  `.env` file stays refused. The example keys of `.env.example` are now
+  plain placeholders.
+
 ### Still to come before v2.0.0
 
 - Documentation overhaul, version number 2.0.0, tag and release.

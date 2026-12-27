@@ -246,6 +246,8 @@ export interface MethodSource {
   licence_url: string | null;
   rows: number; synthetic: number; in_view: number;
   last_collection: MethodRun | null; last_row_collected: string | null;
+  /** The same figures for each `source` value the entry groups (CIRCL: CNVD, FSTEC, JVN, CERT-FR). */
+  by_db_source?: Record<string, { rows: number; synthetic: number; in_view: number; last_row_collected: string | null }>;
   kev?: { marked: number; marked_in_view: number };
 }
 

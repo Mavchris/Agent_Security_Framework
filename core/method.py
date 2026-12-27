@@ -54,12 +54,13 @@ SOURCES: List[dict] = [
      "licence": "ENISA", "licence_checked": None, "frequency": None, "url": "https://euvd.enisa.europa.eu/"},
     {"id": "cve", "name": "CVE (CIRCL cve-search)", "status": "filtered", "db_sources": ["CVE"], "pipeline": "CVE",
      "content": "CVE de fournisseurs et produits d’IA, via l’API publique cve-search du CIRCL.",
-     "licence": "CVE (MITRE), via CIRCL", "licence_checked": None, "frequency": None, "url": "https://cve.circl.lu/"},
+     "licence": "CVE Program Terms of Use (MITRE), via CIRCL", "licence_checked": None, "frequency": None, "url": "https://cve.circl.lu/"},
     {"id": "circl", "name": "CIRCL Vulnerability-Lookup", "status": "filtered",
      "db_sources": ["CNVD", "FSTEC", "JVN", "CERT-FR"], "pipeline": "CIRCL",
      "content": "CNVD (Chine), FSTEC/BDU (Russie), JVN (Japon), CERT-FR : les 25 dernières entrées de chaque sous-source, "
                 "filtrées sur le texte d’origine.",
-     "licence": "selon chaque sous-source", "licence_checked": None, "frequency": None,
+     "licence": "selon chaque sous-source : CERT-FR sous Licence Ouverte Etalab 2.0, JVN cité avec mention ; "
+                "CNVD et FSTEC non vérifiées", "licence_checked": None, "frequency": None,
      "url": "https://vulnerability.circl.lu/"},
     {"id": "github", "name": "GitHub (dépôts)", "status": "filtered", "db_sources": ["GitHub"], "pipeline": "GitHub",
      "content": "Dépôts publics sur la sécurité de l’IA et des agents (outils, preuves de concept).",

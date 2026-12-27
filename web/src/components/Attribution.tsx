@@ -11,12 +11,15 @@ export interface DataSource {
   licenceUrl: string;
   /** what ASIF changed, when it changed something (shown as « modifié : … ») */
   modified?: string;
+  /** a further obligation of the licence (shown after the licence) */
+  note?: string;
 }
 
 const CC_BY = 'https://creativecommons.org/licenses/by/4.0/';
 const CC_BY_SA = 'https://creativecommons.org/licenses/by-sa/4.0/';
 const CC0 = 'https://creativecommons.org/publicdomain/zero/1.0/';
 const APACHE = 'https://www.apache.org/licenses/LICENSE-2.0';
+const ETALAB = 'https://github.com/etalab/licence-ouverte/blob/master/LO.md';
 const ADVISORY_CHANGES = 'filtré aux paquets IA, descriptions tronquées, scores CVSS calculés à partir des vecteurs publiés';
 
 export const DATA_SOURCES: DataSource[] = [
@@ -37,6 +40,12 @@ export const DATA_SOURCES: DataSource[] = [
     licenceUrl: APACHE },
   { name: 'MITRE CWE', url: 'https://cwe.mitre.org/', licence: 'CWE terms of use',
     licenceUrl: 'https://cwe.mitre.org/about/termsofuse.html' },
+  { name: 'Programme CVE (MITRE)', url: 'https://www.cve.org/', licence: 'CVE Program Terms of Use',
+    licenceUrl: 'https://www.cve.org/Legal/TermsOfUse' },
+  { name: 'CERT-FR', url: 'https://cert.cyber.gouv.fr/', licence: 'Licence Ouverte Etalab 2.0', licenceUrl: ETALAB,
+    note: 'date de dernière mise à jour : celle de la dernière collecte, page Méthode et sources' },
+  { name: 'JVN iPedia (IPA, JPCERT/CC)', url: 'https://jvndb.jvn.jp/en/', licence: 'citation avec mention de JVN',
+    licenceUrl: 'https://jvndb.jvn.jp/en/nav/jvndb.html' },
 ];
 
 export function Attribution() {
@@ -49,6 +58,7 @@ export function Attribution() {
             {i > 0 && ' · '}
             <a href={s.url} rel="noopener noreferrer">{s.name}</a>
             {' ('}<a href={s.licenceUrl} rel="noopener noreferrer license">{s.licence}</a>
+            {s.note ? ` ; ${s.note}` : ''}
             {s.modified ? `, modifié : ${s.modified}` : ''})
           </span>
         ))}

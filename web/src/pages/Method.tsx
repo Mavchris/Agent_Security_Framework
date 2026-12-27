@@ -77,7 +77,7 @@ function MethodBody({ data }: { data: Method }) {
         <div className="card-head"><h2 id="limits-t">Limites connues</h2></div>
         <ul className="method-list">{data.limits.map((l) => <li key={l}>{l}</li>)}</ul>
       </section>
-      <Attributions />
+      <Attributions data={data} />
     </>
   );
 }
@@ -277,14 +277,25 @@ const ATTRIBUTIONS: { name: string; url: string; text: string }[] = [
   { name: 'CISA KEV', url: 'https://www.cisa.gov/known-exploited-vulnerabilities-catalog', text: 'CC0 1.0 ; aucune approbation de la CISA n’est sous-entendue.' },
   { name: 'EUVD (ENISA)', url: 'https://euvd.enisa.europa.eu/', text: 'Base européenne des vulnérabilités, opérée par l’ENISA.' },
   { name: 'arXiv', url: 'https://arxiv.org/', text: 'Thank you to arXiv for use of its open access interoperability.' },
+  { name: 'Programme CVE (MITRE)', url: 'https://www.cve.org/', text: 'Enregistrements CVE, selon les CVE Program Terms of Use.' },
+  { name: 'JVN iPedia (IPA, JPCERT/CC)', url: 'https://jvndb.jvn.jp/en/', text: 'Via CIRCL Vulnerability-Lookup ; citation avec mention de JVN.' },
 ];
 
-function Attributions() {
+/** Licence Ouverte: name the source and the date of its last update - here, our last collection of it. */
+export function certFrAttribution(data: Method): string {
+  const last = data.sources.find((s) => s.by_db_source?.['CERT-FR'])?.by_db_source?.['CERT-FR']?.last_row_collected;
+  return 'Via CIRCL Vulnerability-Lookup, Licence Ouverte Etalab 2.0 ; '
+    + (last ? `dernière mise à jour des données reprises : ${frDate(last)}.` : 'aucune donnée reprise pour l’instant.')
+    + ' Aucune caution de l’ANSSI n’est sous-entendue.';
+}
+
+function Attributions({ data }: { data: Method }) {
+  const items = [...ATTRIBUTIONS, { name: 'CERT-FR', url: 'https://cert.cyber.gouv.fr/', text: certFrAttribution(data) }];
   return (
     <section className="card" aria-labelledby="attr-t">
       <div className="card-head"><h2 id="attr-t">Attributions</h2></div>
       <ul className="method-list">
-        {ATTRIBUTIONS.map((a) => (
+        {items.map((a) => (
           <li key={a.name}>
             <a className="theme-link strong" href={a.url} target="_blank" rel="noopener noreferrer">{a.name}</a> : {a.text}
           </li>

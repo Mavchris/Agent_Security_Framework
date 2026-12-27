@@ -1,7 +1,7 @@
 import { render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { method } from '../test/fixtures';
-import { MethodPage, licenceNote } from './Method';
+import { MethodPage, certFrAttribution, licenceNote } from './Method';
 
 const json = (body: unknown, status = 200) =>
   Promise.resolve(new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } }));
@@ -16,6 +16,15 @@ describe('Méthode et sources', () => {
     window.history.replaceState(null, '', '/methode');
   });
   afterEach(() => vi.unstubAllGlobals());
+
+  it('CERT-FR attribution gives the date of the last collection of its rows (Licence Ouverte)', () => {
+    const circl = { ...method.sources[0]!, id: 'circl', db_sources: ['CNVD', 'CERT-FR'],
+      by_db_source: { 'CERT-FR': { rows: 50, synthetic: 0, in_view: 0, last_row_collected: '2026-12-10T18:49:07' } } };
+    const withCertFr = { ...method, sources: [...method.sources, circl] };
+    expect(certFrAttribution(withCertFr)).toBe('Via CIRCL Vulnerability-Lookup, Licence Ouverte Etalab 2.0 ; '
+      + 'dernière mise à jour des données reprises : 10 déc. 2026. Aucune caution de l’ANSSI n’est sous-entendue.');
+    expect(certFrAttribution(method)).toContain('aucune donnée reprise pour l’instant.');
+  });
 
   it('reads only /v1/method, GET without credentials', async () => {
     render(<MethodPage />);
