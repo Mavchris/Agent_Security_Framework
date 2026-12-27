@@ -1,6 +1,6 @@
 """
 Default location for files that may contain real leaks from a tested
-agent: full scan responses (testing/cli.py --save-responses) and their
+agent: full scan responses (scripts/scanner.py scan --save-responses) and their
 manual labels (testing/label_responses.py).
 
 local_exports/ at the repo root is git-ignored and created on demand.

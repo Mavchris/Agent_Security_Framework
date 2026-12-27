@@ -451,6 +451,12 @@ is done; the documentation is rewritten just before the tag.
   log with keys masked, exit codes, and the schedule left to the system's
   Task Scheduler or cron. Its scheduler settings leave `.env.example`. Older
   journal rows keep their trigger `orchestrator`.
+- *(pending review)* `testing/cli.py` (maintainer decision 2026-12-27): it
+  scanned an agent type without registering it, and wrote no report and no
+  stored scan. `scripts/scanner.py` replaces it: registration, inventory,
+  the report with masked secrets, storage, and the blind collection
+  (`scan --save-responses`). Its mention in `.gitignore` now names
+  `scripts/scanner.py`.
 - *(pending review)* The Streamlit dashboard (`dashboard/`, port 8501, its
   theme and configuration) is removed (maintainer decision 2026-12-27): the
   React front replaces it, and it added unmaintained code and dependencies

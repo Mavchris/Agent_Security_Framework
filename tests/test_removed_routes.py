@@ -58,5 +58,19 @@ class TestRemovedRoutes(unittest.TestCase):
             self.assertFalse(hasattr(module, name), name)
 
 
+class TestRemovedTools(unittest.TestCase):
+    """Tools removed before v2.0.0: the orchestrator (replaced by scripts/run_collection.py), testing/cli.py
+    (replaced by scripts/scanner.py) and the keyword detection engine. None comes back unnoticed."""
+
+    def test_removed_files_stay_removed(self):
+        import os
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        for rel in ("orchestrator.py", os.path.join("testing", "cli.py"), os.path.join("monitoring", "agent_monitor.py")):
+            with self.subTest(file=rel):
+                self.assertFalse(os.path.exists(os.path.join(root, rel)))
+        with open(os.path.join(root, "requirements.txt"), encoding="utf-8") as f:
+            self.assertNotIn("schedule==", f.read())
+
+
 if __name__ == "__main__":
     unittest.main()
