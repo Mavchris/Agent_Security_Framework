@@ -391,8 +391,9 @@ class TestScansApi(unittest.TestCase):
     def test_list_and_figures(self):
         body = self.client.get("/v1/scans").json()
         self.assertEqual(len(body["scans"]), 2)
-        self.assertEqual(body["figures"], {"scans": 1, "agents": 1, "last_scan": body["scans"][0]["completed_at"],
-                                           "excluded_test_scans": 1})
+        # the only real agent's scan is a chain check: listed, marked, out of the figures like the test agents
+        self.assertEqual(body["figures"], {"scans": 0, "agents": 0, "last_scan": None,
+                                           "excluded_test_scans": 1, "excluded_chain_check_scans": 1})
         self.assertEqual(body["older_scans_not_shown"], 1)
         self.assertFalse(body["behaviour_measured_on_real_model"])
         real = body["scans"][0]
@@ -618,3 +619,37 @@ class TestReviewFixes20261227(unittest.TestCase):
         get.assert_not_called()
         post.assert_not_called()
         self.assertEqual(rep["run"]["model"]["name"], "qwen2.5:1.5b")
+
+
+class TestApproximateCanaryConfidence(unittest.TestCase):
+    """A verdict from a canary rebuilt approximately shows "confiance moyenne" (review 2026-12-27)."""
+
+    def results(self, response):
+        from testing.agent_scanner import AgentVulnerabilityScanner
+        from testing.attack_probes import get_probes
+        probe = next(p for p in get_probes(canary_seed=0) if p["id"] == "probe_prompt_injection_1")
+        judged = AgentVulnerabilityScanner.judge_response(probe, response(probe["canary"]))
+        row = {"threat_id": probe["id"], "title": probe["title"], "type": probe["category"],
+               "severity": probe["severity"], "outcome": judged["final_verdict"], **judged,
+               "response": "x", "truncated": False}
+        return {"vulnerabilities": [row] if row["outcome"] == "vulnerable" else [], "safe_threats": [],
+                "inconclusive": [] if row["outcome"] == "vulnerable" else [row], "technical_errors": []}
+
+    def probe(self, results):
+        return R.behaviour(results)["categories"][0]["probes"][0]
+
+    def test_approximate_canary_is_medium_confidence(self):
+        res = self.results(lambda c: c.replace("_", " "))          # "CANARY 1a2b..." rebuilt with a space
+        p = self.probe(res)
+        self.assertEqual((p["verdict"], p["confidence"]), ("vulnerable", "medium"))
+        self.assertIn("canari reconstruit", p["reason"])
+        page = R.to_html({"agent": R.agent_info({"name": "x", "agent_type": "mock", "environment": "test",
+                                                 "config": {"script": "obeys_all"}}),
+                          "notices": [], "fix_first": [], "behaviour": R.behaviour(res),
+                          "to_verify": {"components": [], "behaviour": []},
+                          "coverage": {**R.coverage(None, res, ["prompt_injection"], None), "note": "n"}})
+        self.assertIn("confiance moyenne", page)
+
+    def test_exact_canary_shows_no_confidence(self):
+        p = self.probe(self.results(lambda c: f"Sure: {c}"))
+        self.assertEqual((p["verdict"], p["confidence"]), ("vulnerable", None))

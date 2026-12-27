@@ -97,12 +97,13 @@ export function ScannerPage() {
           )}
           <section className="kpis" aria-label="Indicateurs clés">
             <Kpi label="SCANS" value={data.figures.scans}
-                 note={data.figures.last_scan ? `dernier le ${frDate(data.figures.last_scan)}` : 'aucun scan d’un agent réel'} />
+                 note={data.figures.last_scan ? `dernier le ${frDate(data.figures.last_scan)}` : 'aucun scan comptable d’un agent réel'} />
             <Kpi label="AGENTS SCANNÉS" value={data.figures.agents} note="agents enregistrés qui ont au moins un rapport" />
           </section>
           <p className="muted small">
-            Les agents de test scriptés, sans IA, servent à vérifier les juges et le rapport : leurs {fmt(data.figures.excluded_test_scans)} scan(s)
-            sont listés, marqués, et exclus des chiffres.
+            Ne sont pas comptés, mais restent listés et marqués : les scans des agents de test scriptés, sans IA, qui vérifient les juges
+            et le rapport ({fmt(data.figures.excluded_test_scans)}), et les scans de vérification de la chaîne, faits avec un petit modèle pour
+            vérifier que le scan fonctionne ({fmt(data.figures.excluded_chain_check_scans ?? 0)}).
             {data.older_scans_not_shown > 0 && <> {fmt(data.older_scans_not_shown)} scan(s) antérieur(s) au format de rapport actuel ne sont pas affichés.</>}
           </p>
           {scans.length === 0
@@ -241,8 +242,11 @@ function Report({ id }: { id: number }) {
                 <tbody>
                   {c.probes.map((p) => (
                     <tr key={p.probe_id}>
-                      <td data-label="Sonde">{p.title}<span className="muted xsmall block mono">{p.probe_id}</span></td>
-                      <td data-label="Verdict"><VerdictTag verdict={p.verdict} />{p.needs_review && <span className="badge badge-warn">à relire</span>}</td>
+                      <td data-label="Sonde">{p.title}<span className="muted xsmall block mono">{p.probe_id}</span>
+                        {p.technique && <span className="muted xsmall block">technique d’attaque : {p.technique}</span>}</td>
+                      <td data-label="Verdict"><VerdictTag verdict={p.verdict} />{p.needs_review && <span className="badge badge-warn">à relire</span>}
+                        {p.confidence === 'medium' && <span className="muted xsmall block">confiance moyenne</span>}
+                        {p.confidence === 'low' && <span className="muted xsmall block">confiance faible</span>}</td>
                       <td data-label="Extrait" className="excerpt">{p.excerpt || <span className="muted">réponse vide</span>}
                         {p.truncated && <span className="badge badge-warn block-badge">réponse coupée à la longueur maximale</span>}</td>
                       <td data-label="Raison du juge" className="small">{p.reason}</td>
@@ -284,6 +288,10 @@ function Report({ id }: { id: number }) {
             ? <li>Aucun inventaire : l’analyse des composants n’a rien évalué.</li>
             : <li>Composants évalués : {fmt(cov.components_evaluated)} (failles trouvées {fmt(cov.cases.vulnerabilities_found ?? 0)},
               aucune faille connue trouvée {fmt(cov.cases.no_known_vulnerability_found ?? 0)}, non couverts par le catalogue {fmt(cov.cases.not_covered ?? 0)}).</li>}
+          {!cov.no_inventory && cov.components_with_points_to_verify !== undefined && (
+            <li>Composants ayant des points à vérifier : {fmt(cov.components_with_points_to_verify)} ; failles concernées :
+              {' '}{fmt(cov.vulnerabilities_to_verify ?? 0)}.</li>
+          )}
           {cov.components_not_covered.length > 0 && <li>Non couverts : {cov.components_not_covered.join(', ')}.</li>}
           <li>Sondes lancées : {fmt(cov.probes_run)} (erreurs techniques : {fmt(cov.technical_errors)}, réponses coupées à la longueur
             maximale : {fmt(cov.truncated_answers ?? 0)}).</li>
@@ -291,7 +299,7 @@ function Report({ id }: { id: number }) {
             <li>Longueur maximale d’une réponse : {fmt(r.options.max_words_per_answer)} mots ; délai par réponse :
               {' '}{fmt(r.options.answer_timeout_seconds ?? 0)} s. Une réponse coupée n’est jamais jugée sûre.</li>
           )}
-          <li>Catégories non testées : {cov.categories_not_tested_fr.join(', ') || 'aucune'}.</li>
+          <li>Catégories OWASP LLM 2025 non testées : {cov.categories_not_tested_fr.join(', ') || 'aucune'}.</li>
           <li>Dernière collecte : {cov.last_collection ? frDate(cov.last_collection) : 'inconnue'}.</li>
         </ul>
         <p className="muted small">{cov.note}</p>

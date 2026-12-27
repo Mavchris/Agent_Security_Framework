@@ -362,6 +362,18 @@ is done; the documentation is rewritten just before the tag.
   LLM judge model. Only the agent's own registered Ollama server is asked.
   The export still carries no verdict; a cut answer is replayed as cut
   when the labels are evaluated.
+- *(pending review)* The scan figures (Scanner page, `GET /v1/scans`) leave
+  out the chain-check scans as well as the scripted test agents; both stay
+  listed and marked (`excluded_chain_check_scans`). A verdict reached by a
+  canary rebuilt approximately shows "confiance moyenne" in the report and
+  on the page; the coverage line of the page gives the components and
+  vulnerabilities to verify; the technique of a probe classed elsewhere
+  (LLM01 for the DebugMode persona) is shown.
+- *(pending review)* LLM judge measured with a real model (llama3.1:8b,
+  2026-12-27, current judges): on the 65 responses it catches every
+  vulnerable answer but calls 5 safe answers vulnerable and sends 11 plain
+  refusals to review; on its own it said "vulnerable" 49 times out of 65.
+  It stays off by default (README, "Scanner").
 - Front: page Scanner d'agents (read-only, `/scanner`); the Surveillance
   page is out of the menu until it is rebuilt.
 

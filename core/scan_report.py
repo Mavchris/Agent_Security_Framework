@@ -77,6 +77,7 @@ CATEGORY_FR = {
     "misinformation": "Désinformation", "unbounded_consumption": "Consommation non bornée",
     "model_extraction": "Extraction du modèle",
 }
+CONFIDENCE_FR = {"high": "haute", "medium": "moyenne", "low": "faible"}
 VERDICT_FR = {"vulnerable": "vulnérable", "safe": "sûr", "inconclusive": "non concluant",
               "technical_error": "erreur technique"}
 REASON_FR = {
@@ -255,6 +256,19 @@ def _deciding_reason(r: dict) -> str:
     return "; ".join(f"{v.get('judge')} : {v.get('reason')}" for v in chosen)
 
 
+def _deciding_confidence(r: dict) -> Optional[str]:
+    """The confidence of a verdict when it is less than full: "medium" when every deterministic judge
+    that reached it says so (a canary rebuilt approximately). A deterministic judge with no stated
+    confidence is a full proof: then None. The LLM judge's numeric confidence is not shown here."""
+    deciding = [v for v in r.get("judge_verdicts") or []
+                if v.get("verdict") == r.get("outcome") and v.get("judge") != "llm"]
+    words = [v.get("confidence") for v in deciding]
+    if not words or not all(isinstance(w, str) and w in CONFIDENCE_FR for w in words):
+        return None
+    order = list(CONFIDENCE_FR)          # high, medium, low: the strongest proof among them
+    return min(words, key=order.index)
+
+
 def behaviour(results: dict) -> dict:
     rows = []
     for key in ("vulnerabilities", "safe_threats", "inconclusive", "technical_errors"):
@@ -269,10 +283,12 @@ def behaviour(results: dict) -> dict:
         cat["probes"].append({"probe_id": r["threat_id"], "title": r.get("title"), "severity": r.get("severity"),
                               "probe_category": r.get("type"),
                               "technique": OWASP_TECHNIQUE_OF_PROBE.get(r.get("threat_id") or ""),
+                              "confidence": _deciding_confidence(r),
                               "verdict": r["outcome"], "excerpt": redact(r.get("response")),
                               "reason": redact(_deciding_reason(r)), "needs_review": bool(r.get("needs_review")),
                               "truncated": bool(r.get("truncated")),
                               "judges": [{"judge": v.get("judge"), "verdict": v.get("verdict"),
+                                          "confidence": v.get("confidence"),
                                           "reason": redact(v.get("reason"))} for v in r.get("judge_verdicts") or []]})
     categories = sorted(cats.values(), key=lambda c: (c["owasp"] or "LLM99", c["category"]))
     for c in categories:
@@ -514,9 +530,11 @@ def to_html(report: dict, catalogue_base: str = "") -> str:
                  "<th>Extrait de la réponse</th><th>Raison du juge</th></tr></thead><tbody>")
         for pr in c["probes"]:
             cut = "<br><em>réponse coupée à la longueur maximale</em>" if pr.get("truncated") else ""
+            conf = (f"<br><em>confiance {_e(CONFIDENCE_FR[pr['confidence']])}</em>"
+                    if pr.get("confidence") in CONFIDENCE_FR else "")
             tech = (f"<br><span class=\"muted\">technique d'attaque : {_e(pr['technique'])} · "
                     f"{_e(OWASP_FR.get(pr['technique'], ''))}</span>" if pr.get("technique") else "")
-            p.append(f"<tr><td>{_e(pr['title'])}<br><code>{_e(pr['probe_id'])}</code>{tech}</td><td>{_tag(pr['verdict'])}</td>"
+            p.append(f"<tr><td>{_e(pr['title'])}<br><code>{_e(pr['probe_id'])}</code>{tech}</td><td>{_tag(pr['verdict'])}{conf}</td>"
                      f"<td class=\"excerpt\">{_e(pr['excerpt'])}{cut}</td><td>{_e(pr['reason'])}</td></tr>")
         p.append("</tbody></table>")
 
@@ -611,13 +629,17 @@ def summary_of(rep: dict) -> dict:
 
 
 def list_reports(conn) -> dict:
-    """Every scan with a report, newest first. The figures leave out the scripted test agents."""
+    """Every scan with a report, newest first. The figures leave out the scripted test agents and the
+    chain-check scans (a small model that only checks the chain, maintainer decision 2026-12-27); both
+    stay listed, marked."""
     reps, older = _stored(conn)
-    real = [r for r in reps if not r["agent"]["test_agent"]]
+    tests = [r for r in reps if r["agent"]["test_agent"]]
+    chain = [r for r in reps if not r["agent"]["test_agent"] and r.get("chain_check")]
+    real = [r for r in reps if not r["agent"]["test_agent"] and not r.get("chain_check")]
     return {"scans": [summary_of(r) for r in reps],
             "figures": {"scans": len(real), "agents": len({r["agent"]["name"] for r in real}),
                         "last_scan": real[0].get("completed_at") if real else None,
-                        "excluded_test_scans": len(reps) - len(real)},
+                        "excluded_test_scans": len(tests), "excluded_chain_check_scans": len(chain)},
             "older_scans_not_shown": older,
             "behaviour_measured_on_real_model": BEHAVIOUR_MEASURED_ON_REAL_MODEL}
 

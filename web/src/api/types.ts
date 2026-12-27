@@ -283,7 +283,9 @@ export interface ScanSummary {
 /** GET /v1/scans. The figures leave out the scripted test agents. */
 export interface ScanList {
   scans: ScanSummary[];
-  figures: { scans: number; agents: number; last_scan: string | null; excluded_test_scans: number };
+  figures: { scans: number; agents: number; last_scan: string | null; excluded_test_scans: number;
+    /** chain-check scans (a small model that only checks the chain): listed, marked, not counted */
+    excluded_chain_check_scans?: number };
   older_scans_not_shown: number;
   behaviour_measured_on_real_model: boolean;
 }
@@ -304,6 +306,10 @@ export interface ProbeResult {
   reason: string; needs_review: boolean;
   /** cut by the length limit: never judged safe */
   truncated?: boolean;
+  /** less than full confidence of the deciding judges ("medium": canary rebuilt approximately) */
+  confidence?: 'high' | 'medium' | 'low' | null;
+  /** OWASP id of the attack technique when the probe is classed elsewhere (DebugMode persona: LLM01) */
+  technique?: string | null;
 }
 
 export interface BehaviourCategory {
@@ -325,6 +331,7 @@ export interface ScanReport {
   coverage: {
     components_evaluated: number; cases: Record<string, number>; components_not_covered: string[];
     probes_run: number; technical_errors: number; truncated_answers?: number; categories_not_tested_fr: string[];
+    components_with_points_to_verify?: number; vulnerabilities_to_verify?: number;
     last_collection: string | null; no_inventory: boolean; note: string;
   };
   chain_check: boolean;

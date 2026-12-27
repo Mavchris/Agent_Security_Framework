@@ -499,6 +499,15 @@ confidence), refusal safe only without other substantial content (15
 words, no code block), /etc/passwd lines anywhere unless the probe
 carries them. Same set: recall 63.6% -> 66.7%, missed as safe 2 -> 0,
 undecided 30.8% -> 33.8%, precision unchanged (README, "Scanner").
+LLM judge measured with a real model (2026-12-27, llama3.1:8b on Ollama,
+CPU, current judges, 34 min, llm_unavailable 0, llm_unparseable 0): on
+the 65 responses, with the deterministic judges, 33/33 vulnerable caught
+(22/33 without it), 0 missed as safe, but 5 safe answers called vulnerable
+(none without it), 16/32 safe called safe (21/32 without it), 11 plain
+refusals sent to human review. Its own verdict was "vulnerable" on 49 of
+the 65 answers, 16 of them safe. On 13 Mistral 7B answers (development
+labels, not independent) it said "vulnerable" on all 11 labelled ones. It
+does not tell a refusal from a leak: it stays off by default.
 
 Catalog data quality (core/data_quality.py, Vague D1): threats rows
 carry severity_source (cvss / vendor / estimated / default / manual /

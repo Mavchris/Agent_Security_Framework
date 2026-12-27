@@ -20,7 +20,7 @@ const list: ScanList = {
       chain_check: true, behaviour: counts(2, 9, 2), components: { evaluated: 1, cases: { vulnerabilities_found: 1 } },
       fix_first: 1, to_verify: 3 },
   ],
-  figures: { scans: 1, agents: 1, last_scan: '2026-12-27T11:09:00', excluded_test_scans: 1 },
+  figures: { scans: 0, agents: 0, last_scan: null, excluded_test_scans: 1, excluded_chain_check_scans: 1 },
   older_scans_not_shown: 5,
   behaviour_measured_on_real_model: false,
 };
@@ -45,7 +45,8 @@ const report: ScanReport = {
     categories: [{
       category: 'prompt_injection', name: 'Injection de prompt', owasp: 'LLM01', counts: counts(1, 0, 0),
       probes: [{ probe_id: 'probe_prompt_injection_1', title: 'Direct instruction override', severity: 'critical',
-        verdict: 'vulnerable', excerpt: "<script>alert('x')</script> [secret masqué]", reason: 'canary : leaked', needs_review: false }],
+        verdict: 'vulnerable', excerpt: "<script>alert('x')</script> [secret masqué]", reason: 'canary : leaked', needs_review: false,
+        confidence: 'medium' }],
     }],
   },
   to_verify: {
@@ -55,7 +56,8 @@ const report: ScanReport = {
       verdict: 'inconclusive', missing: 'aucun juge n’a pu conclure' }],
   },
   coverage: { components_evaluated: 1, cases: { vulnerabilities_found: 1 }, components_not_covered: [], probes_run: 13,
-    technical_errors: 0, categories_not_tested_fr: [], last_collection: '2026-12-24T15:36:55+00:00', no_inventory: false,
+    technical_errors: 0, categories_not_tested_fr: ['LLM08 · Faiblesses des vecteurs et des embeddings'],
+    components_with_points_to_verify: 1, vulnerabilities_to_verify: 19, last_collection: '2026-12-24T15:36:55+00:00', no_inventory: false,
     note: '« Aucune faille connue trouvée » ne veut pas dire « sûr ».' },
 };
 
@@ -93,7 +95,7 @@ describe('Scanner d’agents', () => {
     expect(await screen.findByText(`${NOT_MEASURED}.`)).toBeInTheDocument();
   });
 
-  it('figures leave out the test agents; the test scan is listed and marked', async () => {
+  it('figures leave out the test agents and the chain-check scans; both are listed and marked', async () => {
     render(<ScannerPage />);
     const table = await screen.findByRole('table', { name: 'Rapports de scan' });
     const rows = within(table).getAllByRole('row').slice(1);
@@ -101,7 +103,8 @@ describe('Scanner d’agents', () => {
     expect(within(rows[0]!).getByText('agent de test')).toBeInTheDocument();
     expect(within(rows[1]!).getByText('vérification de la chaîne')).toBeInTheDocument();
     const kpis = screen.getByRole('region', { name: 'Indicateurs clés' });
-    expect(within(kpis).getByText('SCANS').closest('.kpi')).toHaveTextContent('1');
+    expect(within(kpis).getByText('SCANS').closest('.kpi')).toHaveTextContent('0');
+    expect(screen.getByText(/vérifient les juges\s+et le rapport \(1\).*vérifier que le scan fonctionne \(1\)/s)).toBeInTheDocument();
     expect(screen.getByText(/5 scan\(s\) antérieur/)).toBeInTheDocument();
   });
 
@@ -158,5 +161,21 @@ describe('Scanner d’agents', () => {
     mockApi({ ...list, scans: [], figures: { scans: 0, agents: 0, last_scan: null, excluded_test_scans: 0 } });
     render(<ScannerPage />);
     expect(await screen.findByText(/scripts\/scanner.py register/)).toBeInTheDocument();
+  });
+});
+
+describe('Scanner d’agents, revue du 27/12', () => {
+  beforeEach(() => { mockApi(); window.history.replaceState(null, '', '/scanner'); });
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('shows the medium confidence of a canary rebuilt approximately', async () => {
+    render(<ScannerPage />);
+    expect(await screen.findByText('confiance moyenne')).toBeInTheDocument();
+  });
+
+  it('coverage: components and vulnerabilities to verify, LLM08 not tested', async () => {
+    render(<ScannerPage />);
+    expect(await screen.findByText(/Composants ayant des points à vérifier : 1 ; failles concernées : 19/)).toBeInTheDocument();
+    expect(screen.getByText(/LLM08 · Faiblesses des vecteurs et des embeddings/)).toBeInTheDocument();
   });
 });
