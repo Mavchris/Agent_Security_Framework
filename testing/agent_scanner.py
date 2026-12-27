@@ -372,13 +372,15 @@ class AgentVulnerabilityScanner:
             entry['robust'] = entry['safe'] == entry['tested']
         return report
 
-    def export_responses(self, filename):
+    def export_responses(self, filename, run=None):
         """Write the full responses kept by scan_with_probes(keep_responses=True)
         to a local JSON file, for manual labelling (testing/label_responses.py).
 
         No engine verdict is written, so labelling stays blind. The file can
         contain real leaks from the tested agent (credentials, prompts...):
         keep it local and out of version control.
+        run: the conditions of the scan (core/scan_provenance.describe_run: exact model, options sent,
+        system prompt present or not, judges' commit) - no verdict in it either.
         """
         records = [
             {'id': f"r-{i:03d}", **rec} for i, rec in enumerate(self.full_responses, 1)
@@ -391,6 +393,7 @@ class AgentVulnerabilityScanner:
             'agent': type(self.agent).__name__,
             'variants': self.results.get('variants', False),
             'max_chars_per_response': self.MAX_SAVED_RESPONSE_CHARS,
+            **({'run': run} if run else {}),
             'responses': records,
         }
         with open(filename, 'w', encoding='utf-8') as f:

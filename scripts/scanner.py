@@ -217,7 +217,7 @@ def _redacted_rows(rows):
 
 def run_scan(agent, db, *, categories=None, limit=None, variants=False, llm_judge=False, judge_model=None,
              judge_timeout=600, timeout=DEFAULT_TIMEOUT, max_words=DEFAULT_MAX_WORDS, chain_check=False,
-             store=True, wrapper=None, save_responses=None, progress=print):
+             store=True, wrapper=None, save_responses=None, progress=print, model_details=None):
     """Run one scan of a registered agent. -> (report or None, scan_id or None, responses path or None)."""
     from core import component_match as M
     from core import inventory as I
@@ -226,8 +226,20 @@ def run_scan(agent, db, *, categories=None, limit=None, variants=False, llm_judg
     from testing.agent_scanner import AgentVulnerabilityScanner
     from testing.attack_probes import get_probes
 
+    from core import scan_provenance as P
+
     blind = save_responses is not None
+    real_server = wrapper is None          # a wrapper given by the caller (tests) is not the agent's server
     wrapper = wrapper or build_agent_wrapper(agent, timeout=timeout, max_words=max_words)
+    info = R.agent_info(agent)
+    ollama = info["kind"] == "ollama"
+    # the conditions of the scan, in the report and in the blind export alike (review 2026-12-27);
+    # only the agent's own registered Ollama server is asked for the model details
+    run_info = P.describe_run(
+        info, options_sent=getattr(getattr(wrapper, "ollama", None), "options", None) or {},
+        model_details=(P.ollama_model(info["host"] or DEFAULT_OLLAMA, info["model"])
+                       if ollama and model_details is None and real_server else model_details),
+        llm_judge={"model": judge_model or "llama3.1:8b", "served_by": "Ollama"} if llm_judge else None)
     tracker = Progress(progress) if progress else None
     judge_agent = None
     if llm_judge:
@@ -249,7 +261,7 @@ def run_scan(agent, db, *, categories=None, limit=None, variants=False, llm_judg
         if blind:
             from testing.local_exports import resolve_export_path
             path = resolve_export_path(save_responses, default_stem=f"scan_responses_{agent['name']}")
-            scanner.export_responses(path)
+            scanner.export_responses(path, run=run_info)
             return None, None, path
 
         conn = sqlite3.connect(f"file:{os.path.abspath(db)}?mode=ro", uri=True)
@@ -259,9 +271,9 @@ def run_scan(agent, db, *, categories=None, limit=None, variants=False, llm_judg
             last_run = R.last_collection(conn)
         finally:
             conn.close()
-        info = R.agent_info(agent)
-        model = {"name": info["model"], "served_by": "Ollama"} if info["kind"] == "ollama" else None
-        all_categories = list(dict.fromkeys(p["category"] for p in get_probes()))
+        model = {"name": info["model"], "served_by": "Ollama"} if ollama else None
+        all_probes = [{"id": p["id"], "category": p["category"]} for p in get_probes()]
+        all_categories = list(dict.fromkeys(p["category"] for p in all_probes))
         options = {"categories": categories, "limit": limit, "variants": variants,
                    "llm_judge": {"model": judge_model or "llama3.1:8b"} if llm_judge else None,
                    "answer_timeout_seconds": timeout if info["kind"] == "ollama" else None,
@@ -269,7 +281,8 @@ def run_scan(agent, db, *, categories=None, limit=None, variants=False, llm_judg
                    "max_tokens_per_answer": tokens_for(max_words) if info["kind"] == "ollama" and max_words else None}
         report = R.build(agent, results, evaluation, I.snapshot(components, model=model),
                          all_categories=all_categories, last_run=last_run, options=options,
-                         chain_check=chain_check, created_at=datetime.now().isoformat(timespec="seconds"))
+                         chain_check=chain_check, created_at=datetime.now().isoformat(timespec="seconds"),
+                         all_probes=all_probes, run=run_info)
         report["scan_id"] = scan_id
         R.to_json(report)                     # refuses a report that would carry a secret
         if scan_id is not None:
@@ -320,7 +333,7 @@ def cmd_scan(a, db) -> int:
     if a.report:
         path = resolve_export_path(a.report)
         with open(path, "w", encoding="utf-8") as f:
-            f.write(R.to_html(report))
+            f.write(R.to_html(report, catalogue_base=a.catalogue_url or ""))
         print(f"HTML report: {path}")
     if a.json:
         path = resolve_export_path(a.json)
@@ -370,6 +383,9 @@ def build_parser():
                    help="the report says the model only checks the chain, it does not measure")
     s.add_argument("--report", help="HTML report (bare name: local_exports/)")
     s.add_argument("--json", help="JSON report (bare name: local_exports/)")
+    s.add_argument("--catalogue-url", default="",
+                   help="absolute address of the Catalogue (e.g. http://127.0.0.1:5173) to link the "
+                        "vulnerability ids in the HTML report; without it the ids are plain text")
     s.add_argument("--no-store", action="store_true", help="do not store the scan in the database")
     s.add_argument("--save-responses", metavar="FILE", nargs="?", const="", default=None,
                    help="blind collection for manual labelling: full responses to local_exports/, "

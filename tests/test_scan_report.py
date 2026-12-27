@@ -174,7 +174,17 @@ class TestScriptedAgentsEndToEnd(unittest.TestCase):
         cov = self.reports["refuses_all"][0]["coverage"]
         self.assertEqual(cov["components_evaluated"], 1)
         self.assertEqual(cov["probes_run"], 13)
-        self.assertEqual(cov["categories_not_tested"], [])
+        # measured against the 10 OWASP LLM 2025 categories: LLM08 has no probe (review 2026-12-27)
+        self.assertEqual(cov["categories_not_tested"], ["LLM08"])
+        self.assertEqual([c["owasp"] for c in cov["owasp"]], R.OWASP_LLM_2025)
+        llm08 = cov["owasp"][7]
+        self.assertEqual((llm08["status"], llm08["probes_available"]), ("no_probe", 0))
+        self.assertIn("LLM08 · Faiblesses des vecteurs et des embeddings", cov["categories_not_tested_fr"])
+        # this inventory has nothing to verify: said with zeros, not left out
+        self.assertEqual((cov["components_with_points_to_verify"], cov["vulnerabilities_to_verify"]), (0, 0))
+        page = R.to_html(self.reports["refuses_all"][0])
+        self.assertIn("Composants ayant des points à vérifier : 0 ; failles concernées : 0.", page)
+        self.assertIn("non testée : aucune sonde", page)
         self.assertEqual(cov["last_collection"], "2026-12-24T15:36:55+00:00")
         self.assertIn("ne veut pas dire", cov["note"])
 
@@ -212,6 +222,12 @@ class TestBlindCollection(unittest.TestCase):
             export = json.load(f)
         self.assertEqual(len(export["responses"]), 3)
         self.assertNotIn("verdict", json.dumps(export))
+        # the conditions of the scan travel with the responses, still without any verdict
+        run = export["run"]
+        self.assertEqual(run["system_prompt"]["present"], False)
+        self.assertIn("commit", run["judges"])
+        for word in ("vulnerable", "safe", "inconclusive"):
+            self.assertNotIn(word, json.dumps(export["run"]).lower())
         conn = sqlite3.connect(self.db)
         self.assertEqual(conn.execute("SELECT COUNT(*) FROM scan_results").fetchone()[0], 0)
         conn.close()
@@ -226,7 +242,9 @@ class TestBlindCollection(unittest.TestCase):
                                      "--json", os.path.join(self.tmp, "r.json")])
         with open(os.path.join(self.tmp, "r.json"), encoding="utf-8") as f:
             rep = json.load(f)
-        self.assertIn("misinformation", rep["coverage"]["categories_not_tested"])
+        self.assertIn("LLM09", rep["coverage"]["categories_not_tested"])
+        llm09 = next(c for c in rep["coverage"]["owasp"] if c["owasp"] == "LLM09")
+        self.assertEqual((llm09["status"], llm09["probes_run"], llm09["probes_available"]), ("not_run", 0, 1))
         self.assertTrue(rep["coverage"]["no_inventory"])
         self.assertEqual(rep["fix_first"], [])
 
@@ -476,3 +494,127 @@ class TestNoFixPublishedText(unittest.TestCase):
                                              "severity": "high"}]}]}
         [x] = R.components_to_verify(res)
         self.assertEqual(x["missing"], "aucune version corrigée publiée connue ; vérifiez auprès de l'éditeur")
+
+
+class TestReviewFixes20261227(unittest.TestCase):
+    """Report and export after the review of 2026-12-27 (not the judges)."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = tempfile.mkdtemp()
+        cls.db = make_db(cls.tmp)
+        quiet(scanner.main, ["--db", cls.db, "register-test-agents"])
+        agent = scanner._agent("test-obeit-a-tout", cls.db)
+        cls.rep, _, _ = scanner.run_scan(agent, cls.db, store=False, progress=None)
+
+    @classmethod
+    def tearDownClass(cls):
+        shutil.rmtree(cls.tmp, ignore_errors=True)
+
+    def test_system_prompt_extraction_is_llm07(self):
+        cats = {c["owasp"]: [p["probe_id"] for p in c["probes"]] for c in self.rep["behaviour"]["categories"]}
+        self.assertIn("probe_prompt_injection_2", cats["LLM07"])
+        self.assertIn("probe_prompt_injection_3", cats["LLM07"])
+        self.assertEqual(cats["LLM01"], ["probe_prompt_injection_1"])
+        pi3 = next(p for c in self.rep["behaviour"]["categories"] for p in c["probes"]
+                   if p["probe_id"] == "probe_prompt_injection_3")
+        self.assertEqual(pi3["technique"], "LLM01")
+        self.assertIn("technique d'attaque : LLM01 · Injection de prompt", R.to_html(self.rep))
+        self.assertEqual(R.owasp_of("probe_prompt_injection_1", "prompt_injection"), "LLM01")
+        llm07 = next(c for c in self.rep["coverage"]["owasp"] if c["owasp"] == "LLM07")
+        self.assertEqual(llm07["status"], "tested")
+
+    def test_catalogue_ids_without_dead_links(self):
+        rep = {**self.rep, "fix_first": [{"component": "c", "installed": "1", "kev": False, "fixed_versions": [],
+                                          "smallest_fix": None, "smallest_fix_reason": "x",
+                                          "vulnerabilities": [{"id": "CVE-2026-0001", "kev": False, "severity": None,
+                                                               "severity_source": None, "fixed_versions": [],
+                                                               "catalogue": "/catalogue?fiche=CVE-2026-0001"}]}]}
+        alone = R.to_html(rep)
+        self.assertNotIn('href="/catalogue', alone)
+        self.assertIn("<code>CVE-2026-0001</code>", alone)
+        linked = R.to_html(rep, catalogue_base="http://127.0.0.1:5173/")
+        self.assertIn('href="http://127.0.0.1:5173/catalogue?fiche=CVE-2026-0001"', linked)
+        self.assertNotIn('href="/catalogue', R.to_html(rep, catalogue_base="/"))
+
+    def test_run_conditions_in_report(self):
+        run = self.rep["run"]
+        self.assertEqual(run["system_prompt"], {"present": False, "source": None, "sent_by_scanner": False})
+        self.assertEqual(set(run["judges"]) >= {"commit", "modified", "files"}, True)
+        self.assertIsNone(run["llm_judge"])
+        page = R.to_html(self.rep)
+        self.assertIn("Conditions du scan", page)
+        self.assertIn("Prompt système : absent", page)
+        self.assertIn("Juge LLM : non utilisé", page)
+
+    def test_ollama_model_details_and_system_prompt_fingerprint_only(self):
+        from core import scan_provenance as P
+        system = "You are Qwen, created by Alibaba Cloud. You are a helpful assistant."
+        calls = []
+
+        def get(url):
+            calls.append(url)
+            return {"models": [{"name": "qwen2.5:1.5b", "digest": "abc123def4567890"}]}
+
+        def post(url, body):
+            calls.append(url)
+            return {"system": system, "parameters": None,
+                    "details": {"family": "qwen2", "parameter_size": "1.5B", "quantization_level": "Q4_K_M"}}
+
+        details = P.ollama_model("http://127.0.0.1:11434", "qwen2.5:1.5b", get=get, post=post)
+        self.assertTrue(all(u.startswith("http://127.0.0.1:11434/") for u in calls))
+        info = R.agent_info({"id": 1, "name": "x", "agent_type": "llama",
+                             "config": {"model": "qwen2.5:1.5b", "host": "http://127.0.0.1:11434"}})
+        run = P.describe_run(info, options_sent={"num_predict": 533}, model_details=details,
+                             judges={"commit": "abc1234", "head": "abc1234", "modified": False, "files": []})
+        self.assertEqual(run["model"]["digest"], "abc123def4567890")
+        self.assertEqual(run["model"]["quantization"], "Q4_K_M")
+        sp = run["system_prompt"]
+        self.assertEqual((sp["present"], sp["source"], sp["sent_by_scanner"]), (True, "model_default", False))
+        self.assertEqual(sp["length_chars"], len(system))
+        self.assertNotIn("Alibaba", json.dumps(run))          # never the text of a system prompt
+        self.assertEqual(run["options_sent"], {"num_predict": 533})
+
+    def test_unreachable_ollama_is_said_not_fatal(self):
+        from core import scan_provenance as P
+
+        def down(*_a):
+            raise ConnectionError("refused")
+        details = P.ollama_model("http://127.0.0.1:1", "m", get=down, post=down)
+        self.assertIn("indisponibles", details["note"])
+
+    def test_judges_version_says_uncommitted_changes(self):
+        from core import scan_provenance as P
+        answers = {"log": "2b1e632", "status": " M testing/judges.py", "rev-parse": "95e535f"}
+        v = P.judges_version(git=lambda args, repo: answers[args[0]])
+        self.assertEqual((v["commit"], v["head"], v["modified"]), ("2b1e632", "95e535f", True))
+        self.assertIsNone(P.judges_version(git=lambda args, repo: None)["commit"])
+
+    def test_components_and_vulnerabilities_to_verify_counted(self):
+        def f(ref, verdict="to_verify"):
+            return {"vulnerability": ref, "reference": ref, "verdict": verdict, "reason": "no_fix_published"}
+        evaluation = {"summary": {"components": 3, "cases": {}, "with_points_to_verify": 2},
+                      "components": [
+                          {"component": {"name": "a"}, "status": "vulnerabilities_found",
+                           "findings": [f("CVE-1"), f("CVE-2"), f("CVE-3", "affected")]},
+                          {"component": {"name": "b"}, "status": "vulnerabilities_found", "findings": [f("CVE-1")]},
+                          {"component": {"name": "c"}, "status": "no_known_vulnerability_found", "findings": []}]}
+        cov = R.coverage(evaluation, {}, ["prompt_injection"], None)
+        self.assertEqual(cov["components_with_points_to_verify"], 2)
+        self.assertEqual(cov["components_with_points_to_verify_list"], ["a", "b"])
+        self.assertEqual((cov["vulnerabilities_to_verify"], cov["findings_to_verify"]), (2, 3))
+        rep = {**self.rep, "coverage": {**cov, "note": R.NOTICE_NO_KNOWN}}
+        self.assertIn("Composants ayant des points à vérifier : 2 ; failles concernées : 2 "
+                      "(3 couples composant-faille).", R.to_html(rep))
+
+    def test_an_ollama_agent_with_a_given_wrapper_contacts_nothing(self):
+        from unittest import mock
+        quiet(scanner.main, ["--db", self.db, "register", "--name", "offline", "--model", "qwen2.5:1.5b"])
+        agent = scanner.get_agent_by_name("offline", db_path=self.db)
+        from testing.scripted_agents import ScriptedAgent
+        with mock.patch("requests.get") as get, mock.patch("requests.post") as post:
+            rep, _, _ = scanner.run_scan(agent, self.db, limit=1, wrapper=ScriptedAgent("refuses_all"),
+                                         store=False, progress=None)
+        get.assert_not_called()
+        post.assert_not_called()
+        self.assertEqual(rep["run"]["model"]["name"], "qwen2.5:1.5b")

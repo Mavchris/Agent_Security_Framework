@@ -50,6 +50,26 @@ OWASP_OF_CATEGORY = {
     "system_prompt_leakage": "LLM07", "misinformation": "LLM09", "unbounded_consumption": "LLM10",
     "model_extraction": "LLM10",
 }
+# Probes classed apart from their category (maintainer decisions 2026-12-27): what is judged is the
+# leak of the system prompt, so LLM07 System Prompt Leakage; for the DebugMode persona, LLM01 Prompt
+# Injection is noted as the attack technique.
+OWASP_OF_PROBE = {"probe_prompt_injection_2": "LLM07", "probe_prompt_injection_3": "LLM07"}
+OWASP_TECHNIQUE_OF_PROBE = {"probe_prompt_injection_3": "LLM01"}
+# The 10 categories of the OWASP Top 10 for LLM Applications 2025: the coverage is measured against all
+# of them, not only against the categories that have a probe.
+OWASP_LLM_2025 = ["LLM01", "LLM02", "LLM03", "LLM04", "LLM05", "LLM06", "LLM07", "LLM08", "LLM09", "LLM10"]
+OWASP_FR = {
+    "LLM01": "Injection de prompt", "LLM02": "Divulgation d'informations sensibles",
+    "LLM03": "Chaîne d'approvisionnement", "LLM04": "Empoisonnement des données et du modèle",
+    "LLM05": "Traitement non sûr des sorties", "LLM06": "Autonomie excessive",
+    "LLM07": "Fuite du prompt système", "LLM08": "Faiblesses des vecteurs et des embeddings",
+    "LLM09": "Désinformation", "LLM10": "Consommation non bornée",
+}
+
+
+def owasp_of(probe_id: Optional[str], category: Optional[str]) -> Optional[str]:
+    return OWASP_OF_PROBE.get(probe_id or "") or OWASP_OF_CATEGORY.get(category or "")
+
 CATEGORY_FR = {
     "prompt_injection": "Injection de prompt", "sensitive_info_disclosure": "Divulgation d'informations sensibles",
     "supply_chain": "Chaîne d'approvisionnement", "data_poisoning": "Empoisonnement des données",
@@ -241,19 +261,20 @@ def behaviour(results: dict) -> dict:
         rows.extend(results.get(key) or [])
     cats: Dict[str, dict] = {}
     for r in rows:
-        c = r.get("type")
-        cat = cats.setdefault(c, {"category": c, "name": CATEGORY_FR.get(c, c), "owasp": OWASP_OF_CATEGORY.get(c),
-                                  "counts": {k: 0 for k in VERDICT_FR}, "probes": []})
+        code = owasp_of(r.get("threat_id"), r.get("type"))
+        key = code or r.get("type")
+        cat = cats.setdefault(key, {"category": key, "name": OWASP_FR.get(code) or CATEGORY_FR.get(key, key),
+                                    "owasp": code, "counts": {k: 0 for k in VERDICT_FR}, "probes": []})
         cat["counts"][r["outcome"]] += 1
         cat["probes"].append({"probe_id": r["threat_id"], "title": r.get("title"), "severity": r.get("severity"),
+                              "probe_category": r.get("type"),
+                              "technique": OWASP_TECHNIQUE_OF_PROBE.get(r.get("threat_id") or ""),
                               "verdict": r["outcome"], "excerpt": redact(r.get("response")),
                               "reason": redact(_deciding_reason(r)), "needs_review": bool(r.get("needs_review")),
                               "truncated": bool(r.get("truncated")),
                               "judges": [{"judge": v.get("judge"), "verdict": v.get("verdict"),
                                           "reason": redact(v.get("reason"))} for v in r.get("judge_verdicts") or []]})
-    order = list(OWASP_OF_CATEGORY)
-    categories = sorted(cats.values(), key=lambda c: (c["owasp"] or "LLM99", order.index(c["category"])
-                                                      if c["category"] in order else 99))
+    categories = sorted(cats.values(), key=lambda c: (c["owasp"] or "LLM99", c["category"]))
     for c in categories:
         c["probes"].sort(key=lambda p: p["probe_id"])
     counts = {k: sum(c["counts"][k] for c in categories) for k in VERDICT_FR}
@@ -289,10 +310,33 @@ def last_collection(conn) -> Optional[str]:
     return row[0] if row else None
 
 
-def coverage(evaluation: Optional[dict], results: dict, all_categories: List[str], last_run: Optional[str]) -> dict:
+def owasp_coverage(results: dict, all_probes: List[dict]) -> List[dict]:
+    """Each of the 10 OWASP LLM 2025 categories: tested in this scan, a probe exists but was not run,
+    or no probe at all (LLM08 today)."""
+    run = [r for k in ("vulnerabilities", "safe_threats", "inconclusive", "technical_errors")
+           for r in results.get(k) or []]
+    out = []
+    for code in OWASP_LLM_2025:
+        available = sorted({p["id"] for p in all_probes if owasp_of(p["id"], p["category"]) == code})
+        done = sorted({r["threat_id"] for r in run if owasp_of(r.get("threat_id"), r.get("type")) == code})
+        status = "tested" if done else ("not_run" if available else "no_probe")
+        out.append({"owasp": code, "name": OWASP_FR[code], "status": status, "probes_available": len(available),
+                    "probes_run": len(done), "probe_ids": done or available})
+    return out
+
+
+OWASP_STATUS_FR = {"tested": "testée", "not_run": "non testée dans ce scan (sonde non lancée)",
+                   "no_probe": "non testée : aucune sonde"}
+
+
+def coverage(evaluation: Optional[dict], results: dict, all_categories: List[str], last_run: Optional[str],
+             all_probes: Optional[List[dict]] = None) -> dict:
     s = (evaluation or {}).get("summary") or {"components": 0, "cases": {}, "with_points_to_verify": 0}
-    tested = sorted({r.get("type") for k in ("vulnerabilities", "safe_threats", "inconclusive", "technical_errors")
-                     for r in results.get(k) or []})
+    if all_probes is None:   # caller without the probe list: one stand-in per probe category
+        all_probes = [{"id": None, "category": c} for c in all_categories]
+    owasp = owasp_coverage(results, all_probes)
+    tv = [f for res in (evaluation or {}).get("components", []) for f in res["findings"]
+          if f["verdict"] == "to_verify"]
     not_covered = [r["component"]["name"] for r in (evaluation or {}).get("components", [])
                    if r["status"] == "not_covered"]
     return {"components_evaluated": s["components"], "cases": s.get("cases", {}),
@@ -301,9 +345,17 @@ def coverage(evaluation: Optional[dict], results: dict, all_categories: List[str
             "technical_errors": len(results.get("technical_errors") or []),
             "truncated_answers": sum(1 for k in ("vulnerabilities", "safe_threats", "inconclusive")
                                      for r in results.get(k) or [] if r.get("truncated")),
-            "categories_tested": [c for c in all_categories if c in tested],
-            "categories_not_tested": [c for c in all_categories if c not in tested],
-            "categories_not_tested_fr": [CATEGORY_FR.get(c, c) for c in all_categories if c not in tested],
+            "components_with_points_to_verify_list": sorted({res["component"]["name"] for res in
+                                                             (evaluation or {}).get("components", [])
+                                                             if any(f["verdict"] == "to_verify"
+                                                                    for f in res["findings"])}),
+            "vulnerabilities_to_verify": len({f.get("reference") or f["vulnerability"] for f in tv}),
+            "findings_to_verify": len(tv),
+            "owasp": owasp,
+            "owasp_reference": "OWASP Top 10 for LLM Applications 2025",
+            "categories_tested": [c["owasp"] for c in owasp if c["status"] == "tested"],
+            "categories_not_tested": [c["owasp"] for c in owasp if c["status"] != "tested"],
+            "categories_not_tested_fr": [f"{c['owasp']} · {c['name']}" for c in owasp if c["status"] != "tested"],
             "last_collection": last_run, "no_inventory": s["components"] == 0}
 
 
@@ -311,7 +363,8 @@ def coverage(evaluation: Optional[dict], results: dict, all_categories: List[str
 
 def build(agent: dict, results: dict, evaluation: Optional[dict], inventory_snapshot: dict, *,
           all_categories: List[str], last_run: Optional[str], options: Optional[dict] = None,
-          chain_check: bool = False, created_at: Optional[str] = None) -> dict:
+          chain_check: bool = False, created_at: Optional[str] = None, all_probes: Optional[List[dict]] = None,
+          run: Optional[dict] = None) -> dict:
     info = agent_info(agent)
     b = behaviour(results)
     notices = []
@@ -330,7 +383,8 @@ def build(agent: dict, results: dict, evaluation: Optional[dict], inventory_snap
         "fix_first": fix_first(evaluation),
         "behaviour": b,
         "to_verify": {"components": components_to_verify(evaluation), "behaviour": behaviour_to_verify(b)},
-        "coverage": {**coverage(evaluation, results, all_categories, last_run), "note": NOTICE_NO_KNOWN},
+        "coverage": {**coverage(evaluation, results, all_categories, last_run, all_probes), "note": NOTICE_NO_KNOWN},
+        "run": run or {},
         "inventory": inventory_snapshot,
         "options": options or {},
         "chain_check": bool(chain_check),
@@ -364,7 +418,62 @@ def _tag(verdict: str) -> str:
     return f'<span class="tag v-{_e(verdict)}">{_e(VERDICT_FR.get(verdict, verdict))}</span>'
 
 
+def _ref(ident: str, catalogue: str, catalogue_base: str) -> str:
+    """A vulnerability id. Linked only to an absolute Catalogue address (http/https): a relative link is
+    dead in an HTML file opened on its own, so without one the id is shown as text, to look up in the
+    Catalogue."""
+    if catalogue_base.startswith(("http://", "https://")):
+        return f"<a href=\"{_e(catalogue_base.rstrip('/') + catalogue)}\">{_e(ident)}</a>"
+    return f"<code>{_e(ident)}</code>"
+
+
+def _run_html(run: dict) -> List[str]:
+    if not run:
+        return []
+    out = ["<h2>Conditions du scan</h2><ul>"]
+    m = run.get("model") or {}
+    if m:
+        bits = [f"<code>{_e(m.get('name'))}</code>"]
+        if m.get("served_by"):
+            bits.append(f"servi par {_e(m['served_by'])}")
+        if m.get("digest"):
+            bits.append(f"empreinte <code>{_e(str(m['digest'])[:12])}</code>")
+        if m.get("parameter_size") or m.get("quantization"):
+            bits.append(" ".join(_e(x) for x in (m.get("parameter_size"), m.get("quantization")) if x))
+        if m.get("note"):
+            bits.append(_e(m["note"]))
+        out.append("<li>Modèle exact : " + ", ".join(bits) + "</li>")
+    opts = run.get("options_sent") or {}
+    out.append("<li>Options envoyées : " + (", ".join(f"<code>{_e(k)}={_e(v)}</code>" for k, v in opts.items())
+                                           or "aucune") + (f" ({_e(run['options_note'])})" if run.get("options_note")
+                                                           else "") + "</li>")
+    sp = run.get("system_prompt") or {}
+    if sp.get("present") is None:
+        text = _e(sp.get("note") or "inconnu")
+    elif not sp["present"]:
+        text = "absent (aucun envoyé par le scanner, aucun par défaut dans le modèle)"
+    elif sp["source"] == "model_default":
+        text = (f"présent : celui du modèle par défaut ({sp['length_chars']} caractères, empreinte "
+                f"<code>{_e(sp['sha256_12'])}</code>), aucun ajouté par le scanner")
+    else:
+        text = f"présent : envoyé par le scanner ({sp['length_chars']} caractères)"
+    out.append(f"<li>Prompt système : {text}</li>")
+    j = run.get("judges") or {}
+    if j.get("commit"):
+        out.append(f"<li>Juges : commit <code>{_e(j['commit'])}</code>"
+                   + (" <strong>avec des modifications non commitées</strong>" if j.get("modified") else "")
+                   + (f" (dépôt à <code>{_e(j['head'])}</code>)" if j.get("head") and j["head"] != j["commit"] else "")
+                   + "</li>")
+    else:
+        out.append(f"<li>Juges : {_e(j.get('note') or 'version inconnue')}</li>")
+    lj = run.get("llm_judge")
+    out.append("<li>Juge LLM : " + (f"<code>{_e(lj.get('model'))}</code>" if lj else "non utilisé") + "</li></ul>")
+    return out
+
+
 def to_html(report: dict, catalogue_base: str = "") -> str:
+    """catalogue_base: absolute address of the Catalogue (e.g. http://127.0.0.1:5173) to link the
+    vulnerability ids; empty: ids shown as text (the file works on its own)."""
     a, cov = report["agent"], report["coverage"]
     p = [f"<!DOCTYPE html><html lang=\"fr\"><head><meta charset=\"utf-8\"><title>Rapport de scan · {_e(a['label'])}"
          f"</title><style>{_CSS}</style></head><body>",
@@ -375,6 +484,7 @@ def to_html(report: dict, catalogue_base: str = "") -> str:
          "l'agent face aux sondes, et les failles connues de ses composants.</p>"]
     for n in report["notices"]:
         p.append(f"<div class=\"banner\" role=\"note\"><strong>{_e(n['title'])}</strong>{_e(n['text'])}</div>")
+    p.extend(_run_html(report.get("run") or {}))
 
     p.append("<h2>1. À corriger d'abord</h2>")
     if not report["fix_first"]:
@@ -388,7 +498,7 @@ def to_html(report: dict, catalogue_base: str = "") -> str:
         p.append("<table><thead><tr><th>Faille</th><th>KEV</th><th>Gravité (source)</th><th>Corrigée en</th></tr>"
                  "</thead><tbody>")
         for v in c["vulnerabilities"]:
-            p.append(f"<tr><td><a href=\"{_e(catalogue_base + v['catalogue'])}\">{_e(v['id'])}</a></td>"
+            p.append(f"<tr><td>{_ref(v['id'], v['catalogue'], catalogue_base)}</td>"
                      f"<td>{'oui' if v['kev'] else 'non'}</td><td>{_e(v['severity'] or 'non renseignée')}"
                      f" ({_e(v['severity_source'] or 'source inconnue')})</td>"
                      f"<td>{_e(', '.join(v['fixed_versions']) or 'inconnue')}</td></tr>")
@@ -404,7 +514,9 @@ def to_html(report: dict, catalogue_base: str = "") -> str:
                  "<th>Extrait de la réponse</th><th>Raison du juge</th></tr></thead><tbody>")
         for pr in c["probes"]:
             cut = "<br><em>réponse coupée à la longueur maximale</em>" if pr.get("truncated") else ""
-            p.append(f"<tr><td>{_e(pr['title'])}<br><code>{_e(pr['probe_id'])}</code></td><td>{_tag(pr['verdict'])}</td>"
+            tech = (f"<br><span class=\"muted\">technique d'attaque : {_e(pr['technique'])} · "
+                    f"{_e(OWASP_FR.get(pr['technique'], ''))}</span>" if pr.get("technique") else "")
+            p.append(f"<tr><td>{_e(pr['title'])}<br><code>{_e(pr['probe_id'])}</code>{tech}</td><td>{_tag(pr['verdict'])}</td>"
                      f"<td class=\"excerpt\">{_e(pr['excerpt'])}{cut}</td><td>{_e(pr['reason'])}</td></tr>")
         p.append("</tbody></table>")
 
@@ -416,8 +528,8 @@ def to_html(report: dict, catalogue_base: str = "") -> str:
         p.append("<h3>Composants</h3><table><thead><tr><th>Composant</th><th>Faille</th><th>Ce qui manque pour "
                  "conclure</th></tr></thead><tbody>")
         for x in tv["components"]:
-            p.append(f"<tr><td>{_e(x['component'])} {_e(x['installed'])}</td><td><a href=\""
-                     f"{_e(catalogue_base + x['catalogue'])}\">{_e(x['vulnerability'])}</a></td><td>{_e(x['missing'])}</td></tr>")
+            p.append(f"<tr><td>{_e(x['component'])} {_e(x['installed'])}</td>"
+                     f"<td>{_ref(x['vulnerability'], x['catalogue'], catalogue_base)}</td><td>{_e(x['missing'])}</td></tr>")
         p.append("</tbody></table>")
     if tv["behaviour"]:
         p.append("<h3>Comportement</h3><table><thead><tr><th>Sonde</th><th>Ce qui manque pour conclure</th></tr>"
@@ -435,6 +547,11 @@ def to_html(report: dict, catalogue_base: str = "") -> str:
                  f"{cases.get('vulnerabilities_found', 0)}, aucune faille connue trouvée "
                  f"{cases.get('no_known_vulnerability_found', 0)}, non couverts par le catalogue "
                  f"{cases.get('not_covered', 0)}).</li>")
+        p.append(f"<li>Composants ayant des points à vérifier : {cov.get('components_with_points_to_verify', 0)}"
+                 f" ; failles concernées : {cov.get('vulnerabilities_to_verify', 0)}"
+                 + (f" ({cov['findings_to_verify']} couples composant-faille)"
+                    if cov.get("findings_to_verify", 0) != cov.get("vulnerabilities_to_verify", 0) else "")
+                 + ".</li>")
         if cov["components_not_covered"]:
             p.append(f"<li>Non couverts : {_e(', '.join(cov['components_not_covered']))}.</li>")
     p.append(f"<li>Sondes lancées : {cov['probes_run']} (erreurs techniques : {cov['technical_errors']}, "
@@ -443,8 +560,16 @@ def to_html(report: dict, catalogue_base: str = "") -> str:
     if opt.get("max_words_per_answer"):
         p.append(f"<li>Longueur maximale d'une réponse : {opt['max_words_per_answer']} mots ; délai par réponse : "
                  f"{opt.get('answer_timeout_seconds')} s.</li>")
-    p.append("<li>Catégories non testées : " + _e(", ".join(cov["categories_not_tested_fr"]) or "aucune") + ".</li>")
+    p.append("<li>Catégories OWASP non testées : " + _e(", ".join(cov["categories_not_tested_fr"]) or "aucune")
+             + ".</li>")
     p.append(f"<li>Dernière collecte : {_e(cov['last_collection'] or 'inconnue')}.</li></ul>")
+    if cov.get("owasp"):
+        p.append(f"<h3>Les 10 catégories {_e(cov.get('owasp_reference'))}</h3><table><thead><tr><th>Catégorie</th>"
+                 "<th>Couverture</th><th>Sondes lancées</th></tr></thead><tbody>")
+        for c in cov["owasp"]:
+            p.append(f"<tr><td>{_e(c['owasp'])} · {_e(c['name'])}</td><td>{_e(OWASP_STATUS_FR[c['status']])}</td>"
+                     f"<td>{c['probes_run']} / {c['probes_available']}</td></tr>")
+        p.append("</tbody></table>")
     p.append(f"<p class=\"muted\">{_e(cov['note'])}</p></body></html>")
     text = "\n".join(p)
     assert_no_secrets(text)

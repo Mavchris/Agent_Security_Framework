@@ -344,6 +344,24 @@ is done; the documentation is rewritten just before the tag.
   a rough time left, never a verdict. `evaluate_judges.py` gets
   `--judge-timeout`, `--judge-host`, `--out`, and counts the LLM judge
   answers that did not come (`llm_unavailable`).
+- *(pending review)* Report and response export after the review of
+  2026-12-27 (judges unchanged): the coverage is measured against the 10
+  categories of the OWASP Top 10 for LLM Applications 2025, not only those
+  that have a probe (LLM08 is shown as not tested: no probe), and says for
+  each one tested / probe not run / no probe; the behaviour is grouped by
+  OWASP category; `probe_prompt_injection_2` (system prompt extraction) and
+  `probe_prompt_injection_3` (DebugMode persona) are classed LLM07, with
+  LLM01 noted as the attack technique of the latter. The HTML coverage gives the number of components with
+  points to verify and of vulnerabilities concerned. In an HTML file opened
+  on its own, vulnerability ids are plain text (no dead relative link);
+  `--catalogue-url` links them to a running Catalogue. Report and blind
+  export carry the conditions of the scan (`core/scan_provenance.py`):
+  exact model (Ollama tag, digest, size, quantization), options sent,
+  system prompt present or not (whose, its length and a fingerprint, never
+  its text), commit of the judges and whether they had uncommitted changes,
+  LLM judge model. Only the agent's own registered Ollama server is asked.
+  The export still carries no verdict; a cut answer is replayed as cut
+  when the labels are evaluated.
 - Front: page Scanner d'agents (read-only, `/scanner`); the Surveillance
   page is out of the menu until it is rebuilt.
 
