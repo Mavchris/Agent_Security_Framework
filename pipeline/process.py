@@ -35,7 +35,7 @@ from scrapers.kev_scraper import KEVScraper
 from scrapers.osv_scraper import OSVScraper
 from core.kev import enrich_kev
 from core.classifier import ImprovedThreatClassifier
-from core.relevance import assess_relevance
+from core.relevance import assess_relevance, flag_identifier_only
 from core.data_quality import (
     MAX_DESCRIPTION_CHARS, SYNTHETIC_SOURCES, canonical_id, ensure_columns, link_duplicates,
     coherent_severity, normalize_severity, parse_aliases, parse_cvss_score, published_with_precision, item_type_for,
@@ -726,6 +726,8 @@ def _run_pipeline(include_synthetic=False, only=None, nvd_since=None, nvd_max_re
             kev_stats = enrich_kev(conn, kev_entries, reset_missing=not test_limit)
             print(f"   KEV: {kev_stats['matched_rows']} rows known exploited "
                   f"({kev_stats['changed_rows']} changed) from {kev_stats['kev_entries']} entries")
+        # relevant only through "LLM" in a file name, path or identifier: kept, marked to review
+        flag_identifier_only(conn, new_ids)
         dup_stats = link_duplicates(conn)
         conn.commit()
     except BaseException:

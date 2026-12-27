@@ -257,6 +257,9 @@ export const RELEVANCE_PATTERNS: Pattern[] = [
     fr: () => 'Technique ATLAS reprise d’ATT&CK, sans terme d’IA explicite.' },
   { sources: ["'weak_term_only:' + ','.join(weak)"], re: /^weak_term_only:(.*)$/s,
     fr: (m) => `Seulement des termes d’IA faibles (${quotedTerms(m[1]!)}) : à arbitrer par la classification de la partie 4.` },
+  { sources: ["f\"'llms' only in a name that is not AI ({', '.join(not_ai)}), no other AI term\""],
+    re: /^'llms' only in a name that is not AI \((.*)\), no other AI term$/s,
+    fr: (m) => `« llms » n’apparaît que dans un nom sans rapport avec l’IA (${m[1]!}), sans autre terme d’IA.` },
   { sources: ["'no explicit AI term'"], re: /^no explicit AI term$/, fr: () => 'Aucun terme d’IA explicite dans le texte.' },
 ];
 

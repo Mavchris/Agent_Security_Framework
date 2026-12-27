@@ -85,6 +85,7 @@
         "'ATLAS technique inherited from ATT&CK, no explicit AI term'",
         "'no explicit AI term'",
         "'weak_term_only:' + ','.join(weak)",
+        "f\"'llms' only in a name that is not AI ({', '.join(not_ai)}), no other AI term\"",
         "f\"trusted source: listed AI package {', '.join(listed[:3])}\"",
         "f\"two weak AI terms: {', '.join(weak)}\"",
         "f\"weak AI term + 'AI': {', '.join(weak)}\"",

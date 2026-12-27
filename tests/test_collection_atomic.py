@@ -133,6 +133,23 @@ class TestWithheldRows(_Run):
         self.assertIn("ArXiv", r["failed_sources"])
 
 
+class TestIdentifierOnlyMarkerAtCollection(_Run):
+    def test_new_row_relevant_only_through_a_file_name_is_marked(self):
+        from pipeline.process import run_pipeline
+        threats = {"NVDScraper": [_make_threat("NVD", 1, threat_id="NVD-CVE-2026-8888", severity="high",
+                                               severity_source="cvss", published="2026-11-03", cwe_ids=["CWE-89"],
+                                               description="SQL injection in the file ~/llm.php of a plugin.")]}
+        with _mocked_scrapers(threats), patch("core.enrichment.time.sleep"):
+            run_pipeline(db_path=self.db, enrich_get=fake_get)
+        c = sqlite3.connect(self.db)
+        try:
+            relevant, flags = c.execute("SELECT ai_relevant, record_flags FROM threats "
+                                        "WHERE threat_id = 'NVD-CVE-2026-8888'").fetchone()
+        finally:
+            c.close()
+        self.assertEqual((relevant, flags), (1, '["relevance_review"]'))
+
+
 class TestOneTransaction(_Run):
     def test_enriched_before_duplicates_are_linked(self):
         from core import data_quality

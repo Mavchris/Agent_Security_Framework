@@ -30,11 +30,12 @@ sys.path.insert(0, ROOT)
 
 from core.db_backup import backup_db  # noqa: E402
 from core.data_quality import ensure_columns  # noqa: E402
-from core.relevance import assess_relevance  # noqa: E402
+from core.relevance import assess_relevance, flag_identifier_only  # noqa: E402
 
 
 def run(conn):
-    """Recompute on an open connection. Returns (per_source, changes)."""
+    """Recompute on an open connection. Returns (per_source, changes, marked): marked = the rows given
+    the relevance_review marker now."""
     ensure_columns(conn)
     conn.row_factory = sqlite3.Row
     rows = [dict(r) for r in conn.execute(
@@ -61,8 +62,10 @@ def run(conn):
         if old != new or r["relevance_reason"] != reason:
             conn.execute("UPDATE threats SET ai_relevant = ?, relevance_reason = ? WHERE id = ?",
                          (new, reason, r["id"]))
+    # relevant only through "LLM" in a file name, path or identifier: relevance_review (2026-12-27)
+    marked = flag_identifier_only(conn)
     conn.commit()
-    return dict(per_source), changes
+    return dict(per_source), changes, marked
 
 
 def recompute(db_path, apply=False, log_dir=None):
@@ -81,7 +84,7 @@ def recompute(db_path, apply=False, log_dir=None):
         target = backup_db(db_path, target)
     conn = sqlite3.connect(target)
     try:
-        per_source, changes = run(conn)
+        per_source, changes, marked = run(conn)
         reasons = dict(conn.execute(
             "SELECT CASE WHEN relevance_reason LIKE 'explicit AI term%' THEN 'explicit AI term' "
             "ELSE relevance_reason END, COUNT(*) FROM threats GROUP BY 1 ORDER BY 2 DESC").fetchall())
@@ -89,6 +92,7 @@ def recompute(db_path, apply=False, log_dir=None):
     finally:
         conn.close()
     report.update({
+        "marked_relevance_review": marked,
         "rows": total,
         "rows_changed": len(changes),
         "per_source": per_source,
@@ -114,6 +118,8 @@ def print_report(rep):
         print("(ran on a temporary copy - the database was NOT modified; use --apply to run it)\n")
     else:
         print(f"Backup: {rep['backup']}\nChange log: {rep['log']}\n")
+    print(f"Marked relevance_review now (relevant only through 'LLM' in a file name, path or identifier): "
+          f"{len(rep['marked_relevance_review'])}")
     print(f"{rep['rows']} rows, {rep['rows_changed']} change ai_relevant, none deleted. "
           f"Relevant after: {rep['relevant_after']}\n")
     print(f"  {'source':<14} {'rows':>6} {'0->1':>6} {'1->0':>6} {'same':>6} {'relevant after':>15}")

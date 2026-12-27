@@ -14,7 +14,14 @@ How it decides, in order:
      X at Anthropic") - an AI term found only there doesn't count.
   2. Look for an explicit AI term in what remains (title, description and
      their translations), always on word boundaries: "LLM" never matches
-     "LifterLMS" or "LLMNR". Ambiguous words only count with AI context
+     "LifterLMS" or "LLMNR". Three names that contain "llms" but name no AI
+     system never count (maintainer rule 2026-12-27): the llms.txt file
+     (and llms-full.txt), identifiers starting with "llms_" (the LifterLMS
+     plugin's functions: llms_get_template, llms_delete_cert) and the
+     LifterLMS name itself. "LLM" inside any other file name, path or
+     identifier ("llm.php", "src/LLM/utils.ts", "/llm/job") still counts,
+     but a relevant row whose ONLY AI signal is such an occurrence gets the
+     relevance_review marker (flag_identifier_only). Ambiguous words only count with AI context
      ("jailbreak" also means rooting a phone; "Gemini" is also an
      exchange; "agent" alone is never enough).
   3. Otherwise, a trusted source signal: the CVE source is queried by AI
@@ -212,6 +219,76 @@ def strip_tool_use(text: str) -> Tuple[str, int]:
     return " ".join(kept), dropped
 
 
+# Names that contain "llms" and name no AI system (2026-12-27): never an AI term.
+NOT_AI_LLM_NAMES = {
+    "llms.txt": re.compile(r"(?<![a-z0-9])llms(-full)?\.txt(?![a-z0-9])", re.IGNORECASE),
+    "llms_": re.compile(r"(?<![a-z0-9])llms_\w+", re.IGNORECASE),
+    "lifterlms": re.compile(r"(?<![a-z0-9])lifter[- ]?lms\w*", re.IGNORECASE),
+}
+
+# "LLM" / "LLMs" glued to a dot, slash, backslash or underscore next to a letter or digit: part of a
+# file name, path or identifier. A hyphen does not count ("LLM-based", "anything-llm"); a slash
+# that only follows is prose ("LLMs/agents").
+_LLM_IDENTIFIER_RE = re.compile(
+    r"(?:(?<=[a-z0-9][./\\_])|(?<=[./\\_]))llms?(?![a-z0-9])(?:[./\\_][a-z0-9][\w.]*)?"
+    r"|(?<![a-z0-9])llms?(?=[.\\_][a-z0-9])",
+    re.IGNORECASE)
+
+
+def mask_not_ai_names(text: str) -> Tuple[str, List[str]]:
+    """Text with llms.txt, llms_* and LifterLMS blanked; the names found."""
+    found = []
+    for name, regex in NOT_AI_LLM_NAMES.items():
+        text, n = regex.subn(" ", text)
+        if n:
+            found.append(name)
+    return text, found
+
+
+def identifier_only(threat: Dict) -> bool:
+    """Relevant only through "LLM" in a file name, path or identifier: with those occurrences
+    blanked, the row would not be relevant (the relevance_review marker, 2026-12-27)."""
+    relevant, _ = assess_relevance(threat)
+    if not relevant:
+        return False
+    text, _ = strip_tool_use(_text(threat))
+    text, _ = mask_not_ai_names(text)
+    if not _LLM_IDENTIFIER_RE.search(text):
+        return False
+    masked = {**threat, "title": _LLM_IDENTIFIER_RE.sub(" ", threat.get("title") or ""),
+              "description": _LLM_IDENTIFIER_RE.sub(" ", threat.get("description") or ""),
+              "title_translated": _LLM_IDENTIFIER_RE.sub(" ", threat.get("title_translated") or ""),
+              "description_translated": _LLM_IDENTIFIER_RE.sub(" ", threat.get("description_translated") or "")}
+    return not assess_relevance(masked)[0]
+
+
+def flag_identifier_only(conn, threat_ids=None) -> List[str]:
+    """Add relevance_review to the relevant rows whose only AI signal is "LLM" in a file name, path or
+    identifier (all non-synthetic rows, or threat_ids). Only adds: a marker set by hand is never removed.
+    Returns the threat_ids marked now."""
+    from core.data_quality import add_flag
+    cols = "id, threat_id, source, title, description, title_translated, description_translated, " \
+           "detection_keywords, record_flags"
+    sql = f"SELECT {cols} FROM threats WHERE COALESCE(is_synthetic, 0) = 0 AND ai_relevant = 1"
+    args = ()
+    if threat_ids is not None:
+        ids = list(threat_ids)
+        if not ids:
+            return []
+        sql += f" AND threat_id IN ({','.join('?' * len(ids))})"
+        args = tuple(ids)
+    names = [c.strip() for c in cols.split(",")]
+    marked = []
+    for row in conn.execute(sql, args).fetchall():
+        r = dict(zip(names, row))
+        if "relevance_review" in (r["record_flags"] or "") or not identifier_only(r):
+            continue
+        conn.execute("UPDATE threats SET record_flags = ? WHERE id = ?",
+                     (add_flag(r["record_flags"], "relevance_review"), r["id"]))
+        marked.append(r["threat_id"])
+    return marked
+
+
 def find_ai_term(text: str):
     """First explicit AI term in text (word boundaries), or None."""
     m = _AI_RE.search(text)
@@ -235,6 +312,7 @@ def assess_relevance(threat: Dict) -> Tuple[bool, str]:
     """(relevant, reason) for a threat dict (title, description, their
     translations, source)."""
     text, dropped = strip_tool_use(_text(threat))
+    text, not_ai = mask_not_ai_names(text)
     term = find_ai_term(text)
     if term:
         return True, f"explicit AI term: {term!r}"
@@ -254,6 +332,8 @@ def assess_relevance(threat: Dict) -> Tuple[bool, str]:
         return False, "AI mentioned only as a development tool or in a credit line"
     if source == "MITRE ATLAS" and inherited_from_attack(threat):
         return False, "ATLAS technique inherited from ATT&CK, no explicit AI term"
+    if not_ai and not weak:
+        return False, f"'llms' only in a name that is not AI ({', '.join(not_ai)}), no other AI term"
     if weak:
         # Distinct, queryable reason (relevance_reason LIKE 'weak_term_only:%'):
         # these rows are left for the part-4 LLM classification to arbitrate.

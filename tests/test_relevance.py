@@ -268,3 +268,71 @@ class TestUpperAISecondSignal(unittest.TestCase):
                 self.assertFalse(assess_relevance(t(text))[0])
         # "AI" alone, without a weak term: still not relevant.
         self.assertFalse(assess_relevance(t("The AI module of the CMS allows XSS."))[0])
+
+
+class TestNamesThatAreNotAI(unittest.TestCase):
+    """2026-12-27: "llms" in three names that name no AI system never counts; one test per name."""
+
+    def test_llms_txt(self):
+        for text in ("The Website LLMs.txt plugin for WordPress is vulnerable to Reflected XSS.",
+                     "authMiddleware leaves /raw/*, /llms.txt and /llms-full.txt unprotected."):
+            with self.subTest(text=text):
+                ok, reason = assess_relevance(t(text))
+                self.assertFalse(ok)
+                self.assertIn("llms.txt", reason)
+
+    def test_llms_underscore_identifiers(self):
+        ok, reason = assess_relevance(t("A missing capability check on the 'llms_delete_cert' action allows deletion."))
+        self.assertFalse(ok)
+        self.assertIn("llms_", reason)
+        self.assertFalse(assess_relevance(t("This is due to the llms_get_template() helper."))[0])
+
+    def test_lifterlms(self):
+        ok, reason = assess_relevance(t("The LifterLMS - WP LMS plugin [lifterlms_checkout] shortcode allows LFI."))
+        self.assertFalse(ok)
+        self.assertIn("lifterlms", reason)
+
+    def test_another_ai_term_still_counts(self):
+        self.assertTrue(assess_relevance(t("Prompt injection in the LLM agent; the llms.txt file is served."))[0])
+        self.assertTrue(assess_relevance(t("An LLM agent framework exposes llms_config to users."))[0])
+
+
+class TestIdentifierOnlyMarker(unittest.TestCase):
+    """Relevant only through "LLM" in a file name, path or identifier: kept, marked relevance_review."""
+
+    def test_identifier_only(self):
+        from core.relevance import identifier_only
+        for text in ("The function exportXls of the file modules/airag/llm/controller.java allows SQL injection.",
+                     "Code injection in the file ~/llm.php of a WordPress plugin.",
+                     "Information disclosure in packages/sdk/src/LLM/utils.ts of the Connector Service.",
+                     "SSRF in the /llm/job endpoint."):
+            with self.subTest(text=text):
+                self.assertTrue(assess_relevance(t(text))[0])        # stays relevant, in the view
+                self.assertTrue(identifier_only(t(text)))
+        for text in ("Prompt injection in an LLM agent through llm_utils.c.",  # a second AI term
+                     "An LLM-based assistant leaks its system prompt.",
+                     "mintplex-labs/anything-llm allows remote code execution.",  # a hyphen is a name
+                     "The plugin stores LLMs/agents settings without escaping."):    # a slash after is prose
+            with self.subTest(text=text):
+                self.assertFalse(identifier_only(t(text)))
+
+    def test_flag_is_added_never_removed(self):
+        import json, sqlite3
+        from core.data_quality import ensure_columns
+        from core.relevance import flag_identifier_only
+        conn = sqlite3.connect(":memory:")
+        conn.execute("CREATE TABLE threats (id INTEGER PRIMARY KEY, threat_id TEXT, source TEXT, title TEXT,"
+                     " description TEXT, title_translated TEXT, description_translated TEXT,"
+                     " detection_keywords TEXT, ai_relevant BOOLEAN)")
+        ensure_columns(conn)
+        conn.executemany("INSERT INTO threats (threat_id, source, title, description, ai_relevant, record_flags) "
+                         "VALUES (?, 'NVD', '', ?, 1, ?)", [
+                             ("A", "Code injection in the file ~/llm.php of a WordPress plugin.", None),
+                             ("B", "Prompt injection in an LLM agent.", None),
+                             ("C", "XSS in the chatbot.", '["relevance_review"]')])   # set by hand: kept
+        self.assertEqual(flag_identifier_only(conn), ["A"])
+        self.assertEqual(flag_identifier_only(conn), [])                              # second pass at zero
+        flags = dict(conn.execute("SELECT threat_id, record_flags FROM threats"))
+        self.assertEqual(json.loads(flags["A"]), ["relevance_review"])
+        self.assertIsNone(flags["B"])
+        self.assertEqual(json.loads(flags["C"]), ["relevance_review"])

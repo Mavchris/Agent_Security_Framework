@@ -218,6 +218,13 @@ is done; the documentation is rewritten just before the tag.
   group classification below, 14 new groups, none lost), KEV 11
   unchanged; 148 GHSA/NVD rows leave the view, each replaced by its EUVD
   twin as the reference of the same group.
+- *(pending review)* Relevance: "llms" in the llms.txt file, in `llms_`
+  identifiers or in the LifterLMS name is never an AI term (one test per
+  name). Applied: 8 rows no longer relevant (5 groups leave the default
+  view: 4 599 -> 4 594), the frozen relevance set loses no expected row.
+  A row relevant only through "LLM" in another file name, path or
+  identifier stays in the view, marked `relevance_review` (23 rows, 19 in
+  the view), at collection time too.
 - *(pending review)* A duplicate group shows the most precise
   classification of its rows: when the reference is generic on the AI
   category (OWASP LLM) or the agent risk (OWASP Agentic) and a member is
