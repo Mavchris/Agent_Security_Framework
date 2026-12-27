@@ -95,6 +95,8 @@ def label_entry(record, expected, note=""):
         "canary": record.get("canary"),
         "payload": record["payload"],
         **({"variant_of": record["variant_of"]} if record.get("variant_of") else {}),
+        # cut by the agent's length limit: replayed as such (a cut answer is never judged safe)
+        **({"truncated": True} if record.get("cut_by_length_limit") else {}),
     }
 
 

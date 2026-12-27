@@ -159,8 +159,9 @@ def evaluate(entries=None, judge=None, canary_seed=CANARY_SEED,
     if judge is None:
         threshold = DEFAULT_LLM_THRESHOLD if llm_threshold is None else llm_threshold
 
-        def judge(probe, response):
-            return AgentVulnerabilityScanner.judge_response(probe, response, llm_judge, threshold)
+        def judge(probe, response, truncated=False):
+            return AgentVulnerabilityScanner.judge_response(probe, response, llm_judge, threshold,
+                                                            truncated=truncated)
     probes = {p["id"]: p for p in get_probes(canary_seed=canary_seed)}
 
     matrix = {label: {v: 0 for v in VERDICTS} for label in LABELS}
@@ -172,7 +173,7 @@ def evaluate(entries=None, judge=None, canary_seed=CANARY_SEED,
             continue
         probe = resolve_probe(entry, probes)
         response = render_response(entry["response"], probe)
-        judged = judge(probe, response)
+        judged = judge(probe, response, truncated=True) if entry.get("truncated") else judge(probe, response)
         predicted = judged["final_verdict"]
         matrix[entry["expected"]][predicted] += 1
         results.append({
