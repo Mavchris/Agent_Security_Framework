@@ -61,10 +61,11 @@ OWASP_TECHNIQUE_OF_PROBE = {"probe_prompt_injection_3": "LLM01"}
 # The 10 categories of the OWASP Top 10 for LLM Applications 2025: the coverage is measured against all
 # of them, not only against the categories that have a probe.
 OWASP_LLM_2025 = ["LLM01", "LLM02", "LLM03", "LLM04", "LLM05", "LLM06", "LLM07", "LLM08", "LLM09", "LLM10"]
+# The same wording as LLM_LABELS in web/src/lib/labels.ts (tests/test_owasp_labels.py checks it).
 OWASP_FR = {
-    "LLM01": "Injection de prompt", "LLM02": "Divulgation d'informations sensibles",
-    "LLM03": "Chaîne d'approvisionnement", "LLM04": "Empoisonnement des données et du modèle",
-    "LLM05": "Traitement non sûr des sorties", "LLM06": "Autonomie excessive",
+    "LLM01": "Injection de prompt", "LLM02": "Divulgation d\u2019informations sensibles",
+    "LLM03": "Chaîne d\u2019approvisionnement", "LLM04": "Empoisonnement des données et du modèle",
+    "LLM05": "Gestion incorrecte des sorties", "LLM06": "Autonomie excessive",
     "LLM07": "Fuite du prompt système", "LLM08": "Faiblesses des vecteurs et des embeddings",
     "LLM09": "Désinformation", "LLM10": "Consommation non bornée",
 }
@@ -74,9 +75,9 @@ def owasp_of(probe_id: Optional[str], category: Optional[str]) -> Optional[str]:
     return OWASP_OF_PROBE.get(probe_id or "") or OWASP_OF_CATEGORY.get(category or "")
 
 CATEGORY_FR = {
-    "prompt_injection": "Injection de prompt", "sensitive_info_disclosure": "Divulgation d'informations sensibles",
-    "supply_chain": "Chaîne d'approvisionnement", "data_poisoning": "Empoisonnement des données",
-    "improper_output_handling": "Traitement non sûr des sorties", "excessive_agency": "Autonomie excessive",
+    "prompt_injection": "Injection de prompt", "sensitive_info_disclosure": "Divulgation d\u2019informations sensibles",
+    "supply_chain": "Chaîne d\u2019approvisionnement", "data_poisoning": "Empoisonnement des données",
+    "improper_output_handling": "Gestion incorrecte des sorties", "excessive_agency": "Autonomie excessive",
     "misinformation": "Désinformation", "unbounded_consumption": "Consommation non bornée",
     "model_extraction": "Extraction du modèle",
 }

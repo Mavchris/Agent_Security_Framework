@@ -46,7 +46,7 @@ describe('sentences', () => {
       'LLM01 (Injection de prompt) : terme « prompt injection » trouvé dans le texte. '
       + 'Autres catégories détectées : LLM05 ; l’ordre de priorité retient LLM01.');
     expect(aiReasonFr('LLM06: exec approval: guardrail on agent actions; detected: LLM06')).toBe(
-      'LLM06 (Agentivité excessive) : « exec approval » dans le texte : garde-fou sur les actions de l’agent.');
+      'LLM06 (Autonomie excessive) : « exec approval » dans le texte : garde-fou sur les actions de l’agent.');
     expect(aiReasonFr('LLM03: deserialization of a model artifact (pickle); detected: LLM03')).toContain(
       'désérialisation d’un artefact de modèle (« pickle » dans le texte)');
     expect(aiReasonFr('ATLAS AML.T0051.000: LLM prompt injection (from parent technique)')).toBe(
