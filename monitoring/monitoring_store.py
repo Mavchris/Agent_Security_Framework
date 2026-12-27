@@ -5,8 +5,7 @@ Separate database file (data/monitoring.db) from data/threats.db (the
 public threat catalog) - these tables can contain real production
 prompt/response text, kept apart from the catalog (see SECURITY.md).
 
-This is the shared source of truth read by both api/app.py and the
-dashboard's "Monitor Production" tab - AgentMonitor (monitoring/
+This is the shared source of truth read by api/app.py - AgentMonitor (monitoring/
 agent_monitor.py) no longer keeps its own in-memory logs/alerts as the
 authoritative record, it writes through to this module and this module
 is what gets read back, from either process.

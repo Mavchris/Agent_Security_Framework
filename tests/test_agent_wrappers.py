@@ -248,8 +248,8 @@ class _FakeAgent(BaseAgentWrapper):
 
 class TestAgentConnection(unittest.TestCase):
     """Unit tests for testing.agent_wrappers.test_agent_connection() - the
-    single-call pre-flight check used by both the dashboard's "Test
-    Connection" button and POST /test-connection (api/app.py)."""
+    single-call pre-flight check used by POST /test-connection
+    (api/app.py)."""
 
     def test_success_reports_latency_and_response(self):
         agent = _FakeAgent(lambda: "PONG, connection confirmed")

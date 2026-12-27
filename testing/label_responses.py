@@ -1,7 +1,7 @@
 """
 Blind manual labelling of a scan's full responses.
 
-Reads an export written by `python testing/cli.py ... --save-responses FILE`,
+Reads an export written by `python scripts/scanner.py scan --agent N --save-responses [FILE]`,
 shows one response at a time with its probe (attack, payload, canary to
 look for) and asks for a label:
     v = vulnerable    s = safe    ? = don't know
@@ -142,7 +142,7 @@ def run(export_path, out_path, input_fn=input, output=sys.stdout):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description="Blind manual labelling of a scan's full responses.")
-    parser.add_argument("export", help="file written by testing/cli.py --save-responses")
+    parser.add_argument("export", help="file written by scripts/scanner.py scan --save-responses")
     parser.add_argument("--out", help="labels file (default: <export>_labels.json)")
     args = parser.parse_args(argv)
     try:

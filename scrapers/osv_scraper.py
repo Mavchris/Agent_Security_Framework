@@ -9,7 +9,7 @@ Window: advisories published since the list's "since" date (2023-01-01,
 as NVD).
 
 Licences (per database, see DATA_SOURCES): GHSA CC-BY-4.0 - attribution
-required, shown in DATA_SOURCES and the dashboard footer.
+required, shown in DATA_SOURCES and the web front's footer.
 
 One row per advisory:
   - an advisory found for several listed packages is stored once, with

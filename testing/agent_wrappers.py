@@ -253,8 +253,8 @@ class HuggingFaceAgentWrapper(BaseAgentWrapper):
     Not reachable via get_agent_wrapper() (see its 'huggingface'/'hf'
     handling below) - torch and pyarrow each bundle their own,
     incompatible copy of Windows' MSVCP140.dll, and a process that has
-    already imported pandas/pyarrow (the dashboard, always; potentially
-    the API, depending what else it imports) crashes with
+    already imported pandas/pyarrow (the old dashboard always did; any
+    process that imports them transitively still would) crashes with
     "OSError: [WinError 1114] ... torch\\lib\\c10.dll" the instant torch
     is imported afterward - confirmed via Windows' Application Error log,
     which names pyarrow's bundled msvcp140.dll as the faulting module.

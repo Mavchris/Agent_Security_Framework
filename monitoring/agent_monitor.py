@@ -4,7 +4,7 @@ Real-time threat detection for agents in production
 
 Logs and alerts are persisted via monitoring_store.py (data/monitoring.db)
 as they happen - that's the source of truth, shared across processes
-(api/app.py, the dashboard, the CLI), not this class' memory. This class
+(api/app.py, the CLI), not this class' memory. This class
 holds the detection logic (which needs data/threats.db, loaded once per
 instance) and writes through to the store; it doesn't cache logs/alerts
 itself, so every read reflects what every process has written.

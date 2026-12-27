@@ -1,9 +1,8 @@
 """
 Agent registry - CRUD for the registered_agents table (persistent
-multi-agent support, see README/ARCHITECTURE). Shared by the dashboard
-so "Test Agent" and "Monitor Production" converge on the same source of
-truth instead of duplicating this logic, and usable later by the API/CLI
-without having to re-implement it.
+multi-agent support, see ARCHITECTURE). Shared by the API, the scanner
+CLI (scripts/scanner.py) and monitoring, so they all read the same
+source of truth.
 
 config is stored as a JSON string in the DB; every function here works
 with it as a plain Python dict at the call boundary. Secrets never go

@@ -627,8 +627,7 @@ from testing.attack_probes import CATEGORIES as PROBE_CATEGORIES
 class ScanRequestBody(BaseModel):
     """Request body for POST /scan - exactly one of agent_id (a
     registered agent) or agent_type (a one-off "quick type" scan,
-    nothing saved to registered_agents) must be given, matching the two
-    entry paths already on the dashboard's "Test Agent" tab."""
+    nothing saved to registered_agents) must be given."""
     agent_id: Optional[int] = None
     agent_type: Optional[str] = None
     agent_name: Optional[str] = None

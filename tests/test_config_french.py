@@ -1,5 +1,5 @@
 """French notes kept next to the English ones in config/ (shown by the
-dashboard; the English stays the reference the rules write in their reasons):
+web front through /v1; the English stays the reference the rules write in their reasons):
 why_fr in config/atlas_category_map.json, products_fr in
 config/agent_products.json. Fails when a translation is missing, empty, left
 in English, or names an entry that no longer exists."""
