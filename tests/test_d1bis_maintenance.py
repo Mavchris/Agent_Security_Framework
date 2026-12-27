@@ -88,13 +88,14 @@ class TestDeactivation(_TempDB):
         conn.close()
         self.assertEqual(n, 1)
 
-    def test_cnvd_and_fstec_are_off_by_default_jvn_and_certfr_stay(self):
-        """Maintainer decision 2026-12-27: licence not verified. Rows kept, out of the default view;
-        the CIRCL scraper skips the two sub-sources unless include_disabled."""
+    def test_cnvd_fstec_and_jvn_are_off_by_default_certfr_stays(self):
+        """Maintainer decisions 2026-12-27: CNVD and FSTEC, licence not verified; JVN, no relevant row in
+        the view and quoting requires a notice not given. Rows kept, out of the default view; the CIRCL
+        scraper skips the three sub-sources unless include_disabled. CERT-FR stays on."""
         from core.views import _CLAUSES
         self.assertIn("CNVD", DISABLED_SOURCES)
         self.assertIn("FSTEC", DISABLED_SOURCES)
-        self.assertNotIn("JVN", DISABLED_SOURCES)
+        self.assertIn("JVN", DISABLED_SOURCES)
         self.assertNotIn("CERT-FR", DISABLED_SOURCES)
         conn = sqlite3.connect(self.db)
         conn.execute("ALTER TABLE threats ADD COLUMN record_flags TEXT")
@@ -107,14 +108,14 @@ class TestDeactivation(_TempDB):
         shown = {r[0] for r in self.q(f"SELECT threat_id FROM threats WHERE {clause}")}
         self.assertNotIn("CNVD-2026-1", shown)
         self.assertNotIn("BDU:2026-1", shown)
-        self.assertIn("JVNDB-2026-1", shown)
+        self.assertNotIn("JVNDB-2026-1", shown)
         self.assertIn("CERTFR-2026-AVI-1", shown)
-        self.assertEqual(self.q("SELECT COUNT(*) FROM threats WHERE source IN ('CNVD', 'FSTEC')"), [(2,)])  # kept
+        self.assertEqual(self.q("SELECT COUNT(*) FROM threats WHERE source IN ('CNVD', 'FSTEC', 'JVN')"), [(3,)])  # kept
 
         from tests.test_pipeline import _mocked_scrapers
         from pipeline.process import run_pipeline
         fresh = os.path.join(self.tmp, "pipeline.db")
-        for include_disabled, expected in ((False, ["jvndb", "certfr_avis"]),
+        for include_disabled, expected in ((False, ["certfr_avis"]),
                                            (True, ["cnvd", "fstec", "jvndb", "certfr_avis"])):
             with _mocked_scrapers() as mocks:
                 run_pipeline(only=["CIRCL"], db_path=fresh, include_disabled=include_disabled)

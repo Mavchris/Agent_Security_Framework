@@ -30,14 +30,14 @@ describe('Attribution', () => {
     expect(text).toContain('CISA KEV (CC0 1.0)');
   });
 
-  it('names the CVE Program, CERT-FR (Licence Ouverte, date of last update) and JVN with their terms', () => {
+  it('names the CVE Program and CERT-FR (Licence Ouverte, date of last update); not JVN, off by default', () => {
     render(<Attribution />);
     const footer = screen.getByRole('contentinfo');
     const text = footer.textContent ?? '';
     expect(text).toContain('Programme CVE (MITRE) (CVE Program Terms of Use)');
     expect(text).toContain('CERT-FR (Licence Ouverte Etalab 2.0 ; date de dernière mise à jour : celle de la dernière '
       + 'collecte, page Méthode et sources)');
-    expect(text).toContain('JVN iPedia (IPA, JPCERT/CC) (citation avec mention de JVN)');
+    expect(text).not.toContain('JVN');   // disabled by default 2026-12-27: its data is no longer shown
     const hrefs = within(footer).getAllByRole('link').map((a) => a.getAttribute('href'));
     expect(hrefs).toContain('https://www.cve.org/Legal/TermsOfUse');
     expect(hrefs).toContain('https://github.com/etalab/licence-ouverte/blob/master/LO.md');

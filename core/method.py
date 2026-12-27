@@ -58,10 +58,11 @@ SOURCES: List[dict] = [
     {"id": "circl", "name": "CIRCL Vulnerability-Lookup", "status": "filtered",
      "db_sources": ["CNVD", "FSTEC", "JVN", "CERT-FR"], "pipeline": "CIRCL",
      "content": "CNVD (Chine), FSTEC/BDU (Russie), JVN (Japon), CERT-FR : les 25 dernières entrées de chaque sous-source, "
-                "filtrées sur le texte d’origine. CNVD et FSTEC sont désactivées par défaut depuis le 27 déc. 2026 "
-                "(licence non vérifiée) : leurs lignes restent en base, hors de la vue par défaut.",
-     "licence": "selon chaque sous-source : CERT-FR sous Licence Ouverte Etalab 2.0, JVN cité avec mention ; "
-                "CNVD et FSTEC non vérifiées", "licence_checked": None, "frequency": None,
+                "filtrées sur le texte d’origine. CNVD et FSTEC (licence non vérifiée) et JVN (aucune ligne pertinente "
+                "dans la vue ; la citation demande une notification à JVN, non faite) sont désactivées par défaut "
+                "depuis le 27 déc. 2026 : leurs lignes restent en base, hors de la vue par défaut.",
+     "licence": "selon chaque sous-source : CERT-FR sous Licence Ouverte Etalab 2.0 ; JVN, citation avec "
+                "notification (désactivée par défaut) ; CNVD et FSTEC non vérifiées", "licence_checked": None, "frequency": None,
      "url": "https://vulnerability.circl.lu/"},
     {"id": "github", "name": "GitHub (dépôts)", "status": "filtered", "db_sources": ["GitHub"], "pipeline": "GitHub",
      "content": "Dépôts publics sur la sécurité de l’IA et des agents (outils, preuves de concept).",

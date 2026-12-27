@@ -437,7 +437,11 @@ is done; the documentation is rewritten just before the tag.
 - *(pending review)* CNVD and FSTEC (CIRCL sub-sources) are off by default
   until their licence is checked: the CIRCL scraper skips them unless
   `--include-disabled`, their rows stay in the database and leave the
-  default view (5 rows). JVN and CERT-FR stay on.
+  default view (5 rows). CERT-FR stays on.
+- *(pending review)* JVN is off by default too: no relevant row in the
+  default view, and quoting requires a notice to JVN that was not given.
+  Rows kept, `--include-disabled` collects it again; its credit leaves the
+  footer and the Méthode et sources page, and stays in DATA_SOURCES.
 - *(pending review)* One French name per OWASP LLM category, the same in the
   front and in the scan report (LLM05 « Gestion incorrecte des sorties »,
   LLM06 « Autonomie excessive »), checked by a test.

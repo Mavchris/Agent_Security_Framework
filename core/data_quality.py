@@ -382,6 +382,9 @@ DISABLED_SOURCES = {
     # reuse terms are checked; the CIRCL scraper skips them, --include-disabled collects them again.
     "CNVD": "licence not verified (2026-12-27): off by default until its reuse terms are checked",
     "FSTEC": "licence not verified (2026-12-27): off by default until its reuse terms are checked",
+    # Maintainer decision 2026-12-27: « aucune ligne pertinente dans la vue ; la citation demande une
+    # notification à JVN, non faite ».
+    "JVN": "no relevant row in the default view; quoting requires a notice to JVN, not given (2026-12-27)",
 }
 
 # Real rows from a source still in use. The default view of the dashboards,

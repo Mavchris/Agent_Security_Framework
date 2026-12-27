@@ -278,7 +278,6 @@ const ATTRIBUTIONS: { name: string; url: string; text: string }[] = [
   { name: 'EUVD (ENISA)', url: 'https://euvd.enisa.europa.eu/', text: 'Base européenne des vulnérabilités, opérée par l’ENISA.' },
   { name: 'arXiv', url: 'https://arxiv.org/', text: 'Thank you to arXiv for use of its open access interoperability.' },
   { name: 'Programme CVE (MITRE)', url: 'https://www.cve.org/', text: 'Enregistrements CVE, selon les CVE Program Terms of Use.' },
-  { name: 'JVN iPedia (IPA, JPCERT/CC)', url: 'https://jvndb.jvn.jp/en/', text: 'Via CIRCL Vulnerability-Lookup ; citation avec mention de JVN.' },
 ];
 
 /** Licence Ouverte: name the source and the date of its last update - here, our last collection of it. */

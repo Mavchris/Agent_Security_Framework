@@ -44,8 +44,6 @@ export const DATA_SOURCES: DataSource[] = [
     licenceUrl: 'https://www.cve.org/Legal/TermsOfUse' },
   { name: 'CERT-FR', url: 'https://cert.cyber.gouv.fr/', licence: 'Licence Ouverte Etalab 2.0', licenceUrl: ETALAB,
     note: 'date de dernière mise à jour : celle de la dernière collecte, page Méthode et sources' },
-  { name: 'JVN iPedia (IPA, JPCERT/CC)', url: 'https://jvndb.jvn.jp/en/', licence: 'citation avec mention de JVN',
-    licenceUrl: 'https://jvndb.jvn.jp/en/nav/jvndb.html' },
 ];
 
 export function Attribution() {
