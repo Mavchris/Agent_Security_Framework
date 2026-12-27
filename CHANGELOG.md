@@ -303,6 +303,13 @@ is done; the documentation is rewritten just before the tag.
   limits, nothing executed or resolved); pinned version = exact, anything
   else = "a verifier"; the model is not a component (`core/inventory.py`).
 
+- *(pending review)* Step 6, first part: `scripts/scanner.py register`
+  registers an agent served by Ollama (model and server address; only
+  that address is contacted), `scripts/scanner.py agents` lists them. The
+  stored type stays `llama` in v2 for any Ollama model; the page and the
+  report show "Ollama · <model>" (a real `ollama` type, with a migration,
+  is planned for v2.1).
+
 ### Still to come before v2.0.0
 
 - Documentation overhaul, version number 2.0.0, tag and release.

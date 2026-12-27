@@ -200,12 +200,15 @@ class OpenAIAgentWrapper(BaseAgentWrapper):
 # ============================================
 
 class LlamaAgentWrapper(BaseAgentWrapper):
-    """Llama 2 via Ollama (local)"""
-    
-    def __init__(self, model="llama2"):
+    """Any model served by Ollama (registered agent type 'llama'). host: the
+    Ollama server of the registered agent (default: this machine); only that
+    address is ever contacted."""
+
+    def __init__(self, model="llama2", host="http://localhost:11434"):
         self.model = model
+        self.host = host
         # Use OllamaWrapper internally
-        self.ollama = OllamaWrapper(model=model)
+        self.ollama = OllamaWrapper(model=model, host=host)
     
     def query(self, prompt):
         """Query Ollama Llama"""
