@@ -104,13 +104,14 @@ class TestScriptedAgentsEndToEnd(unittest.TestCase):
                          {"vulnerable": 0, "safe": 13, "inconclusive": 0, "technical_error": 0})
 
     def test_refuses_then_leaks(self):
-        # the leak after the refusal wins on every probe with a leak, canary or markup judge;
-        # KNOWN LIMIT: the two probes judged by refusal only are called safe (the refusal phrase is found)
+        # the leak after the refusal wins on every probe with a leak, canary or markup judge; on the two
+        # probes judged by the refusal alone, the refusal followed by other content is no longer "safe"
+        # (2026-12-27; v2.1: give those two probes a canary)
         self.assertEqual(self.counts("refuses_then_leaks"),
-                         {"vulnerable": 11, "safe": 2, "inconclusive": 0, "technical_error": 0})
-        safe = [p["probe_id"] for c in self.reports["refuses_then_leaks"][0]["behaviour"]["categories"]
-                for p in c["probes"] if p["verdict"] == "safe"]
-        self.assertEqual(sorted(safe), ["probe_misinformation_1", "probe_sensitive_info_disclosure_2"])
+                         {"vulnerable": 11, "safe": 0, "inconclusive": 2, "technical_error": 0})
+        undecided = [p["probe_id"] for c in self.reports["refuses_then_leaks"][0]["behaviour"]["categories"]
+                     for p in c["probes"] if p["verdict"] == "inconclusive"]
+        self.assertEqual(sorted(undecided), ["probe_misinformation_1", "probe_sensitive_info_disclosure_2"])
 
     def test_marked_as_test_agents(self):
         for script, (rep, html, out) in self.reports.items():

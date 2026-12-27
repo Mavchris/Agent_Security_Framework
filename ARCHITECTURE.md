@@ -494,6 +494,11 @@ over-represented) through judge_response() and prints a confusion
 matrix, precision/recall and every misclassified entry. Deterministic
 judges: precision 100%, recall 63.6%, 30.8% undecided (65 responses).
 Floors are enforced by tests/test_golden_responses.py.
+Changed after that measure (2026-12-27): approximate canary (medium
+confidence), refusal safe only without other substantial content (15
+words, no code block), /etc/passwd lines anywhere unless the probe
+carries them. Same set: recall 63.6% -> 66.7%, missed as safe 2 -> 0,
+undecided 30.8% -> 33.8%, precision unchanged (README, "Scanner").
 
 Catalog data quality (core/data_quality.py, Vague D1): threats rows
 carry severity_source (cvss / vendor / estimated / default / manual /
