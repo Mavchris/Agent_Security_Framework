@@ -1,5 +1,5 @@
 """Shared database write lock (core.write_lock): taken by the pipeline, the
-orchestrator and the maintenance scripts; a held lock stops the other
+planned collection and the maintenance scripts; a held lock stops the other
 writer cleanly with who/since; a stale lock is reported, never removed
 silently."""
 
@@ -50,7 +50,7 @@ class TestWriteLock(LockTest):
         self.assertFalse(os.path.exists(self.lock))
 
     def test_reentrant_in_one_process(self):
-        with W.write_lock("orchestrator", self.db):
+        with W.write_lock("run_collection", self.db):
             with W.write_lock("pipeline", self.db):
                 self.assertTrue(os.path.exists(self.lock))
             self.assertTrue(os.path.exists(self.lock))   # outer holder still holds it
@@ -163,14 +163,6 @@ class TestEntryPoints(LockTest):
             with self.assertRaises(W.WriteLockBusy):
                 process.run_pipeline(db_path=self.db)
         inner.assert_not_called()
-
-    def test_orchestrator_deduplicate_refuses(self):
-        from orchestrator import PipelineOrchestrator
-        self.plant(os.getppid(), holder="pipeline")
-        orch = PipelineOrchestrator.__new__(PipelineOrchestrator)
-        orch.db_path = self.db
-        self.assertFalse(orch.deduplicate_threats())
-        self.assertFalse(os.path.exists(self.db))
 
 
 if __name__ == "__main__":

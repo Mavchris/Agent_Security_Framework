@@ -37,7 +37,6 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 # therefore safe despite containing literal non-ASCII in their output -
 # add a file here only alongside a corresponding reconfigure() call.
 EXEMPT_FILES = {
-    "orchestrator.py",
     "pipeline/process.py",
 }
 

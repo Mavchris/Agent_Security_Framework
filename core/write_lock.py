@@ -1,7 +1,7 @@
 """
 One shared write lock for the databases in the data folder.
 
-The pipeline, the orchestrator and every maintenance script that writes to
+The pipeline, the planned collection and every maintenance script that writes to
 the database take it first. It is a file, .asif_write.lock, next to the
 database (data/ by default; ASIF_DATA_DIR or the script's --db move it with
 the database), created atomically and holding who took it:
@@ -14,8 +14,8 @@ the database), created atomically and holding who took it:
   lock is NEVER removed silently: the message says how to check it, and
   `python scripts/maintenance/write_lock.py --clear-stale` removes it only
   after checking again that its process is dead, and says so.
-- Re-entrant within one process (the orchestrator holds it and calls
-  run_pipeline, which takes it again).
+- Re-entrant within one process (scripts/run_collection.py holds it and
+  calls run_pipeline, which takes it again).
 """
 
 import json

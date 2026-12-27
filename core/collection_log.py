@@ -1,8 +1,10 @@
 """
 Journal of the collection runs, in the threats database (table
 collection_runs), written by the pipeline itself - whether it is started by
-hand or by the orchestrator. Answers "when did the last successful
-collection end?" for the API and the dashboards (Vague D1 part 5).
+hand or by the planned collection (scripts/run_collection.py). Answers "when
+did the last successful collection end?" for the API and the web front (Vague
+D1 part 5). Older rows may carry the trigger "orchestrator" (removed before
+v2.0.0).
 
 status: running (started, not finished - or the process died), success
 (every selected source collected), partial (finished, at least one source

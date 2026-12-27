@@ -8,7 +8,7 @@ file itself, so this only needs to run once per file - it is not something every
 connection needs to set. Idempotent: safe to re-run (PRAGMA journal_mode=WAL on an
 already-WAL database is a no-op that just reports the current mode back).
 
-Why: readers (dashboards, the API) and writers (the pipeline, the orchestrator) open
+Why: readers (the API, the front through it) and writers (the pipeline, the maintenance scripts) open
 the same files concurrently. In the default rollback-journal mode a writer holds an
 exclusive lock for the duration of its transaction, so a concurrent reader can hit
 "database is locked". WAL lets readers proceed against the last-committed snapshot

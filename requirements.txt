@@ -10,7 +10,6 @@ fastapi==0.135.1
 uvicorn==0.27.0
 pydantic==2.13.5
 python-dotenv==1.2.2
-schedule==1.2.2
 # MITRE ATLAS data release is YAML (scrapers/atlas_scraper.py)
 PyYAML==6.0.3
 # CVSS v3/v4 base score from OSV vectors (scrapers/osv_scraper.py) - LGPL-3.0+, AGPL-compatible

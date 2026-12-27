@@ -12,8 +12,8 @@ import os
 # Force UTF-8 output: on Windows, sys.stdout/stderr default to the system
 # codepage (cp1252), which cannot encode the emoji used throughout this
 # pipeline's console messages. Only reconfigure when run directly
-# (python pipeline/process.py) — when imported by orchestrator.py, that
-# entry point has already reconfigured the process-wide streams.
+# (python pipeline/process.py) - when imported by another entry point
+# (scripts/run_collection.py), that one owns the process-wide streams.
 if __name__ == "__main__":
     sys.stdout.reconfigure(encoding='utf-8', errors='replace')
     sys.stderr.reconfigure(encoding='utf-8', errors='replace')
@@ -238,7 +238,7 @@ def run_pipeline(include_synthetic=False, only=None, nvd_since=None, nvd_max_res
     holds it, raises WriteLockBusy before anything is collected or written.
     Each run is recorded in the collection_runs table (core.collection_log):
     running, then success / partial (a source failed) / failed; trigger
-    "manual" or "orchestrator".
+    "manual" or "scheduled" (scripts/run_collection.py).
     enrich: CWE, product and classification of the new rows
     (core.enrichment), at most enrich_max_calls live network calls."""
     from core.collection_log import finish_run, start_run

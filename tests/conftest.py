@@ -46,5 +46,5 @@ _build_databases()
 
 def pytest_sessionfinish(session, exitstatus):
     import logging
-    logging.shutdown()                    # orchestrator's FileHandler holds a log file open
+    logging.shutdown()                    # a FileHandler may hold a log file open
     shutil.rmtree(_SANDBOX, ignore_errors=True)

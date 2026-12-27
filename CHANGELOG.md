@@ -443,6 +443,14 @@ is done; the documentation is rewritten just before the tag.
   `monitoring/monitoring_store.py` and `data/monitoring.db` are kept, untouched,
   for Vague F; the `log_request` rate-limit category goes. `/agents` is now
   the only route that writes, behind a named API key.
+- *(pending review)* `orchestrator.py` and the `schedule` dependency
+  (maintainer decision 2026-12-27): a long-running process with its own
+  in-process schedule that collected every source each day. The planned
+  collection replaces it (`scripts/run_collection.py`, with its `.sh` and
+  `.ps1` wrappers): only the sources that are due, the shared write lock, a
+  log with keys masked, exit codes, and the schedule left to the system's
+  Task Scheduler or cron. Its scheduler settings leave `.env.example`. Older
+  journal rows keep their trigger `orchestrator`.
 - *(pending review)* The Streamlit dashboard (`dashboard/`, port 8501, its
   theme and configuration) is removed (maintainer decision 2026-12-27): the
   React front replaces it, and it added unmaintained code and dependencies
