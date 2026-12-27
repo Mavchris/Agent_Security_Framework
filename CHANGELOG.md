@@ -434,6 +434,10 @@ is done; the documentation is rewritten just before the tag.
   with notice to JVN). DATA_SOURCES gets a "Licences and attributions"
   section: the OWASP category names and their French translations are
   shared under CC BY-SA 4.0; CNVD and FSTEC stay unverified.
+- *(pending review)* CNVD and FSTEC (CIRCL sub-sources) are off by default
+  until their licence is checked: the CIRCL scraper skips them unless
+  `--include-disabled`, their rows stay in the database and leave the
+  default view (5 rows). JVN and CERT-FR stay on.
 - *(pending review)* One French name per OWASP LLM category, the same in the
   front and in the scan report (LLM05 « Gestion incorrecte des sorties »,
   LLM06 « Autonomie excessive »), checked by a test.

@@ -378,6 +378,10 @@ RECORD_FLAGS = ("source_unavailable", "role_review", "no_cve_reference", "source
 # Sources no longer collected (their rows stay, marked source_disabled).
 DISABLED_SOURCES = {
     "MITRE ATT&CK": "replaced by MITRE ATLAS on 2026-12-11: generalist (1 of 51 rows AI-relevant)",
+    # CIRCL Vulnerability-Lookup sub-sources (maintainer decision 2026-12-27): off by default until their
+    # reuse terms are checked; the CIRCL scraper skips them, --include-disabled collects them again.
+    "CNVD": "licence not verified (2026-12-27): off by default until its reuse terms are checked",
+    "FSTEC": "licence not verified (2026-12-27): off by default until its reuse terms are checked",
 }
 
 # Real rows from a source still in use. The default view of the dashboards,

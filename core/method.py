@@ -58,7 +58,8 @@ SOURCES: List[dict] = [
     {"id": "circl", "name": "CIRCL Vulnerability-Lookup", "status": "filtered",
      "db_sources": ["CNVD", "FSTEC", "JVN", "CERT-FR"], "pipeline": "CIRCL",
      "content": "CNVD (Chine), FSTEC/BDU (Russie), JVN (Japon), CERT-FR : les 25 dernières entrées de chaque sous-source, "
-                "filtrées sur le texte d’origine.",
+                "filtrées sur le texte d’origine. CNVD et FSTEC sont désactivées par défaut depuis le 27 déc. 2026 "
+                "(licence non vérifiée) : leurs lignes restent en base, hors de la vue par défaut.",
      "licence": "selon chaque sous-source : CERT-FR sous Licence Ouverte Etalab 2.0, JVN cité avec mention ; "
                 "CNVD et FSTEC non vérifiées", "licence_checked": None, "frequency": None,
      "url": "https://vulnerability.circl.lu/"},

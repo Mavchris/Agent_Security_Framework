@@ -29,6 +29,7 @@ from scrapers.censys_scraper import CensysScraper
 from scrapers.opencti_scraper import OpenCTIScraper
 from scrapers.nvd_scraper import NVDScraper
 from scrapers.circl_vulnerability_lookup_scraper import CIRCLVulnerabilityLookupScraper
+from scrapers.circl_vulnerability_lookup_scraper import DB_SOURCE as CIRCL_DB_SOURCE
 from scrapers.euvd_scraper import EUVDScraper
 from scrapers.atlas_scraper import AtlasScraper
 from scrapers.kev_scraper import KEVScraper
@@ -455,8 +456,14 @@ def _run_pipeline(include_synthetic=False, only=None, nvd_since=None, nvd_max_re
     try:
         if only and 'CIRCL' not in only:
             raise _SkippedSource()
+        # Sub-sources whose licence is not verified are off by default (DISABLED_SOURCES).
+        circl_off = [k for k, s in CIRCL_DB_SOURCE.items() if s in DISABLED_SOURCES and not include_disabled]
+        for k in circl_off:
+            print(f"   Disabled: {CIRCL_DB_SOURCE[k]} - {DISABLED_SOURCES[CIRCL_DB_SOURCE[k]]} "
+                  f"(rows kept; --include-disabled to collect it)")
         circl_scraper = CIRCLVulnerabilityLookupScraper()
-        circl_threats = circl_scraper.fetch_vulnerabilities(max_per_source=25)
+        circl_threats = circl_scraper.fetch_vulnerabilities(
+            sources=[k for k in CIRCL_DB_SOURCE if k not in circl_off], max_per_source=25)
         circl_scraper.save_to_json()
         _extend(all_threats, circl_threats, 'CIRCL')
         source_counts['CIRCL'] = len(circl_threats)

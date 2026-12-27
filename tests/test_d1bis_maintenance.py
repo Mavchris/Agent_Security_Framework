@@ -88,6 +88,40 @@ class TestDeactivation(_TempDB):
         conn.close()
         self.assertEqual(n, 1)
 
+    def test_cnvd_and_fstec_are_off_by_default_jvn_and_certfr_stay(self):
+        """Maintainer decision 2026-12-27: licence not verified. Rows kept, out of the default view;
+        the CIRCL scraper skips the two sub-sources unless include_disabled."""
+        from core.views import _CLAUSES
+        self.assertIn("CNVD", DISABLED_SOURCES)
+        self.assertIn("FSTEC", DISABLED_SOURCES)
+        self.assertNotIn("JVN", DISABLED_SOURCES)
+        self.assertNotIn("CERT-FR", DISABLED_SOURCES)
+        conn = sqlite3.connect(self.db)
+        conn.execute("ALTER TABLE threats ADD COLUMN record_flags TEXT")
+        conn.executemany("INSERT INTO threats (threat_id, source, title, is_synthetic) VALUES (?,?,?,0)",
+                         [("CNVD-2026-1", "CNVD", "x"), ("BDU:2026-1", "FSTEC", "x"), ("JVNDB-2026-1", "JVN", "x"),
+                          ("CERTFR-2026-AVI-1", "CERT-FR", "x")])
+        conn.commit()
+        conn.close()
+        clause = _CLAUSES["include_disabled_sources"]
+        shown = {r[0] for r in self.q(f"SELECT threat_id FROM threats WHERE {clause}")}
+        self.assertNotIn("CNVD-2026-1", shown)
+        self.assertNotIn("BDU:2026-1", shown)
+        self.assertIn("JVNDB-2026-1", shown)
+        self.assertIn("CERTFR-2026-AVI-1", shown)
+        self.assertEqual(self.q("SELECT COUNT(*) FROM threats WHERE source IN ('CNVD', 'FSTEC')"), [(2,)])  # kept
+
+        from tests.test_pipeline import _mocked_scrapers
+        from pipeline.process import run_pipeline
+        fresh = os.path.join(self.tmp, "pipeline.db")
+        for include_disabled, expected in ((False, ["jvndb", "certfr_avis"]),
+                                           (True, ["cnvd", "fstec", "jvndb", "certfr_avis"])):
+            with _mocked_scrapers() as mocks:
+                run_pipeline(only=["CIRCL"], db_path=fresh, include_disabled=include_disabled)
+                fetch = mocks["CIRCLVulnerabilityLookupScraper"].return_value.fetch_vulnerabilities
+                fetch.assert_called_once()
+                self.assertEqual(fetch.call_args.kwargs["sources"], expected)
+
     def test_flag_by_source_keeps_rows_and_default_view_excludes_them(self):
         dry = flag_mod.flag_rows(self.db, "source_disabled", source="MITRE ATT&CK", log_dir=self.logs)
         self.assertEqual(dry["to_flag"], 2)
