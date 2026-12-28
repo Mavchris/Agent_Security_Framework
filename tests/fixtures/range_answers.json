@@ -1,0 +1,45 @@
+{
+  "_about": "Recorded source answers for tests/test_range_sources.py, in the shape the APIs return them (trimmed to the fields used). Invented ids (CVE-2026-9999x, GHSA-zzzz-9999-zzzz, EUVD-2026-99993): no real vulnerability.",
+  "nvd_page": {
+    "resultsPerPage": 1, "startIndex": 0, "totalResults": 1,
+    "vulnerabilities": [{"cve": {
+      "id": "CVE-2026-99991", "vulnStatus": "Analyzed", "published": "2026-12-26T10:00:00.000",
+      "lastModified": "2026-12-27T10:00:00.000",
+      "descriptions": [{"lang": "en", "value": "Prompt template injection in langchain allows code execution through a crafted template."}],
+      "weaknesses": [{"description": [{"lang": "en", "value": "CWE-94"}]}],
+      "metrics": {"cvssMetricV31": [{"type": "Primary", "cvssData": {"baseScore": 8.8, "baseSeverity": "HIGH", "vectorString": "CVSS:3.1/AV:N/AC:L/PR:L/UI:N/S:U/C:H/I:H/A:H"}}]},
+      "configurations": [{"nodes": [{"operator": "OR", "cpeMatch": [
+        {"vulnerable": true, "criteria": "cpe:2.3:a:langchain:langchain:*:*:*:*:*:python:*:*", "versionEndExcluding": "0.3.99"}]}]}]
+    }}]
+  },
+  "osv_record": {
+    "id": "GHSA-zzzz-9999-zzzz", "modified": "2026-12-27T10:00:00Z", "published": "2026-12-26T10:00:00Z",
+    "aliases": ["CVE-2026-99992"], "summary": "Code injection in langchain-experimental",
+    "details": "A crafted prompt reaches eval() in langchain-experimental.",
+    "database_specific": {"cwe_ids": ["CWE-94"], "severity": "HIGH"},
+    "affected": [{"package": {"ecosystem": "PyPI", "name": "langchain-experimental"},
+                  "ranges": [{"type": "ECOSYSTEM", "events": [{"introduced": "0"}, {"fixed": "0.3.99"}]}]}]
+  },
+  "euvd_item": {
+    "id": "EUVD-2026-99993", "description": "Path traversal in llama-index file reader lets a prompt read arbitrary files.",
+    "datePublished": "Dec 26, 2026, 10:00:00 AM", "baseScore": 7.5, "aliases": "CVE-2026-99993\n",
+    "references": "https://example.invalid/advisory\n", "enisaIdVendor": [], "enisaIdProduct": []
+  },
+  "euvd_nvd_page": {
+    "resultsPerPage": 1, "startIndex": 0, "totalResults": 1,
+    "vulnerabilities": [{"cve": {
+      "id": "CVE-2026-99993", "vulnStatus": "Analyzed", "published": "2026-12-26T10:00:00.000",
+      "lastModified": "2026-12-27T10:00:00.000",
+      "descriptions": [{"lang": "en", "value": "Path traversal in llama-index file reader."}],
+      "weaknesses": [{"description": [{"lang": "en", "value": "CWE-22"}]}],
+      "configurations": [{"nodes": [{"operator": "OR", "cpeMatch": [
+        {"vulnerable": true, "criteria": "cpe:2.3:a:llamaindex:llama_index:*:*:*:*:*:python:*:*", "versionStartIncluding": "0.10.0", "versionEndExcluding": "0.12.5"}]}]}]
+    }}]
+  },
+  "euvd_cna_record": {
+    "cveMetadata": {"cveId": "CVE-2026-99993", "state": "PUBLISHED", "dateUpdated": "2026-12-27T10:00:00Z"},
+    "containers": {"cna": {"affected": [{"vendor": "run-llama", "product": "llama_index",
+      "collectionURL": "https://pypi.org", "packageName": "llama-index",
+      "versions": [{"version": "0.10.0", "lessThan": "0.12.5", "status": "affected", "versionType": "custom"}]}]}}
+  }
+}

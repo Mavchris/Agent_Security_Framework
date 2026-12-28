@@ -82,51 +82,8 @@ def targets(conn):
 
 # ------------------------------------------------------------ cache
 
-class Cache:
-    """Append-only JSONL per source: {"id": ..., "record": ... | "missing": true}."""
-
-    def __init__(self, directory, kind):
-        os.makedirs(directory, exist_ok=True)
-        self.path = os.path.join(directory, f"{kind}.jsonl")
-        self.data = {}
-        if os.path.exists(self.path):
-            with open(self.path, encoding="utf-8") as f:
-                for line in f:
-                    line = line.strip()
-                    if line:
-                        e = json.loads(line)
-                        self.data[e["id"]] = e
-        self._f = open(self.path, "a", encoding="utf-8")
-
-    def put(self, ident, record=None, missing=False):
-        e = {"id": ident, "fetched_at": datetime.now(timezone.utc).isoformat(timespec="seconds")}
-        if missing:
-            e["missing"] = True
-        else:
-            e["record"] = record
-        self.data[ident] = e
-        self._f.write(json.dumps(e, ensure_ascii=False) + "\n")
-        self._f.flush()
-
-    def close(self):
-        self._f.close()
-
-
-def _trim_nvd(cve):
-    # metrics and weaknesses too: the same records serve step 2 (advisory updates)
-    return {k: cve.get(k) for k in ("id", "vulnStatus", "published", "lastModified", "configurations",
-                                    "metrics", "weaknesses")}
-
-
-def _trim_cna(rec):
-    meta = rec.get("cveMetadata") or {}
-    cna = ((rec.get("containers") or {}).get("cna")) or {}
-    kept = {"affected": cna.get("affected") or []}
-    if (meta.get("state") or "").upper() == "REJECTED":
-        # the reason may name the CVE to use instead (core.advisory_updates.designated_cve)
-        kept.update(rejectedReasons=cna.get("rejectedReasons") or [], replacedBy=cna.get("replacedBy") or [])
-    return {"cveMetadata": {k: meta.get(k) for k in ("cveId", "state", "dateUpdated")},
-            "containers": {"cna": kept}}
+# One cache for the December load, the collection and the catch-ups (core.range_sources).
+from core.range_sources import Cache, trim_cna as _trim_cna, trim_nvd as _trim_nvd  # noqa: E402
 
 
 def fetch(osv_ids, cves, cache_dir, get, post, nvd_key=None, pause_nvd=0.7, pause_cna=0.3, sleep=time.sleep,

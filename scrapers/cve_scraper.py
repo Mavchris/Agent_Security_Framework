@@ -11,6 +11,7 @@ import time
 
 from core.data_quality import parse_cvss_score
 from core.data_quality import MAX_DESCRIPTION_CHARS
+from core.range_sources import trim_cna
 from scrapers.base_scraper import BaseScraper
 
 # CVSS baseSeverity values are already uppercase words (LOW/MEDIUM/HIGH/CRITICAL);
@@ -135,6 +136,8 @@ class CVEScraper(BaseScraper):
             "source": "CVE",
             "url": url,
             "published": record.get("cveMetadata", {}).get("datePublished", "")[:10],
+            # the CNA's affected versions, stored as ranges at storage time (core.range_sources)
+            "cna_record": trim_cna(record),
             "collected_at": datetime.now().isoformat(),
         }
     

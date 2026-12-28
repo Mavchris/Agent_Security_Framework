@@ -494,6 +494,36 @@ is done; the documentation is rewritten just before the tag.
   `.env` file stays refused. The example keys of `.env.example` are now
   plain placeholders.
 
+### Version ranges of new vulnerabilities (pending review)
+
+Found while checking the documentation: ARCHITECTURE.md said the
+enrichment of each new row filled `affected_ranges`, and no code did. Only
+the one-time load of December filled it, so a vulnerability collected
+after 2026-12-24 had no version range and the component analysis could
+not see it. 2063 rows had been collected since that load, all EUVD. 594
+reference rows had no range in their duplicate group, 488 of them
+AI-relevant.
+
+- The pipeline now stores the ranges of each new vulnerability row
+  (`core/range_sources.py`). An OSV or GHSA row gets them from its OSV
+  record. A row with one CVE id gets them from the NVD and CNA records of
+  that CVE: the scraper's own record, else the December cache, else one
+  call (NVD through the NVD scraper, with its key and request spacing).
+- A row whose lookup failed, or whose sources give no range, is stored and
+  marked pending in `range_checks`. The next collection tries it again
+  within a call budget (`--ranges-max-calls`), and the collection journal
+  counts it. A row with no OSV id and not exactly one CVE id is counted as
+  having no range source. Ranges are only ever added.
+- `scripts/maintenance/backfill_ranges_2026_12.py` catches up the rows
+  created since the load: dry run by default, `--apply` with backup, lock,
+  trial, JSON log and a second pass that must add nothing. Applied on
+  2026-12-28: 2173 ranges added. Reference rows created since the load with
+  no range in their group went from 594 to 4 (AI-relevant: 488 to 0). Over
+  the whole database they went from 807 to 217 (AI-relevant: 504 to 16).
+  8 rows stay pending (6 with no range published, 2 failed lookups).
+- Tests with recorded NVD, OSV, EUVD and CNA answers, a failing network
+  and a stored range that must stay as it was. ARCHITECTURE.md corrected.
+
 ### Installation
 
 - `scripts/init_databases.py` creates every table of a new installation in

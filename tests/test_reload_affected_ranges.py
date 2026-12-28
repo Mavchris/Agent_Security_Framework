@@ -79,7 +79,8 @@ class TestReload(unittest.TestCase):
         self.assertEqual(attach, {"CVE-2026-0001": "NVD-CVE-2026-0001", "CVE-2026-0009": "NVD-CVE-2026-0009"})
         dry = self.run_it()
         c = sqlite3.connect(self.db)
-        self.assertIsNone(c.execute("SELECT 1 FROM sqlite_master WHERE name='affected_ranges'").fetchone())
+        # create_database() makes the (empty) table since 2026-12-28; the dry run writes nothing in it
+        self.assertEqual(c.execute("SELECT COUNT(*) FROM affected_ranges").fetchone()[0], 0)
         c.close()
         cov = dry["coverage"]["all_real_vulnerabilities"]
         # the three rows of CVE-2026-0001 are covered through their group; CVE-2026-0009 has no record

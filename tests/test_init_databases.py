@@ -17,7 +17,7 @@ SCRIPT = REPO_ROOT / "scripts" / "init_databases.py"
 
 EXPECTED = {
     "threats.db": {"threats", "collection_runs", "registered_agents", "scan_results",
-                   "agent_components", "affected_ranges"},
+                   "agent_components", "affected_ranges", "range_checks"},
     "auth.db": {"api_keys"},
     "monitoring.db": {"monitoring_logs", "monitoring_alerts"},
 }

@@ -57,6 +57,7 @@ import requests
 from core.data_quality import MAX_DESCRIPTION_CHARS, normalize_severity, real_cwe_ids, severity_from_cvss
 from scrapers.base_scraper import BaseScraper
 from core.paths import LOG_DIR
+from core.range_sources import trim_osv
 
 OSV_QUERY_URL = "https://api.osv.dev/v1/query"
 DEFAULT_PACKAGES_FILE = os.path.join(
@@ -273,4 +274,6 @@ class OSVScraper(BaseScraper):
             "item_type": "incident" if malicious else "vulnerability",
             "cve_aliases": aliases,
             "cwe_ids": real_cwe_ids((rec.get("database_specific") or {}).get("cwe_ids")),
+            # its affected packages and ranges, stored at storage time (core.range_sources)
+            "osv_record": trim_osv(rec),
         }

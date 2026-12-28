@@ -34,6 +34,7 @@ from dotenv import load_dotenv
 
 from core.data_quality import parse_cvss_score, severity_from_cvss
 from core.data_quality import MAX_DESCRIPTION_CHARS, real_cwe_ids
+from core.range_sources import trim_nvd
 from scrapers.base_scraper import BaseScraper
 
 # NVD_API_KEY may live in config/.env.local (git-ignored, like the other
@@ -207,6 +208,30 @@ class NVDScraper(BaseScraper):
                 break
         return out
 
+    def fetch_cve(self, cve_id):
+        """The NVD 'cve' object of one CVE (cveId lookup), or None if NVD does not
+        know it. Same key / spacing / retry policy as the keyword search; used for
+        the version ranges of rows from other sources (core.range_sources)."""
+        headers = {"apiKey": self.api_key} if self.api_key else {}
+
+        def call():
+            if self.request_count:
+                self._sleep(self.request_interval)
+            self.request_count += 1
+            response = requests.get(self.base_url, params={"cveId": cve_id}, headers=headers, timeout=30)
+            if response.status_code == 404:
+                return {}
+            if response.status_code in (403, 429) or response.status_code >= 500:
+                raise NVDRetryableError(f"NVD HTTP {response.status_code}")
+            response.raise_for_status()
+            return response.json()
+
+        page = self.request_with_retry(call, retries=3, base_delay=self.request_interval,
+                                       retry_on=(NVDRetryableError, requests.exceptions.ConnectionError,
+                                                 requests.exceptions.Timeout))
+        return next((v.get("cve") for v in page.get("vulnerabilities", [])
+                     if (v.get("cve") or {}).get("id") == cve_id), None)
+
     def fetch_cve_description(self, cve_id):
         """Full English description of one CVE (cveId lookup), or None.
         Same key / spacing / retry policy as the keyword search."""
@@ -350,8 +375,9 @@ class NVDScraper(BaseScraper):
         score, severity = self._cvss(cve)
         vector, label = self._vector_and_label(cve)
         cwes = real_cwe_ids(d.get("value") for w in cve.get("weaknesses", []) for d in w.get("description", []))
-        # Vulnerable configurations as published; kept in the raw dump only
-        # (product/vendor are derived from them in Vague D1 part 4).
+        # Vulnerable configurations as published (product/vendor are derived
+        # from them in Vague D1 part 4); the trimmed record gives the row its
+        # version ranges at storage (core.range_sources), it is not a column.
         cpes = [m.get("criteria") for cf in cve.get("configurations", []) for n in cf.get("nodes", [])
                 for m in n.get("cpeMatch", []) if m.get("vulnerable") and m.get("criteria")]
         snippet = description[:80].rsplit(" ", 1)[0] if len(description) > 80 else description
@@ -372,6 +398,7 @@ class NVDScraper(BaseScraper):
             "cve_aliases": [cve_id],
             "cwe_ids": cwes,
             "cpes": cpes,
+            "nvd_record": trim_nvd(cve),
             "collected_at": datetime.now().isoformat(),
         }
 

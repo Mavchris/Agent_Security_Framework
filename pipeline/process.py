@@ -106,6 +106,11 @@ def create_database(db_path=DEFAULT_DB_PATH):
     # cvss_score, severity_source, published_at/published_precision,
     # canonical_id, cve_aliases, duplicate_of, is_synthetic.
     ensure_columns(conn)
+
+    # Version ranges and the state of their lookup (core.range_sources): the
+    # pipeline stores the ranges of each new vulnerability row.
+    from core.range_sources import ensure_tables as _ensure_range_tables
+    _ensure_range_tables(conn)
     # Journal of the collection runs (core.collection_log), read by the API.
     from core.collection_log import ensure_table as _ensure_collection_runs
     _ensure_collection_runs(conn)
@@ -181,6 +186,32 @@ def _extend(all_threats, rows, pipeline_source):
 PIPELINE_SOURCE_KEY = "_pipeline_source"
 
 
+def store_ranges(conn, sources, threat_id, threat, fresh=False):
+    """Version ranges of one stored row (core.range_sources), in their own
+    savepoint: an error leaves the row stored, marked pending. -> entry or
+    None (not a real vulnerability)."""
+    from core import range_sources as RS
+    previous = conn.row_factory
+    conn.row_factory = sqlite3.Row
+    try:
+        found = conn.execute("SELECT * FROM threats WHERE threat_id = ?", (threat_id,)).fetchone()
+    finally:
+        conn.row_factory = previous
+    row = dict(found) if found else None
+    if row is None or not RS.is_real_vulnerability(row):
+        return None
+    conn.execute("SAVEPOINT store_ranges")
+    try:
+        entry = RS.check_row(conn, sources, row, threat, fresh=fresh)
+    except Exception as e:  # noqa: BLE001 - this row only, tried again next run
+        conn.execute("ROLLBACK TO store_ranges")
+        entry = {"threat_id": threat_id, "status": "pending", "ranges": 0,
+                 "reason": f"error while storing ranges: {type(e).__name__}"}
+        RS.record_check(conn, threat_id, "pending", entry["reason"], 0, RS._now())
+    conn.execute("RELEASE store_ranges")
+    return entry
+
+
 def enrich_new_rows(conn, new_ids, cpes_by_threat, db_path, max_calls=100, get=None):
     """CWE, product and two-axis classification of the rows this run
     inserted (core.enrichment); cache next to the database, JSON log in
@@ -246,7 +277,7 @@ def print_axes_summary(summary, top=6):
 def run_pipeline(include_synthetic=False, only=None, nvd_since=None, nvd_max_results=2000,
                  db_path=DEFAULT_DB_PATH, test_limit=None, include_disabled=False,
                  enrich=True, enrich_max_calls=100, enrich_get=None, trigger="manual",
-                 euvd_max_per_query=None):
+                 euvd_max_per_query=None, ranges=True, ranges_max_calls=300, ranges_sources=None):
     """Takes the shared database write lock (core.write_lock) for the whole
     run - collection included - then runs _run_pipeline. If another process
     holds it, raises WriteLockBusy before anything is collected or written.
@@ -254,7 +285,10 @@ def run_pipeline(include_synthetic=False, only=None, nvd_since=None, nvd_max_res
     running, then success / partial (a source failed) / failed; trigger
     "manual" or "scheduled" (scripts/run_collection.py).
     enrich: CWE, product and classification of the new rows
-    (core.enrichment), at most enrich_max_calls live network calls."""
+    (core.enrichment), at most enrich_max_calls live network calls.
+    ranges: version ranges of the new vulnerability rows, then a new try
+    for the rows still pending (core.range_sources), at most
+    ranges_max_calls live calls; ranges_sources: a RangeSources (tests)."""
     from core.collection_log import finish_run, start_run
     from core.write_lock import write_lock
     with write_lock("pipeline", db_path):
@@ -268,19 +302,22 @@ def run_pipeline(include_synthetic=False, only=None, nvd_since=None, nvd_max_res
                                    nvd_max_results=nvd_max_results, db_path=db_path, test_limit=test_limit,
                                    include_disabled=include_disabled, enrich=enrich,
                                    enrich_max_calls=enrich_max_calls, enrich_get=enrich_get,
-                                   euvd_max_per_query=euvd_max_per_query)
+                                   euvd_max_per_query=euvd_max_per_query, ranges=ranges,
+                                   ranges_max_calls=ranges_max_calls, ranges_sources=ranges_sources)
         except BaseException as e:
             finish_run(db_path, run_id, "failed", error=type(e).__name__)
             raise
         finish_run(db_path, run_id, "partial" if result["failed_sources"] else "success",
-                   result["source_counts"], result["failed_sources"], result["inserted"], result["updated"])
+                   result["source_counts"], result["failed_sources"], result["inserted"], result["updated"],
+                   ranges=result.get("ranges"))
         return result
 
 
 def _run_pipeline(include_synthetic=False, only=None, nvd_since=None, nvd_max_results=2000,
                   euvd_max_per_query=None,
                   db_path=DEFAULT_DB_PATH, test_limit=None, include_disabled=False,
-                  enrich=True, enrich_max_calls=100, enrich_get=None):
+                  enrich=True, enrich_max_calls=100, enrich_get=None, ranges=True, ranges_max_calls=300,
+                  ranges_sources=None):
     """
     Complete ETL pipeline:
     1. Scrape from the real sources (plus the synthetic ones - Censys,
@@ -615,6 +652,12 @@ def _run_pipeline(include_synthetic=False, only=None, nvd_since=None, nvd_max_re
     cursor = conn.cursor()
     cursor.execute("BEGIN")
     lookups = make_lookups(db_path, enrich_max_calls, enrich_get) if enrich else None
+    from core import range_sources as RS
+    range_src = None
+    if ranges:
+        range_src = ranges_sources or RS.RangeSources(
+            os.path.join(os.path.dirname(os.path.abspath(db_path)), "range_cache"), max_calls=ranges_max_calls)
+    range_new, range_retried = [], []   # range states of the new rows, of the rows tried again
 
     success = 0
     updated = 0
@@ -731,6 +774,10 @@ def _run_pipeline(include_synthetic=False, only=None, nvd_since=None, nvd_max_re
                         new_ids.append(threat_id)
                         if entry:
                             enriched.append(entry)
+                        if range_src is not None:
+                            r = store_ranges(conn, range_src, threat_id, threat)
+                            if r:
+                                range_new.append(r)
                 cursor.execute("RELEASE store_row")
                 in_savepoint = False
         
@@ -747,6 +794,14 @@ def _run_pipeline(include_synthetic=False, only=None, nvd_since=None, nvd_max_re
             kev_stats = enrich_kev(conn, kev_entries, reset_missing=not test_limit)
             print(f"   KEV: {kev_stats['matched_rows']} rows known exploited "
                   f"({kev_stats['changed_rows']} changed) from {kev_stats['kev_entries']} entries")
+        # the rows still waiting for their ranges, oldest check first, within the call budget
+        if range_src is not None:
+            for row in RS.pending_rows(conn, exclude=new_ids):
+                if not range_src.offline and range_src.calls >= range_src.max_calls:
+                    break
+                r = store_ranges(conn, range_src, row["threat_id"], None, fresh=True)
+                if r:
+                    range_retried.append(r)
         # relevant only through "LLM" in a file name, path or identifier: kept, marked to review
         flag_identifier_only(conn, new_ids)
         dup_stats = link_duplicates(conn)
@@ -755,6 +810,22 @@ def _run_pipeline(include_synthetic=False, only=None, nvd_since=None, nvd_max_re
         conn.rollback()
         conn.close()
         raise
+    range_report = None
+    if range_src is not None:
+        range_src.close()
+        conn2 = sqlite3.connect(db_path)
+        try:
+            still = RS.count_pending(conn2)
+        finally:
+            conn2.close()
+        range_report = {"new_rows": RS.summary(range_new), "retried": RS.summary(range_retried),
+                        "pending_after": still, "live_calls": range_src.calls,
+                        "lookups": dict(range_src.lookups)}
+        n, t = range_report["new_rows"], range_report["retried"]
+        print(f"   Version ranges: new rows {n['loaded']} loaded, {n['pending']} pending, "
+              f"{n['no_source']} without a range source ({n['ranges']} ranges); tried again {t['rows']} "
+              f"pending rows, {t['loaded']} now loaded; {still} rows pending in all "
+              f"({range_src.calls} live calls)")
     if lookups is not None:
         lookups.save()
         report = {"rows": enriched, "withheld": withheld, "counts": report_counts(enriched, lookups),
@@ -805,7 +876,7 @@ def _run_pipeline(include_synthetic=False, only=None, nvd_since=None, nvd_max_re
     print(f"   - {db_path}")
     print("\n" + "=" * 70)
     return {"source_counts": source_counts, "failed_sources": failed_sources,
-            "inserted": success, "updated": updated, "withheld": len(withheld)}
+            "inserted": success, "updated": updated, "withheld": len(withheld), "ranges": range_report}
 
 
 if __name__ == "__main__":
@@ -845,6 +916,11 @@ if __name__ == "__main__":
         help="database to write (default data/threats.db; use a copy for test collections)",
     )
     parser.add_argument(
+        "--ranges-max-calls", type=int, default=300, metavar="N",
+        help="live calls (NVD, CVE Services, OSV) for the version ranges of the new rows and of the "
+             "rows still pending, per run (default 300); a row not reached stays pending",
+    )
+    parser.add_argument(
         "--test-limit", type=int, metavar="N",
         help="keep at most N records from each new source (ATLAS): limited test collection",
     )
@@ -858,7 +934,7 @@ if __name__ == "__main__":
         run_pipeline(include_synthetic=args.include_synthetic, only=args.only, nvd_since=since,
                      nvd_max_results=args.nvd_max_results, db_path=args.db,
                      test_limit=args.test_limit, include_disabled=args.include_disabled,
-                     euvd_max_per_query=args.euvd_max_per_query)
+                     euvd_max_per_query=args.euvd_max_per_query, ranges_max_calls=args.ranges_max_calls)
     except WriteLockBusy as e:
         print(f"STOPPED: {e}", file=sys.stderr)
         sys.exit(EXIT_LOCKED)

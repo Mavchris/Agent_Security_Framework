@@ -30,9 +30,13 @@ CREATE TABLE IF NOT EXISTS collection_runs (
     failed_sources TEXT,
     inserted INTEGER,
     updated INTEGER,
-    error TEXT
+    error TEXT,
+    ranges TEXT
 )
 """
+# ranges (JSON, 2026-12-28): version ranges of the run's new rows (loaded /
+# pending / no_source), of the pending rows tried again, and the rows still
+# pending after the run (core.range_sources).
 
 
 def _now():
@@ -41,6 +45,8 @@ def _now():
 
 def ensure_table(conn):
     conn.execute(_SCHEMA)
+    if not any(r[1] == "ranges" for r in conn.execute("PRAGMA table_info(collection_runs)")):
+        conn.execute("ALTER TABLE collection_runs ADD COLUMN ranges TEXT")
 
 
 def start_run(db_path, trigger="manual", options=None) -> int:
@@ -56,15 +62,15 @@ def start_run(db_path, trigger="manual", options=None) -> int:
 
 
 def finish_run(db_path, run_id, status, source_counts=None, failed_sources=None, inserted=None, updated=None,
-               error=None):
+               error=None, ranges=None):
     if status not in STATUSES[1:]:
         raise ValueError(f"unknown final status {status!r}")
     conn = sqlite3.connect(db_path)
     try:
         conn.execute("UPDATE collection_runs SET finished_at = ?, status = ?, source_counts = ?, failed_sources = ?, "
-                     "inserted = ?, updated = ?, error = ? WHERE id = ?",
+                     "inserted = ?, updated = ?, error = ?, ranges = ? WHERE id = ?",
                      (_now(), status, json.dumps(source_counts or {}), json.dumps(failed_sources or []),
-                      inserted, updated, error, run_id))
+                      inserted, updated, error, json.dumps(ranges) if ranges is not None else None, run_id))
         conn.commit()
     finally:
         conn.close()

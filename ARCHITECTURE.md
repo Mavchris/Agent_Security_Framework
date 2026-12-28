@@ -39,7 +39,7 @@ Three SQLite files in `data/`, or in `ASIF_DATA_DIR`. All three run in WAL mode.
 
 | File | Tables | Content |
 |---|---|---|
-| `threats.db` | `threats`, `affected_ranges`, `collection_runs`, `registered_agents`, `agent_components`, `scan_results` | The public catalogue, the collection journal, the registered agents with their inventories, and the scans. |
+| `threats.db` | `threats`, `affected_ranges`, `range_checks`, `collection_runs`, `registered_agents`, `agent_components`, `scan_results` | The public catalogue, the collection journal, the registered agents with their inventories, and the scans. |
 | `auth.db` | `api_keys` | Named API keys, stored hashed. |
 | `monitoring.db` | `monitoring_logs`, `monitoring_alerts` | Production prompts and answers logged before v2, kept for Vague F. They are kept apart from the catalogue because they may hold real user text. |
 
@@ -71,10 +71,18 @@ Each exclusion can be lifted explicitly, and a page then shows a banner. All the
    - the product;
    - the three axes, from `core/classification_rules.py`: weakness class (families of MITRE CWE entries), OWASP LLM Top 10 2025 (plus `adversarial_ml`), and OWASP Agentic Top 10 2026;
    - KEV marks;
-   - links between duplicates;
-   - affected version ranges, in `affected_ranges` (`core/affected_ranges.py`).
+   - links between duplicates.
 
    A row that cannot be enriched is rolled back and collected again on the next run.
+
+   Each new vulnerability row then gets its affected version ranges, in `affected_ranges`, in a savepoint of its own (`core/range_sources.py`, parsed by `core/affected_ranges.py`):
+   - an OSV or GHSA row: its OSV record;
+   - a row with one CVE id (NVD, EUVD, CVE...): the NVD record and the CNA record of that CVE. The scraper's own record is used when it has one. Otherwise the record comes from the cache `data/range_cache/`, else from one call (NVD through the NVD scraper, with its key and request spacing);
+   - a new duplicate of a group that already has ranges needs no call.
+
+   The state of each row is kept in `range_checks`: `loaded`, `pending` (a lookup failed, or the sources give no range) or `no_source` (no OSV id and not exactly one CVE id). A pending row stays stored. The next collection tries it again, within a call budget (`--ranges-max-calls`). The journal counts the pending rows. Ranges are only ever added, never changed or deleted.
+
+   Until 2026-12-28 only the one-time load of December filled `affected_ranges`, so a vulnerability collected after it had none. The rows created since that load were caught up on 2026-12-28 by `scripts/maintenance/backfill_ranges_2026_12.py`.
 
 Non-English entries can be translated offline with Argos Translate, an optional dependency (`core/translation.py`).
 
