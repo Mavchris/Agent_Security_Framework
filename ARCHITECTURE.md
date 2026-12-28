@@ -25,10 +25,10 @@ ASIF does two things, and keeps them apart:
 | `scrapers/` | One module per source, built on `base_scraper.py`. They share only the bookkeeping: init, persistence, counters. Each source keeps its own fetch and parse logic. |
 | `pipeline/process.py` | The collection run: scrape, assess relevance, classify, enrich, mark KEV, link duplicates, store. |
 | `core/` | Shared logic: the database view, figures, classification rules, version ranges, component matching, inventory, scan report, write lock, backups, authentication, rate limits. |
-| `api/` | FastAPI. `api/v1.py` holds the read-only routes used by the front. `api/app.py` holds the older routes, and the ones that need a named API key (agents, scans, monitoring). |
+| `api/` | FastAPI. `api/v1.py` holds the read-only routes used by the front. `api/app.py` holds `/`, `/health` and `/agents`, the only route that writes, behind a named API key. |
 | `web/` | The React front (Vite, TypeScript, ECharts): seven pages, read-only, and in French. |
 | `testing/` | The scanner engine: agent wrappers, probes and variants, judges, the LLM judge, scripted test agents, and the labelling and measurement tools. |
-| `monitoring/` | Monitoring of agents in production: detection, plus storage in `data/monitoring.db`. Out of the front's menu until it is rebuilt. |
+| `monitoring/` | `monitoring_store.py` only: storage in `data/monitoring.db`, kept for the rebuilt monitoring (Vague F). Nothing writes to it in v2. |
 | `scripts/` | Entry points: `scanner.py`, `run_collection.py` (planned collection), `export_catalogue.py`, `audit_counts.py`, the measures. `scripts/maintenance/` holds the one-off and repair scripts. |
 | `config/` | Reviewed tables: CWE to weakness family, ATLAS to category, AI packages for OSV, agent products, product aliases, component identities. |
 | `tests/` | pytest suite. It needs no network. The front has its own vitest suite in `web/`. |
@@ -41,7 +41,7 @@ Three SQLite files in `data/`, or in `ASIF_DATA_DIR`. All three run in WAL mode.
 |---|---|---|
 | `threats.db` | `threats`, `affected_ranges`, `collection_runs`, `registered_agents`, `agent_components`, `scan_results` | The public catalogue, the collection journal, the registered agents with their inventories, and the scans. |
 | `auth.db` | `api_keys` | Named API keys, stored hashed. |
-| `monitoring.db` | `monitoring_logs`, `monitoring_alerts` | Production prompts and answers. They are kept apart from the catalogue because they may hold real user text. |
+| `monitoring.db` | `monitoring_logs`, `monitoring_alerts` | Production prompts and answers logged before v2, kept for Vague F. They are kept apart from the catalogue because they may hold real user text. |
 
 **The default view.** `core/views.py` decides which `threats` rows are counted and shown. The API, the front, the scanner and `scripts/audit_counts.py` all use it. A row is shown when it is:
 
@@ -55,7 +55,7 @@ Each exclusion can be lifted explicitly, and a page then shows a banner. All the
 
 **Writes.**
 
-- The pipeline, the orchestrator and every maintenance script that writes take one shared write lock first: `.asif_write.lock`, next to the database (`core/write_lock.py`).
+- The pipeline, the planned collection and every maintenance script that writes take one shared write lock first: `.asif_write.lock`, next to the database (`core/write_lock.py`).
 - Maintenance scripts run as a dry run by default. With `--apply`, they back the database up first, through SQLite's online backup API (`core/db_backup.py`), so the WAL is included, and they write a JSON log to `logs/`.
 - Logs are never deleted. Superseded logs go to `logs/archive/`.
 - Manual classifications and synthetic rows are never overwritten by a rule.
@@ -84,7 +84,7 @@ The run is recorded in `collection_runs` (`core/collection_log.py`). `scripts/ru
 - weekly: GitHub, arXiv and CVE;
 - monthly: ATLAS.
 
-The schedule is in `core/collection_schedule.py`. Starting it at fixed times (Task Scheduler or cron) is up to you: ASIF installs no scheduled task. `orchestrator.py` is an older long-running process with its own in-process schedule.
+The schedule is in `core/collection_schedule.py`. Starting it at fixed times (Task Scheduler or cron) is up to you: ASIF installs no scheduled task.
 
 ## API
 
@@ -95,8 +95,10 @@ The schedule is in `core/collection_schedule.py`. Starting it at fixed times (Ta
   - `scans`, `scans/{id}`, `scans/{id}/report.html`.
 
   Every route takes the view parameters (`include_synthetic`, …).
-- **Older read routes, no key**: `/threats`, `/stats`, `/threat-types`, `/sources`, `/health`.
-- **Routes that need a named API key** (`X-API-Key`, `core/auth.py`): `/agents` (list, register, deactivate), `/test-connection`, `/scan`, `/scan/results/{id}`, and `/monitoring/...`. Each key is rate-limited (`core/rate_limit.py`), and every write records the label of the key that made it.
+- **`/` and `/health`**, no key.
+- **`/agents`** (list, register, deactivate) is **the only route that writes**, and it needs a named API key (`X-API-Key`, `core/auth.py`). Each key is rate-limited (`core/rate_limit.py`), and every write records the label of the key that made it. Registering an agent only stores it: nothing is sent to it.
+
+**The API contacts no agent.** Scans run only through `scripts/scanner.py`. The routes that contacted agents (`POST /scan`, `GET /scan/results/{id}`, `POST /test-connection`), the old catalogue routes (`/threats`, `/stats`, `/threat-types`, `/sources`) and the `/monitoring` routes were removed before v2.0.0.
 
 The API is meant for local use. Before exposing it, read [SECURITY.md](SECURITY.md).
 
@@ -127,9 +129,7 @@ The details are in [docs/SCANNER.md](docs/SCANNER.md). In short:
 
 ## Monitoring
 
-`monitoring/agent_monitor.py` checks production prompts and answers that are logged through `POST /monitoring/log-request`. `monitoring/monitoring_store.py` stores them in `data/monitoring.db`.
-
-The code is kept, but it has no page in v2. Its rebuild is planned.
+Monitoring of agents in production is not part of v2. Its routes and its detection engine were removed before v2.0.0: the engine flagged a request when a keyword of any catalogue row appeared in it, which measured nothing. Only `monitoring/monitoring_store.py` and `data/monitoring.db` are kept, untouched, for the rebuild (Vague F).
 
 ## Tests and CI
 
