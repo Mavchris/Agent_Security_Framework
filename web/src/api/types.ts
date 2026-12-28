@@ -264,6 +264,8 @@ export interface Method {
   changes: { date: string; axis: string; rows: number | null; ref: string; text: string }[];
   limits: string[];
   rule_drift: { scope: string; computed_at: string; weakness: DriftAxis; ai: DriftAxis; asi: DriftAxis };
+  /** vulnerabilities of the view with no known version range (nor in their duplicate group) */
+  version_ranges?: { vulnerabilities: number; without_range: number; pending: number };
 }
 
 /* ---------- Scanner d'agents (GET /v1/scans, /v1/scans/{id}) ---------- */

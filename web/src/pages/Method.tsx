@@ -75,10 +75,24 @@ function MethodBody({ data }: { data: Method }) {
       <Drift data={data} />
       <section className="card" aria-labelledby="limits-t">
         <div className="card-head"><h2 id="limits-t">Limites connues</h2></div>
+        {data.version_ranges && <RangesLine r={data.version_ranges} />}
         <ul className="method-list">{data.limits.map((l) => <li key={l}>{l}</li>)}</ul>
       </section>
       <Attributions data={data} />
     </>
+  );
+}
+
+/** Vulnerabilities the component analysis cannot tie to an installed version. */
+export function RangesLine({ r }: { r: NonNullable<Method['version_ranges']> }) {
+  return (
+    <p className="small">
+      Plages de versions : {fmt(r.without_range)} vulnérabilité{r.without_range > 1 ? 's' : ''} de la vue
+      sur {fmt(r.vulnerabilities)} {r.without_range > 1 ? 'n’ont' : 'n’a'} aucune plage de versions connue ;
+      l’analyse des composants ne peut pas les relier à une version installée.
+      {r.pending > 0 && <> {fmt(r.pending)} {r.pending > 1 ? 'sont' : 'est'} en attente d’une nouvelle recherche
+        à la prochaine collecte.</>}
+    </p>
   );
 }
 

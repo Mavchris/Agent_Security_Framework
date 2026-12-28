@@ -555,6 +555,25 @@ def collections_by_source(conn) -> dict:
     return out
 
 
+def version_ranges(conn, view: View = None) -> dict:
+    """Vulnerabilities of the view with no known version range (none for them nor for their duplicate
+    group): the component analysis cannot tie them to an installed version. pending: waiting for a new
+    lookup at the next collection (core.range_sources)."""
+    view = view or default_view()
+    vulns = f"{view.where} AND item_type = 'vulnerability'"
+    total = _scalar(conn, f"SELECT COUNT(*) FROM threats WHERE {vulns}")
+    tables = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
+    if "affected_ranges" not in tables:
+        return {"vulnerabilities": total, "without_range": total, "pending": 0}
+    grouped = ("COALESCE(canonical_id, threat_id) NOT IN (SELECT DISTINCT COALESCE(t2.canonical_id, t2.threat_id) "
+               "FROM affected_ranges r JOIN threats t2 ON t2.threat_id = r.threat_id)")
+    without = _scalar(conn, f"SELECT COUNT(*) FROM threats WHERE {vulns} AND {grouped}")
+    pending = (_scalar(conn, f"SELECT COUNT(*) FROM threats WHERE {vulns} AND {grouped} AND threat_id IN "
+                             "(SELECT threat_id FROM range_checks WHERE status = 'pending')")
+               if "range_checks" in tables else 0)
+    return {"vulnerabilities": total, "without_range": without, "pending": pending}
+
+
 def method(conn, db_path, view: View = None) -> dict:
     """Page Méthode et sources: the sources (core.method) with their figures, the published measure,
     the changes made after it, the rule-drift counter (cached), the known limits."""
@@ -582,7 +601,8 @@ def method(conn, db_path, view: View = None) -> dict:
             "measure": {**M.MEASURE, "interval_95": [lo, hi], "limits": M.MEASURE_LIMITS},
             "changes": M.CHANGES, "limits": M.LIMITS,
             "rule_drift": rule_drift_cached(conn, db_path, view),
-            "last_collection": last_runs(conn)}
+            "last_collection": last_runs(conn),
+            "version_ranges": version_ranges(conn, view)}
 
 
 def audit(conn, view: View = None) -> dict:

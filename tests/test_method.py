@@ -155,5 +155,26 @@ class TestMethodFigures(unittest.TestCase):
         self.assertEqual(body["rule_drift"]["weakness"]["checked"], want["rule_drift"]["weakness"]["checked"])
 
 
+from tests.test_range_sources import Net, RangeCase, euvd_threat, nvd_threat  # noqa: E402
+
+class TestMethodPageCount(RangeCase):
+    """Page Méthode: the vulnerabilities of the view with no known version range (nor in their group)."""
+
+    def test_count_by_group_with_pending(self):
+        from types import SimpleNamespace
+        from core.stats import version_ranges
+        self.collect({"NVDScraper": [nvd_threat()]}, ["NVD"], Net())           # ranges
+        self.collect({"EUVDScraper": [euvd_threat()]}, ["EUVD"], Net(fail=True))  # pending
+        c = sqlite3.connect(self.db)
+        c.execute("INSERT INTO threats (threat_id, title, source, canonical_id, item_type, is_synthetic) "
+                  "VALUES ('EUVD-2026-99991', 't', 'EUVD', 'CVE-2026-99991', 'vulnerability', 0)")  # same group
+        c.commit()
+        try:
+            got = version_ranges(c, SimpleNamespace(where="COALESCE(is_synthetic, 0) = 0"))
+            self.assertEqual(got, {"vulnerabilities": 3, "without_range": 1, "pending": 1})
+        finally:
+            c.close()
+
+
 if __name__ == "__main__":
     unittest.main()

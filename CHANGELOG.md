@@ -521,6 +521,8 @@ AI-relevant.
   no range in their group went from 594 to 4 (AI-relevant: 488 to 0). Over
   the whole database they went from 807 to 217 (AI-relevant: 504 to 16).
   8 rows stay pending (6 with no range published, 2 failed lookups).
+- The Méthode et sources page gives the number of vulnerabilities of the
+  view with no known version range, and how many wait for a new lookup.
 - Tests with recorded NVD, OSV, EUVD and CNA answers, a failing network
   and a stored range that must stay as it was. ARCHITECTURE.md corrected.
 

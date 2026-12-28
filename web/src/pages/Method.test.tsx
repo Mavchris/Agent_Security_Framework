@@ -95,4 +95,14 @@ describe('Méthode et sources', () => {
     expect(licenceNote(method.sources[2]!)).toBe('ENISA');
     expect(licenceNote(method.sources[4]!)).toBe('sans objet (aucune donnée réelle)');
   });
+
+  it('the vulnerabilities of the view with no version range, and those waiting for a new lookup', async () => {
+    const withRanges = { ...method, version_ranges: { vulnerabilities: 3200, without_range: 594, pending: 590 } };
+    fetchMock = vi.fn(() => json(withRanges));
+    vi.stubGlobal('fetch', fetchMock);
+    render(<MethodPage />);
+    const line = await screen.findByText(/Plages de versions/);
+    expect(text(line.textContent)).toContain('594 vulnérabilités de la vue sur 3 200 n’ont aucune plage de versions connue');
+    expect(text(line.textContent)).toContain('590 sont en attente d’une nouvelle recherche à la prochaine collecte.');
+  });
 });
