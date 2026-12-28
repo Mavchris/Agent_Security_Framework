@@ -40,6 +40,24 @@ EXEMPT_FILES = {
     "pipeline/process.py",
 }
 
+# Functions of an exempt file that other entry points call without
+# reconfiguring the console: checked anyway. create_database() printed an
+# emoji and crashed scripts/init_databases.py on a cp1252 console.
+CHECKED_IN_EXEMPT_FILES = {
+    "pipeline/process.py": {"create_database"},
+}
+
+# The installation and table-creation scripts: never exempt, and also run
+# for real under an ASCII-only console in tests/test_init_databases.py.
+INSTALL_SCRIPTS = (
+    "scripts/init_databases.py",
+    "scripts/maintenance/create_registered_agents_table.py",
+    "scripts/maintenance/create_scan_results_table.py",
+    "scripts/maintenance/create_monitoring_tables.py",
+    "scripts/maintenance/add_api_key_attribution_columns.py",
+    "scripts/maintenance/add_query_indexes.py",
+)
+
 EXCLUDE_DIRS = {".venv", ".git", "__pycache__", "node_modules"}
 
 LOGGER_NAMES = {"logger", "logging"}
@@ -64,24 +82,33 @@ def _is_print_or_log_call(node):
     return False
 
 
+def _calls_with_nonascii(tree):
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Call) and _is_print_or_log_call(node):
+            args = list(node.args) + [kw.value for kw in node.keywords]
+            if any(_has_nonascii_str(arg) for arg in args):
+                yield node.lineno
+
+
 def _find_violations():
     """Return a list of (relative_path, lineno) for every print()/logger
-    call found with a literal non-ASCII string argument, outside EXEMPT_FILES."""
+    call found with a literal non-ASCII string argument, outside EXEMPT_FILES
+    (and inside the CHECKED_IN_EXEMPT_FILES functions of those)."""
     violations = []
 
     for path in sorted(REPO_ROOT.rglob("*.py")):
         relative = path.relative_to(REPO_ROOT)
         if any(part in EXCLUDE_DIRS for part in relative.parts):
             continue
-        if relative.as_posix() in EXEMPT_FILES:
-            continue
-
         tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(relative))
-        for node in ast.walk(tree):
-            if isinstance(node, ast.Call) and _is_print_or_log_call(node):
-                args = list(node.args) + [kw.value for kw in node.keywords]
-                if any(_has_nonascii_str(arg) for arg in args):
-                    violations.append((relative.as_posix(), node.lineno))
+        name = relative.as_posix()
+        if name in EXEMPT_FILES:
+            checked = CHECKED_IN_EXEMPT_FILES.get(name, set())
+            for node in tree.body:
+                if isinstance(node, ast.FunctionDef) and node.name in checked:
+                    violations.extend((name, n) for n in _calls_with_nonascii(node))
+            continue
+        violations.extend((name, n) for n in _calls_with_nonascii(tree))
 
     return violations
 
@@ -98,6 +125,17 @@ class TestNoUnicodeInConsoleOutput(unittest.TestCase):
                 "is added to EXEMPT_FILES alongside a sys.stdout.reconfigure() "
                 f"call:\n{details}"
             )
+
+    def test_install_scripts_are_never_exempt(self):
+        for relative in INSTALL_SCRIPTS:
+            self.assertTrue((REPO_ROOT / relative).is_file(), relative)
+            self.assertNotIn(relative, EXEMPT_FILES)
+
+    def test_checked_functions_still_exist(self):
+        for relative, names in CHECKED_IN_EXEMPT_FILES.items():
+            tree = ast.parse((REPO_ROOT / relative).read_text(encoding="utf-8"))
+            defined = {n.name for n in tree.body if isinstance(n, ast.FunctionDef)}
+            self.assertLessEqual(names, defined, relative)
 
     def test_exempt_files_still_exist(self):
         """Catch a stale entry if an exempted file is ever renamed/removed."""

@@ -112,7 +112,9 @@ def create_database(db_path=DEFAULT_DB_PATH):
 
     conn.commit()
     conn.close()
-    print("✅ Database tables created/verified")
+    # ASCII only: create_database() is also called by other entry points
+    # (scripts/init_databases.py), which do not reconfigure the console.
+    print("Database tables created/verified")
 
 
 def _nvd_publication_dates(db_path):

@@ -15,8 +15,10 @@ jobs:
         python-version: ["3.11"]
     runs-on: ${{ matrix.os }}
     env:
-      # Windows runners default to cp1252, which can't encode the emoji in
-      # the pipeline's console output.
+      # Windows runners default to cp1252, which can't encode the non-ASCII
+      # characters in some console output (pipeline/process.py reconfigures
+      # its own; tests print scraped titles). The install-console job below
+      # runs without it.
       PYTHONUTF8: "1"
 
     steps:
@@ -37,17 +39,12 @@ jobs:
           # inline on PR diffs.
           pip install pytest-github-actions-annotate-failures==0.3.0
 
-      # data/*.db is gitignored and no code path creates the schema on its
-      # own, so build it the way a fresh install would (no scraping/network).
+      # data/*.db is gitignored: build the schema the way a fresh install
+      # does (INSTALLATION.md), with no scraping and no network.
       - name: Create database schema
         shell: bash
         run: |
-          python -c "from pipeline.process import create_database; create_database()"
-          for s in create_registered_agents_table create_scan_results_table \
-                   create_monitoring_tables add_api_key_attribution_columns \
-                   add_query_indexes; do
-            python scripts/maintenance/$s.py
-          done
+          python scripts/init_databases.py
           python scripts/maintenance/seed_ci_threats.py
 
       - name: Run tests with coverage
@@ -68,6 +65,34 @@ jobs:
           lines=$(grep -E '^(FAILED|ERROR) |^E   |[0-9]+ (failed|passed|error)' pytest-output.txt | head -40)
           [ -n "$lines" ] || lines=$(tail -n 30 pytest-output.txt)
           while IFS= read -r l; do echo "::error title=pytest::${l}"; done <<< "$lines"
+
+  # A Windows console as an installer has it: cp1252, no PYTHONUTF8. An
+  # emoji printed by create_database() once crashed the install here.
+  install-console:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt pytest
+
+      - name: Create the databases twice (the second run must change nothing)
+        shell: cmd
+        run: |
+          python -c "import sys; print(sys.stdout.encoding)"
+          python scripts/init_databases.py || exit /b 1
+          python scripts/init_databases.py || exit /b 1
+
+      - name: ASCII console tests
+        run: python -m pytest tests/test_init_databases.py tests/test_no_unicode_in_output.py -q
 
   web:
     # Front (web/): React + TypeScript + Vite + ECharts. Same two systems as the Python tests.

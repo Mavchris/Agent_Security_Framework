@@ -494,6 +494,17 @@ is done; the documentation is rewritten just before the tag.
   `.env` file stays refused. The example keys of `.env.example` are now
   plain placeholders.
 
+### Installation
+
+- `scripts/init_databases.py` creates every table of a new installation in
+  one command (threats, agents, scans, agent inventories, an empty
+  `affected_ranges`, API keys, monitoring storage), in the data folder of
+  `ASIF_DATA_DIR`, without network; a second run changes nothing. CI builds
+  its schema with it. `create_database()` no longer prints an emoji, which
+  crashed the install on a Windows cp1252 console; a test runs the script
+  under an ASCII-only console, the console check now covers the install
+  scripts, and a CI job runs them on Windows without `PYTHONUTF8`.
+
 ### Still to come before v2.0.0
 
 - Documentation overhaul, version number 2.0.0, tag and release.
