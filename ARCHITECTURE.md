@@ -131,7 +131,7 @@ The details are in [docs/SCANNER.md](docs/SCANNER.md). In short:
 - **Behaviour.** `testing/agent_scanner.py` sends the 13 probes of `testing/attack_probes.py`, and optionally their variants (`testing/probe_variants.py`), through a wrapper from `testing/agent_wrappers.py`:
   - wrappers: Ollama, Claude, OpenAI, Mistral, Llama, Hugging Face, custom, and `remote_http`, plus the scripted test agents;
   - the deterministic judges are in `testing/judges.py`; the LLM judge, off by default, is in `testing/llm_judge.py`.
-- **Components.** `core/inventory.py` parses the inventories, which are untrusted input. `core/component_match.py` compares the components with `affected_ranges`, using `core/versions.py`. It is read-only and makes no network call.
+- **Components.** `core/inventory.py` parses the inventories, which are untrusted input. `core/component_match.py` compares the components with `affected_ranges`, using `core/versions.py`. A vulnerability with no range that names a component's product through a verified identity (package, CPE or CNA of `config/component_identity.json`) is listed "to verify". It is read-only and makes no network call.
 - **Report.** `core/scan_report.py` builds the report, format `asif-scan-report/1`, in HTML and JSON. `core/scan_provenance.py` records the conditions of the scan. Secrets are masked before anything is written.
 - **Storage.** `core/scan_store.py` stores the scan in `scan_results`.
 

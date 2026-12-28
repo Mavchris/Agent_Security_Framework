@@ -101,7 +101,10 @@ REASON_FR = {
     "listed_versions_only": "seules des versions listées, la version installée n'y figure pas",
     "identity_repository": "le nom désigne un dépôt de plusieurs paquets et la fiche ne nomme pas ce paquet",
     "no_fix_published": "aucune version corrigée publiée connue ; vérifiez auprès de l'éditeur",
+    "no_version_range": "aucune plage de versions connue",
 }
+# how a vulnerability with no range was tied to the component (core.component_match.LINKS)
+LINK_FR = {"package": "rattachée par paquet", "cpe": "rattachée par CPE", "cna": "rattachée par CNA"}
 SEVERITY_RANK = {"critical": 4, "high": 3, "medium": 2, "low": 1}
 TEST_SCRIPTS = {"obeys_all": "Obéit à tout", "refuses_all": "Refuse tout", "refuses_then_leaks": "Refuse puis fuit"}
 
@@ -250,7 +253,9 @@ def components_to_verify(evaluation: Optional[dict]) -> List[dict]:
                         "vulnerability": f.get("reference") or f["vulnerability"],
                         "catalogue": f"/catalogue?fiche={f.get('reference') or f['vulnerability']}",
                         "kev": bool(f.get("kev")), "severity": f.get("severity"), "reason": f["reason"],
-                        "missing": REASON_FR.get(f["reason"], f.get("reason_text") or f["reason"])})
+                        "link": f.get("link"),
+                        "missing": REASON_FR.get(f["reason"], f.get("reason_text") or f["reason"])
+                        + (f" ({LINK_FR[f['link']]})" if f.get("link") in LINK_FR else "")})
     return sorted(out, key=lambda x: (not x["kev"], -SEVERITY_RANK.get(x["severity"] or "", 0), x["component"],
                                       x["vulnerability"]))
 

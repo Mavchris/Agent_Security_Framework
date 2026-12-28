@@ -526,6 +526,15 @@ AI-relevant.
 - Tests with recorded NVD, OSV, EUVD and CNA answers, a failing network
   and a stored range that must stay as it was. ARCHITECTURE.md corrected.
 
+- *(pending review)* A vulnerability with no version range that names an
+  inventoried product is listed "to verify", « aucune plage de versions
+  connue », with the level that tied it: « rattachée par paquet / CPE /
+  CNA ». Only verified identities count: the package with its ecosystem, or
+  the CPE or CNA names of `config/component_identity.json`. The name alone,
+  aliases and descriptions never count. A vulnerability with a range is
+  never counted twice. The component measures are unchanged (38/40 and
+  18/20, 0 dangerous error).
+
 ### Installation
 
 - `scripts/init_databases.py` creates every table of a new installation in

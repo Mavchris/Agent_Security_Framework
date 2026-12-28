@@ -138,7 +138,15 @@ Each finding is `affected`, `not_affected` or `to_verify`, with its proof (insta
 - `version_not_exact`, `version_unreadable`, `no_comparator`;
 - `unstructured_range`, `sources_disagree`, `listed_versions_only`;
 - `identity_ambiguous`, `identity_repository`;
-- `no_fix_published`.
+- `no_fix_published`;
+- `no_version_range`: see below.
+
+A vulnerability that names the component's product but has no version range, for itself or its duplicate group, is never ignored. It is listed as `to_verify`, « aucune plage de versions connue », with the level that tied it:
+- « rattachée par paquet »: a GHSA or OSV row of the same ecosystem and package;
+- « rattachée par CPE »: the row's CPE vendor and product are listed for this package in the verified table, or are the component's own CPE;
+- « rattachée par CNA »: the row's CNA vendor and product are listed for this package in the verified table.
+
+The name alone, a product alias or a description never ties a vulnerability: generic names ("agent", "core", "server") would give false links. A vulnerability with a range is judged on its range and never counted twice.
 
 An advisory rejected or withdrawn at its source never gives `affected`. The full rules are in [DATA_SOURCES.md](../DATA_SOURCES.md), "Component analysis".
 
@@ -209,6 +217,8 @@ Thirteen answers from mistral:7b were labelled on 2026-12-27. The labels were pr
 ### Components
 
 `python scripts/measure_component_verification.py` replays the verification sets read-only and writes a log to `logs/`.
+
+Measured again on 2026-12-28, after the version ranges of new rows and the link of vulnerabilities with no range: unchanged.
 
 - **The 40 development pairs**: 38 of 40 correct, 0 dangerous error (a false "affected" or a false "not affected"), 2 prudent errors ("to verify" where the sources give a firm answer).
 - **The 20 sealed pairs**, measured once on 2026-12-24 (`--holdout`): 19 of 20 correct, 0 dangerous error.

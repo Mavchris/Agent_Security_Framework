@@ -87,7 +87,12 @@ REASONS = {
                             "that does not say it is safe",
     "no_fix_published": "no source publishes a fixed version: a range that only ends at a last affected version "
                         "does not prove a later version is fixed",
+    "no_version_range": "no known version range: the vulnerability names this product, but no source publishes "
+                        "the affected versions",
 }
+# How a vulnerability with no range is tied to a component (maintainer decision 2026-12-28): only by a
+# verified identity, never by the name alone, a product alias or a description.
+LINKS = ("package", "cpe", "cna")
 
 
 # ------------------------------------------------------------ identity table
@@ -513,11 +518,53 @@ CASE_NOT_COVERED = "not_covered"
 CASES = (CASE_FOUND, CASE_NONE_FOUND, CASE_NOT_COVERED)
 
 
+def unranged_vulnerabilities(conn) -> List[dict]:
+    """Real vulnerabilities, not withdrawn, with a product and no range in their whole duplicate group."""
+    tables = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
+    ranged = ("AND COALESCE(t.canonical_id, t.threat_id) NOT IN (SELECT DISTINCT COALESCE(t2.canonical_id, "
+              "t2.threat_id) FROM affected_ranges r JOIN threats t2 ON t2.threat_id = r.threat_id)"
+              if "affected_ranges" in tables else "")
+    rows = conn.execute(
+        "SELECT COALESCE(t.canonical_id, t.threat_id), t.threat_id, t.vendor, t.product, t.product_source "
+        "FROM threats t WHERE COALESCE(t.is_synthetic, 0) = 0 AND t.item_type = 'vulnerability' "
+        "AND t.product IS NOT NULL AND COALESCE(t.advisory_status, '') NOT IN ('rejected', 'withdrawn') "
+        f"{ranged} ORDER BY 1, 2").fetchall()
+    return [dict(zip(("group_id", "threat_id", "vendor", "product", "product_source"), r)) for r in rows]
+
+
+def unranged_links(component: dict, rows: List[dict], identity: dict) -> Dict[str, tuple]:
+    """{group_id: (link, row)} for the vulnerabilities with no range tied to the component:
+    package - a package row (GHSA/OSV) of the same ecosystem and package;
+    cpe     - the row's CPE vendor/product is listed for this package in the verified table
+              (config/component_identity.json), or is the component's own CPE;
+    cna     - the row's CNA vendor/product is listed for this package in the verified table."""
+    eco, name = component.get("ecosystem"), component.get("name") or ""
+    key = (eco, normalize_name(eco, name)) if eco else None
+    ident = (identity.get("by_package") or {}).get(key) or {} if key else {}
+    own = _cpe_vp(component.get("cpe"))
+    out = {}
+    for row in rows:
+        src, vendor, product = row["product_source"], (row["vendor"] or "").lower(), row["product"]
+        link = None
+        if src == "package" and key and "/" in product:
+            p_eco, p_name = product.split("/", 1)
+            if p_eco.lower() == eco.lower() and normalize_name(eco, p_name) == key[1]:
+                link = "package"
+        elif src == "cpe" and ((vendor, product.lower()) in ident.get("cpe", ()) or own == (vendor, product.lower())):
+            link = "cpe"
+        elif src == "cna" and (vendor, product.lower()) in ident.get("cna", ()):
+            link = "cna"
+        if link and row["group_id"] not in out:
+            out[row["group_id"]] = (link, row)
+    return out
+
+
 def evaluate(conn, components: List[dict], identity: Optional[dict] = None, ranges: Optional[List[dict]] = None):
     """Every component against every vulnerability whose ranges name it.
     -> {"components": [...], "summary": {...}}; nothing written."""
     identity = identity if identity is not None else load_identity()
     index = Index(ranges if ranges is not None else load_ranges(conn))
+    unranged = unranged_vulnerabilities(conn)
     results, all_groups = [], set()
     for comp in components:
         found, ambiguous = candidates(comp, index, identity)
@@ -532,7 +579,21 @@ def evaluate(conn, components: List[dict], identity: Optional[dict] = None, rang
             j = judge(comp, rs, ambiguous)
             if j["verdict"]:
                 findings.append({"vulnerability": gid, **j})
-        results.append({"component": comp, "matched": bool(found), "findings": findings})
+        # a vulnerability that names this product through a verified identity but has no range: never
+        # ignored, "a verifier" (a group with a range is judged above, never counted twice)
+        links = {} if ambiguous else unranged_links(comp, unranged, identity)
+        for gid, (link, row) in sorted(links.items()):
+            if gid in by_group:
+                continue
+            all_groups.add(gid)
+            findings.append({"vulnerability": gid, "verdict": "to_verify", "reason": "no_version_range",
+                             "reason_text": REASONS["no_version_range"], "link": link,
+                             "installed": comp.get("version"), "version_spec": comp.get("version_spec"),
+                             "fixed_versions": [], "sources_in": [], "sources_out": [],
+                             "withdrawn_ranges_ignored": 0,
+                             "evidence": [{"threat_id": row["threat_id"], "link": link, "vendor": row["vendor"],
+                                           "product": row["product"], "product_source": row["product_source"]}]})
+        results.append({"component": comp, "matched": bool(found) or bool(links), "findings": findings})
     info = groups_info(conn, all_groups) if all_groups else {}
     counts = defaultdict(int)
     for res in results:
