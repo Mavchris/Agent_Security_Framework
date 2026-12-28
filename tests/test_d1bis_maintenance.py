@@ -123,6 +123,21 @@ class TestDeactivation(_TempDB):
                 fetch.assert_called_once()
                 self.assertEqual(fetch.call_args.kwargs["sources"], expected)
 
+    def test_include_disabled_help_names_every_disabled_source(self):
+        """The --help text was stale (it named MITRE ATT&CK only); it is now built from DISABLED_SOURCES."""
+        import subprocess
+        import sys
+        out = subprocess.run([sys.executable, str(ROOT / "pipeline" / "process.py"), "--help"], cwd=str(ROOT),
+                             capture_output=True, text=True, encoding="utf-8", timeout=120)
+        self.assertEqual(out.returncode, 0, out.stderr)
+        help_text = " ".join(out.stdout.split())
+        start = help_text.index("--include-disabled ")
+        entry = help_text[start:help_text.index("--db ", start)]
+        for source in DISABLED_SOURCES:
+            self.assertIn(source, entry)
+        self.assertIn("CIRCL sub-sources CNVD, FSTEC, JVN", entry)
+        self.assertNotIn("replaced by MITRE ATLAS)", entry)
+
     def test_flag_by_source_keeps_rows_and_default_view_excludes_them(self):
         dry = flag_mod.flag_rows(self.db, "source_disabled", source="MITRE ATT&CK", log_dir=self.logs)
         self.assertEqual(dry["to_flag"], 2)

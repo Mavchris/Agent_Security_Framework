@@ -509,6 +509,9 @@ is done; the documentation is rewritten just before the tag.
   crashes: the report, the HTML export and the Scanner page say « Analyse des
   composants indisponible : aucune plage chargée », instead of listing the
   components as not covered.
+- `pipeline/process.py --help`: the `--include-disabled` text, which named
+  MITRE ATT&CK only, is now built from the list of disabled sources (MITRE
+  ATT&CK; the CIRCL sub-sources CNVD, FSTEC, JVN).
 
 ### Still to come before v2.0.0
 

@@ -131,6 +131,18 @@ def _nvd_publication_dates(db_path):
         conn.close()
 
 
+def include_disabled_help() -> str:
+    """The --include-disabled help, built from DISABLED_SOURCES so it cannot go stale."""
+    circl = set(CIRCL_DB_SOURCE.values())
+    own = [s for s in DISABLED_SOURCES if s not in circl]
+    sub = [s for s in DISABLED_SOURCES if s in circl]
+    parts = [", ".join(own)] if own else []
+    if sub:
+        parts.append(f"the CIRCL sub-sources {', '.join(sub)}")
+    return ("also run the sources disabled by default: " + "; ".join(parts) +
+            " (reasons in core/data_quality.DISABLED_SOURCES; their rows stay in the database either way)")
+
+
 class _SkippedSource(Exception):
     """Raised inside a source's block when it isn't selected (only=...)."""
 
@@ -826,7 +838,7 @@ if __name__ == "__main__":
     )
     parser.add_argument(
         "--include-disabled", action="store_true",
-        help="also run the disabled sources (MITRE ATT&CK, replaced by MITRE ATLAS)",
+        help=include_disabled_help(),
     )
     parser.add_argument(
         "--db", default=DEFAULT_DB_PATH,
