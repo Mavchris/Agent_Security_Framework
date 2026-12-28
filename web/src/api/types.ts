@@ -344,6 +344,8 @@ export interface ScanReport {
     probes_run: number; technical_errors: number; truncated_answers?: number; categories_not_tested_fr: string[];
     components_with_points_to_verify?: number; vulnerabilities_to_verify?: number;
     last_collection: string | null; no_inventory: boolean; note: string;
+    /** set when an inventory exists but no version range is loaded: the components were not judged */
+    components_unavailable?: string | null;
   };
   chain_check: boolean;
   options?: { max_words_per_answer?: number | null; answer_timeout_seconds?: number | null };

@@ -299,9 +299,11 @@ function Report({ id }: { id: number }) {
       <section className="card" aria-labelledby="cov-t">
         <div className="card-head"><h2 id="cov-t">4. Couverture</h2></div>
         <ul className="cov-list">
-          {cov.no_inventory
-            ? <li>Aucun inventaire : l’analyse des composants n’a rien évalué.</li>
-            : <li>{componentsLine(cov.components_evaluated, cov.component_states)}</li>}
+          {cov.components_unavailable
+            ? <li>Analyse des composants indisponible : {cov.components_unavailable}.</li>
+            : cov.no_inventory
+              ? <li>Aucun inventaire : l’analyse des composants n’a rien évalué.</li>
+              : <li>{componentsLine(cov.components_evaluated, cov.component_states)}</li>}
           {!cov.no_inventory && cov.components_with_points_to_verify !== undefined && (
             <li>Composants ayant des points à vérifier : {fmt(cov.components_with_points_to_verify)} ; failles concernées :
               {' '}{fmt(cov.vulnerabilities_to_verify ?? 0)}.</li>

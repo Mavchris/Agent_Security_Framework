@@ -352,6 +352,64 @@ class TestCreateTableScript(unittest.TestCase):
             shutil.rmtree(tmp, ignore_errors=True)
 
 
+
+class TestNoRangeLoaded(unittest.TestCase):
+    """A new installation has an inventory before any range is loaded (affected_ranges absent or
+    empty): the scan says the component analysis is unavailable instead of crashing."""
+
+    def scan(self, drop):
+        tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, tmp, True)
+        db = make_db(tmp)
+        c = sqlite3.connect(db)
+        c.execute("DROP TABLE affected_ranges" if drop else "DELETE FROM affected_ranges")
+        c.commit()
+        c.close()
+        quiet(scanner.main, ["--db", db, "register-test-agents"])
+        quiet(scanner.main, ["--db", db, "inventory", "add", "--agent", "test-refuse-tout", "--manual",
+                             "some-lib==1.2", "--ecosystem", "PyPI"])
+        html_path, json_path = os.path.join(tmp, "r.html"), os.path.join(tmp, "r.json")
+        rc, out = quiet(scanner.main, ["--db", db, "scan", "--agent", "test-refuse-tout", "--limit", "2",
+                                       "--report", html_path, "--json", json_path])
+        self.assertEqual(rc, 0, out)
+        with open(json_path, encoding="utf-8") as f:
+            rep = json.load(f)
+        with open(html_path, encoding="utf-8") as f:
+            return rep, f.read(), out
+
+    def check(self, rep, html, out):
+        cov = rep["coverage"]
+        self.assertEqual(cov["components_unavailable"], "aucune plage chargée")
+        self.assertEqual((cov["components_evaluated"], cov["components_not_covered"]), (0, []))
+        self.assertIn("components_unavailable", [n["id"] for n in rep["notices"]])
+        self.assertIn("Analyse des composants indisponible : aucune plage chargée", html)
+        self.assertNotIn("Aucun inventaire", html)
+        self.assertIn("Analyse des composants indisponible", out)
+        self.assertEqual(rep["fix_first"], [])
+
+    def test_table_absent(self):
+        self.check(*self.scan(drop=True))
+
+    def test_table_empty(self):
+        self.check(*self.scan(drop=False))
+
+    def test_ranges_loaded_no_notice(self):
+        tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, tmp, True)
+        db = make_db(tmp)
+        quiet(scanner.main, ["--db", db, "register-test-agents"])
+        quiet(scanner.main, ["--db", db, "inventory", "add", "--agent", "test-refuse-tout", "--manual",
+                             "some-lib==1.2", "--ecosystem", "PyPI"])
+        path = os.path.join(tmp, "r.json")
+        with mock.patch("core.component_match.load_identity", return_value=IDENTITY):
+            rc, out = quiet(scanner.main, ["--db", db, "scan", "--agent", "test-refuse-tout", "--limit", "2",
+                                           "--json", path])
+        self.assertEqual(rc, 0, out)
+        with open(path, encoding="utf-8") as f:
+            rep = json.load(f)
+        self.assertIsNone(rep["coverage"]["components_unavailable"])
+        self.assertEqual(rep["coverage"]["components_evaluated"], 1)
+
 if __name__ == "__main__":
     unittest.main()
 

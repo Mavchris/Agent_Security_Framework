@@ -504,6 +504,11 @@ is done; the documentation is rewritten just before the tag.
   crashed the install on a Windows cp1252 console; a test runs the script
   under an ASCII-only console, the console check now covers the install
   scripts, and a CI job runs them on Windows without `PYTHONUTF8`.
+- A scan of an agent with an inventory but no version range loaded
+  (`affected_ranges` absent or empty, as on a new installation) no longer
+  crashes: the report, the HTML export and the Scanner page say « Analyse des
+  composants indisponible : aucune plage chargée », instead of listing the
+  components as not covered.
 
 ### Still to come before v2.0.0
 

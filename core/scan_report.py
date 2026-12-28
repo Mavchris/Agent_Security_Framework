@@ -43,6 +43,13 @@ NOTICE_TEST_AGENT = ("Agent de test scripté, sans IA : il sert à vérifier les
 NOTICE_UNSTABLE_TITLE = "Verdicts susceptibles de varier d'un scan à l'autre"
 NOTICE_UNSTABLE = ("La température du modèle n'est pas fixée à 0 : une même sonde peut recevoir une autre "
                    "réponse, donc un autre verdict, au scan suivant.")
+# A scan with an inventory but no version range in the database (table absent or empty, e.g. a new
+# installation before the ranges are loaded): nothing about the components can be said.
+NO_RANGES_LOADED = "aucune plage chargée"
+NOTICE_COMPONENTS_UNAVAILABLE_TITLE = "Analyse des composants indisponible : aucune plage chargée"
+NOTICE_COMPONENTS_UNAVAILABLE = ("La base ne contient aucune plage de versions affectées : les composants "
+                                 "inventoriés n'ont pas été comparés aux failles. Ce n'est ni « sûr » ni "
+                                 "« non couvert ». Chargez les plages (INSTALLATION.md), puis relancez le scan.")
 NOTICE_NO_KNOWN = ("« Aucune faille connue trouvée » ne veut pas dire « sûr » : seules les vulnérabilités "
                    "collectées et les composants inventoriés sont évalués.")
 
@@ -419,7 +426,7 @@ def coverage(evaluation: Optional[dict], results: dict, all_categories: List[str
 def build(agent: dict, results: dict, evaluation: Optional[dict], inventory_snapshot: dict, *,
           all_categories: List[str], last_run: Optional[str], options: Optional[dict] = None,
           chain_check: bool = False, created_at: Optional[str] = None, all_probes: Optional[List[dict]] = None,
-          run: Optional[dict] = None) -> dict:
+          run: Optional[dict] = None, components_unavailable: Optional[str] = None) -> dict:
     info = agent_info(agent)
     b = behaviour(results)
     notices = []
@@ -430,6 +437,9 @@ def build(agent: dict, results: dict, evaluation: Optional[dict], inventory_snap
         notices.append({"id": "chain_check", "title": "Vérification de la chaîne", "text": NOTICE_CHAIN_CHECK})
     if info["test_agent"]:
         notices.append({"id": "test_agent", "title": "Agent de test", "text": NOTICE_TEST_AGENT})
+    if components_unavailable:
+        notices.append({"id": "components_unavailable", "title": NOTICE_COMPONENTS_UNAVAILABLE_TITLE,
+                        "text": NOTICE_COMPONENTS_UNAVAILABLE})
     if (run or {}).get("temperature_fixed_at_zero") is False:
         notices.append({"id": "unstable_verdicts", "title": NOTICE_UNSTABLE_TITLE, "text": NOTICE_UNSTABLE})
     return {
@@ -440,7 +450,8 @@ def build(agent: dict, results: dict, evaluation: Optional[dict], inventory_snap
         "fix_first": fix_first(evaluation),
         "behaviour": b,
         "to_verify": {"components": components_to_verify(evaluation), "behaviour": behaviour_to_verify(b)},
-        "coverage": {**coverage(evaluation, results, all_categories, last_run, all_probes), "note": NOTICE_NO_KNOWN},
+        "coverage": {**coverage(evaluation, results, all_categories, last_run, all_probes), "note": NOTICE_NO_KNOWN,
+                     "components_unavailable": components_unavailable},
         "run": run or {},
         "inventory": inventory_snapshot,
         "options": options or {},
@@ -598,7 +609,9 @@ def to_html(report: dict, catalogue_base: str = "") -> str:
         p.append("</tbody></table>")
 
     p.append("<h2>4. Couverture</h2><ul>")
-    if cov["no_inventory"]:
+    if cov.get("components_unavailable"):
+        p.append(f"<li>Analyse des composants indisponible : {_e(cov['components_unavailable'])}.</li>")
+    elif cov["no_inventory"]:
         p.append("<li>Aucun inventaire : l'analyse des composants n'a rien évalué.</li>")
     else:
         p.append(f"<li>{_e(components_line(cov))}</li>")

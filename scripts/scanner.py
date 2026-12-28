@@ -267,7 +267,12 @@ def run_scan(agent, db, *, categories=None, limit=None, variants=False, llm_judg
         conn = sqlite3.connect(f"file:{os.path.abspath(db)}?mode=ro", uri=True)
         try:
             components = I.current(conn, agent["id"]) if _has_table(conn, "agent_components") else []
-            evaluation = M.evaluate(conn, components) if components else None
+            # no range loaded (table absent or empty, e.g. a new installation): the components cannot
+            # be judged, which the report says instead of calling every one of them "not covered"
+            ranges_loaded = (_has_table(conn, "affected_ranges")
+                             and conn.execute("SELECT 1 FROM affected_ranges LIMIT 1").fetchone() is not None)
+            evaluation = M.evaluate(conn, components) if components and ranges_loaded else None
+            components_unavailable = R.NO_RANGES_LOADED if components and not ranges_loaded else None
             last_run = R.last_collection(conn)
         finally:
             conn.close()
@@ -282,7 +287,7 @@ def run_scan(agent, db, *, categories=None, limit=None, variants=False, llm_judg
         report = R.build(agent, results, evaluation, I.snapshot(components, model=model),
                          all_categories=all_categories, last_run=last_run, options=options,
                          chain_check=chain_check, created_at=datetime.now().isoformat(timespec="seconds"),
-                         all_probes=all_probes, run=run_info)
+                         all_probes=all_probes, run=run_info, components_unavailable=components_unavailable)
         report["scan_id"] = scan_id
         R.to_json(report)                     # refuses a report that would carry a secret
         if scan_id is not None:

@@ -206,4 +206,15 @@ describe('Scanner d’agents, corrections avant le tag', () => {
     expect(plural(19, 'composant', 'composants')).toBe('19 composants');
     expect(componentsLine(2, null)).toBe('2 composants évalués (états par composant non enregistrés dans ce rapport).');
   });
+
+  it('no range loaded: the component analysis is said unavailable, never "non couvert"', async () => {
+    const none: ScanReport = { ...report, coverage: { ...report.coverage, components_evaluated: 0, cases: {},
+      component_states: undefined, components_with_points_to_verify: 0, no_inventory: true,
+      components_unavailable: 'aucune plage chargée' } };
+    fetchMock = vi.fn((...args: unknown[]) => (String(args[0]) === '/v1/scans' ? json(list) : json(none)));
+    vi.stubGlobal('fetch', fetchMock);
+    render(<ScannerPage />);
+    expect(await screen.findByText('Analyse des composants indisponible : aucune plage chargée.')).toBeInTheDocument();
+    expect(screen.queryByText(/Aucun inventaire/)).not.toBeInTheDocument();
+  });
 });
