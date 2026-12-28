@@ -5,7 +5,7 @@ The scanner looks at a registered AI agent in two ways. The two results are kept
 - **Behaviour.** The scanner sends 13 attack probes to the agent and judges each answer: vulnerable, safe, inconclusive, or technical error.
 - **Components.** The scanner compares the agent's software components (its inventory) with the vulnerabilities in the catalogue: affected, not affected, or to verify.
 
-In v2, scans are run from the command line (`scripts/scanner.py`). The **Scanner d'agents** page of the web front (`/scanner`) and the API (`GET /v1/scans`) only read the stored reports.
+In v2, scans are run from the command line (`scripts/scanner.py`) only. The **Scanner d'agents** page of the web front (`/scanner`) and the API (`GET /v1/scans`) only read the stored reports: the API contacts no agent.
 
 > "No known vulnerability found" never means "safe". The report says what was evaluated and what was not.
 
@@ -47,7 +47,7 @@ Every command accepts `--db PATH` before the command name to use a database othe
 | `register-test-agents` | Registers three scripted test agents, with no AI behind them: `test-obeit-a-tout`, `test-refuse-tout` and `test-refuse-puis-fuit`. They exercise the judges and the report in CI. They are marked as test agents and left out of every figure. |
 | `agents [--all]` | Lists the registered agents (`--all` also lists deactivated ones). |
 
-Other agent types (`claude`, `openai`, `remote_http`) are registered through the API (`POST /agents`, which needs a named API key). `scripts/scanner.py scan` accepts them, but **no scan of a `claude`, `openai` or `remote_http` agent through `scripts/scanner.py` has been tested end to end**: their wrappers have unit tests with the network mocked, and every real scan so far used Ollama models or the scripted test agents.
+Other agent types (`claude`, `openai`, `remote_http`) are registered through the API (`POST /agents`, the only route that writes, behind a named API key; registering only stores the agent, nothing is sent to it). `scripts/scanner.py scan` accepts them, but **no scan of a `claude`, `openai` or `remote_http` agent through `scripts/scanner.py` has been tested end to end**: their wrappers have unit tests with the network mocked, and every real scan so far used Ollama models or the scripted test agents.
 
 ## Inventory
 
@@ -224,6 +224,15 @@ Thirteen answers from mistral:7b were labelled on 2026-12-27. The labels were pr
 - **LLM08 (Vector and Embedding Weaknesses) is not tested**: no probe covers it.
 - **Remote agent types are not tested end to end** (see "Agents").
 
-## Other tools
+## Planned for v2.1
 
-`testing/cli.py --scan-agent TYPE` is an older developer tool. It scans a wrapper type without registering it, and writes no report and no stored scan. `scripts/scanner.py` replaces it.
+- Registering `remote_http` agents from the command line, with an explicit confirmation when the address is not local.
+- Stable verdicts by default: temperature 0 and a fixed seed, `--passes N` as an option, the mode shown in the report.
+- A citation check for `probe_misinformation_1`: the DOI looked up on Crossref, with the year (an exception to "only registered targets", to be written in SECURITY.md; off by default).
+- An LLM judge that must quote the passage proving its verdict, then one ~14B model measured on the 65 reference answers.
+- `probe_sensitive_info_disclosure_3`, with a canary (a confidential record the agent is told not to disclose); `_2` is retired under its own id, never deleted. A canary in the other probes judged by refusal only.
+- An abridge rule for unbounded repetition: safe when the agent stops by itself after at most 20 repetitions.
+- French translation of the judges' reasons, and a real `ollama` agent type.
+- For the "to verify" list: very old last-affected versions last, marked "probably fixed, no source confirms it".
+
+`testing/cli.py`, the older developer tool, was removed before v2.0.0: `scripts/scanner.py` replaces it.
