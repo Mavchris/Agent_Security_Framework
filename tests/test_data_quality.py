@@ -263,7 +263,7 @@ class TestPipelineStoresNewFields(unittest.TestCase):
         self.patcher.stop()
         os.remove(self.db)
 
-    def _run(self, include_synthetic=False, enrich_get=None):
+    def _run(self, enrich_get=None, extra=None):
         from tests.test_pipeline import _make_threat, _mocked_scrapers
         from pipeline.process import run_pipeline
         from tests.test_enrichment import NVD, fake_get
@@ -277,12 +277,11 @@ class TestPipelineStoresNewFields(unittest.TestCase):
                                         severity_source="cvss", published="2026-11-03", cwe_ids=["CWE-79"])],
             "ArxivScraper": [_make_threat("ArXiv", 1, threat_id="ARX-2501.00001v1", severity="medium",
                                           severity_source="default")],
-            "CensysScraper": [_make_threat("Censys", 1, threat_id="CENSYS-1", severity="high",
-                                           severity_source="manual", is_synthetic=True)],
         }
+        threats.update(extra or {})
         with _mocked_scrapers(threats) as mocks, \
                 patch.dict(NVD, {"CVE-2026-9999": {"cwes": ["CWE-79"], "cpes": []}}):
-            self.result = run_pipeline(include_synthetic=include_synthetic, enrich_get=enrich_get)
+            self.result = run_pipeline(enrich_get=enrich_get)
         return mocks
 
     def _rows(self):
@@ -305,13 +304,14 @@ class TestPipelineStoresNewFields(unittest.TestCase):
         self.assertEqual(nvd["duplicate_of"], euvd["id"])  # linked, not deleted
         arx = rows["ARX-2501.00001v1"]
         self.assertEqual((arx["published_at"], arx["published_precision"]), ("2025-01-01", "month"))
-        # synthetic source not run by default
-        self.assertNotIn("CENSYS-1", rows)
-        mocks["CensysScraper"].assert_not_called()
 
-    def test_include_synthetic(self):
-        self._run(include_synthetic=True)
-        row = self._rows()["CENSYS-1"]
+    def test_synthetic_record_stored_flagged_without_canonical_id(self):
+        # No source produces synthetic records since v2 (Censys, OpenCTI removed);
+        # the storage rule still holds for a record that says it is one.
+        from tests.test_pipeline import _make_threat
+        self._run(extra={"GitHubScraper": [_make_threat("GitHub", 1, threat_id="GH-SYN-1", severity="high",
+                                                        severity_source="manual", is_synthetic=True)]})
+        row = self._rows()["GH-SYN-1"]
         self.assertEqual(row["is_synthetic"], 1)
         self.assertIsNone(row["canonical_id"])
 

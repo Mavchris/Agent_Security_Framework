@@ -4,7 +4,7 @@ follow-ups).
 
 In-memory, fixed-window counters keyed by (key_label, category) - no new
 dependency (no slowapi/redis). This project already avoids extra
-infrastructure for OpenCTI, the database, and scan execution, and any
+infrastructure for the database and scan execution, and any
 by-key limiter needs a custom key function anyway (rate-limiting
 libraries key by client IP by default) - so hand-rolling the small
 amount of actual logic here is simpler than gluing a library to a use

@@ -1,6 +1,5 @@
 """
 Complete ETL Pipeline: Scrape → Classify → Store
-Enhanced with MITRE ATT&CK, Shodan, and OpenCTI sources
 """
 
 import json
@@ -25,8 +24,6 @@ from scrapers.cve_scraper import CVEScraper
 from scrapers.github_scraper import GitHubScraper
 from scrapers.arxiv_scraper import ArxivScraper
 from scrapers.mitre_scraper import MitreAttackScraper
-from scrapers.censys_scraper import CensysScraper
-from scrapers.opencti_scraper import OpenCTIScraper
 from scrapers.nvd_scraper import NVDScraper
 from scrapers.circl_vulnerability_lookup_scraper import CIRCLVulnerabilityLookupScraper
 from scrapers.circl_vulnerability_lookup_scraper import DB_SOURCE as CIRCL_DB_SOURCE
@@ -152,16 +149,14 @@ class _SkippedSource(Exception):
     """Raised inside a source's block when it isn't selected (only=...)."""
 
 
-class _SkippedSyntheticSource(_SkippedSource):
-    """Raised inside a synthetic source's block when it isn't requested."""
-
-
 class _SkippedDisabledSource(_SkippedSource):
     """Raised inside a disabled source's block (core.data_quality.DISABLED_SOURCES)."""
 
 
-PIPELINE_SOURCES = ("CVE", "GitHub", "ArXiv", "MITRE ATT&CK", "Censys", "NVD",
-                    "OpenCTI", "CIRCL", "EUVD", "ATLAS", "KEV", "OSV")
+# Censys, OpenCTI and MISP (placeholder generators, never a real collection)
+# were removed in v2; their rows stay in the database, synthetic, out of the view.
+PIPELINE_SOURCES = ("CVE", "GitHub", "ArXiv", "MITRE ATT&CK", "NVD",
+                    "CIRCL", "EUVD", "ATLAS", "KEV", "OSV")
 
 # Sources whose records are revised in place by the publisher (ATLAS
 # publishes a new monthly release of the same techniques): an existing row
@@ -274,7 +269,7 @@ def print_axes_summary(summary, top=6):
             print(f"      - {f'{len(rows) - top} other values':<25} : {rest:4d} ({rest / total * 100:5.1f}%)")
 
 
-def run_pipeline(include_synthetic=False, only=None, nvd_since=None, nvd_max_results=2000,
+def run_pipeline(only=None, nvd_since=None, nvd_max_results=2000,
                  db_path=DEFAULT_DB_PATH, test_limit=None, include_disabled=False,
                  enrich=True, enrich_max_calls=100, enrich_get=None, trigger="manual",
                  euvd_max_per_query=None, ranges=True, ranges_max_calls=300, ranges_sources=None):
@@ -294,11 +289,11 @@ def run_pipeline(include_synthetic=False, only=None, nvd_since=None, nvd_max_res
     with write_lock("pipeline", db_path):
         create_database(db_path)
         run_id = start_run(db_path, trigger=trigger,
-                           options={"only": only, "include_synthetic": include_synthetic,
+                           options={"only": only,
                                     "include_disabled": include_disabled, "test_limit": test_limit,
                                     "euvd_max_per_query": euvd_max_per_query})
         try:
-            result = _run_pipeline(include_synthetic=include_synthetic, only=only, nvd_since=nvd_since,
+            result = _run_pipeline(only=only, nvd_since=nvd_since,
                                    nvd_max_results=nvd_max_results, db_path=db_path, test_limit=test_limit,
                                    include_disabled=include_disabled, enrich=enrich,
                                    enrich_max_calls=enrich_max_calls, enrich_get=enrich_get,
@@ -313,16 +308,14 @@ def run_pipeline(include_synthetic=False, only=None, nvd_since=None, nvd_max_res
         return result
 
 
-def _run_pipeline(include_synthetic=False, only=None, nvd_since=None, nvd_max_results=2000,
+def _run_pipeline(only=None, nvd_since=None, nvd_max_results=2000,
                   euvd_max_per_query=None,
                   db_path=DEFAULT_DB_PATH, test_limit=None, include_disabled=False,
                   enrich=True, enrich_max_calls=100, enrich_get=None, ranges=True, ranges_max_calls=300,
                   ranges_sources=None):
     """
     Complete ETL pipeline:
-    1. Scrape from the real sources (plus the synthetic ones - Censys,
-       OpenCTI - only when include_synthetic=True: their data is
-       placeholder and must never be presented as real threats)
+    1. Scrape from the real sources
     2. Classify each threat
     3. Store in database (with severity provenance, CVSS score,
        publication date, CVE/GHSA aliases, canonical id, is_synthetic),
@@ -440,28 +433,6 @@ def _run_pipeline(include_synthetic=False, only=None, nvd_since=None, nvd_max_re
         source_counts['MITRE ATT&CK'] = 0
         failed_sources.append('MITRE ATT&CK')
     
-    # Censys Scraper
-    print("\n🔍 Censys Scraper...")
-    try:
-        if only and 'Censys' not in only:
-            raise _SkippedSource()
-        if not include_synthetic:
-            raise _SkippedSyntheticSource()
-        censys_scraper = CensysScraper()
-        censys_threats = censys_scraper.fetch_exposures(max_per_query=10)
-        censys_scraper.save_to_json()
-        _extend(all_threats, censys_threats, 'Censys')
-        source_counts['Censys'] = len(censys_threats)
-        print(f"   ✅ Collected {len(censys_threats)} Censys exposures")
-    except _SkippedSyntheticSource:
-        print("   ⏭️ Skipped: synthetic source (run with --include-synthetic to collect it)")
-    except _SkippedSource:
-        print("   ⏭️ Skipped (not selected with --only)")
-    except Exception as e:
-        print(f"   ❌ Error: {e}")
-        source_counts['Censys'] = 0
-        failed_sources.append('Censys')
-    
     # NVD Scraper
     print("\n🛡️ NVD Scraper...")
     try:
@@ -479,28 +450,6 @@ def _run_pipeline(include_synthetic=False, only=None, nvd_since=None, nvd_max_re
         print(f"   ❌ Error: {e}")
         source_counts['NVD'] = 0
         failed_sources.append('NVD')
-
-    # OpenCTI Scraper
-    print("\n🌐 OpenCTI Scraper...")
-    try:
-        if only and 'OpenCTI' not in only:
-            raise _SkippedSource()
-        if not include_synthetic:
-            raise _SkippedSyntheticSource()
-        opencti_scraper = OpenCTIScraper()
-        opencti_threats = opencti_scraper.fetch_threats(max_results=50)
-        opencti_scraper.save_to_json()
-        _extend(all_threats, opencti_threats, 'OpenCTI')
-        source_counts['OpenCTI'] = len(opencti_threats)
-        print(f"   ✅ Collected {len(opencti_threats)} OpenCTI threats")
-    except _SkippedSyntheticSource:
-        print("   ⏭️ Skipped: synthetic source (run with --include-synthetic to collect it)")
-    except _SkippedSource:
-        print("   ⏭️ Skipped (not selected with --only)")
-    except Exception as e:
-        print(f"   ❌ Error: {e}")
-        source_counts['OpenCTI'] = 0
-        failed_sources.append('OpenCTI')
 
     # CIRCL Vulnerability-Lookup Scraper (CNVD/FSTEC/JVN/CERT-FR)
     print("\n🌍 CIRCL Vulnerability-Lookup Scraper...")
@@ -868,7 +817,6 @@ def _run_pipeline(include_synthetic=False, only=None, nvd_since=None, nvd_max_re
     print(f"   - data/raw_arxiv.json")
     print(f"   - data/raw_mitre.json")
     print(f"   - data/raw_nvd.json")
-    print(f"   - data/raw_opencti.json")
     print(f"   - data/raw_circl_vulnerability_lookup.json")
     print(f"   - data/raw_euvd.json")
     print(f"   - data/raw_atlas.json")
@@ -883,11 +831,6 @@ if __name__ == "__main__":
     import argparse
 
     parser = argparse.ArgumentParser(description="Collect, classify and store CTI threats")
-    parser.add_argument(
-        "--include-synthetic", action="store_true",
-        help="also run the synthetic placeholder sources (Censys, OpenCTI); their rows "
-             "are stored with is_synthetic=1 and hidden from the catalog by default",
-    )
     parser.add_argument(
         "--only", nargs="+", metavar="SOURCE",
         help=f"collect only these sources (among: {', '.join(PIPELINE_SOURCES)})",
@@ -931,7 +874,7 @@ if __name__ == "__main__":
         since = datetime.strptime(args.nvd_since, "%Y-%m-%d").replace(tzinfo=timezone.utc)
     from core.write_lock import EXIT_LOCKED, WriteLockBusy
     try:
-        run_pipeline(include_synthetic=args.include_synthetic, only=args.only, nvd_since=since,
+        run_pipeline(only=args.only, nvd_since=since,
                      nvd_max_results=args.nvd_max_results, db_path=args.db,
                      test_limit=args.test_limit, include_disabled=args.include_disabled,
                      euvd_max_per_query=args.euvd_max_per_query, ranges_max_calls=args.ranges_max_calls)

@@ -64,7 +64,7 @@ Each exclusion can be lifted explicitly, and a page then shows a banner. All the
 
 `pipeline/process.py` runs the collection in three steps:
 
-1. **Scrape** the enabled sources: NVD, GHSA/OSV, EUVD, CISA KEV, CIRCL Vulnerability-Lookup, GitHub, arXiv, CVE, and MITRE ATLAS. MITRE ATT&CK is disabled: ATLAS replaced it. Censys and OpenCTI give only placeholder rows, and run only when synthetic rows are asked for (`include_synthetic`). Those rows are marked synthetic and left out of the default view.
+1. **Scrape** the enabled sources: NVD, GHSA/OSV, EUVD, CISA KEV, CIRCL Vulnerability-Lookup, GitHub, arXiv, CVE, and MITRE ATLAS. MITRE ATT&CK is disabled: ATLAS replaced it. The Censys, OpenCTI and MISP modules were removed in v2: they only generated placeholder rows (MISP was never wired). Their rows stay in the database, marked synthetic and left out of the default view.
 2. **Relevance and classification.** `core/relevance.py` decides whether the target is an AI system. When AI was only a tool or a credit line, the row is not relevant. Rows that are not relevant are kept apart, never dropped. The old keyword `threat_type` is still stored, but no page uses it.
 3. **Store.** Everything is written in one transaction. Each new row is enriched (`core/enrichment.py`) in its own savepoint:
    - CWE ids, looked up from NVD when the source gives none;

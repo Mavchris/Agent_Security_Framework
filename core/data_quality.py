@@ -30,8 +30,8 @@ SEVERITY_SOURCES = ("cvss", "vendor", "estimated", "default", "manual", "unknown
                     "not_applicable", "cvss_computed")
 MEASURED_SEVERITY_SOURCES = ("cvss", "vendor", "cvss_computed")
 
-# Sources whose every record is synthetic / placeholder data: they only run
-# with --include-synthetic and their rows carry is_synthetic = 1.
+# Sources whose every record is synthetic / placeholder data; their rows carry
+# is_synthetic = 1. Their modules were removed in v2: the rows stay, out of the view.
 SYNTHETIC_SOURCES = ("Censys", "OpenCTI", "MISP")
 
 # Description length kept by the scrapers and the pipeline. Was 1000

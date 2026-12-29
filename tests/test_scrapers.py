@@ -7,10 +7,6 @@ suite doesn't depend on internet access or third-party API availability.
 Real end-to-end verification against the live APIs is still available
 via the @pytest.mark.integration tests (excluded by default - see
 pytest.ini - run with `pytest -m integration`).
-
-Censys and OpenCTI don't make real network calls at all (see
-DATA_SOURCES.md / README Known Limitations - both are still synthetic
-placeholder generators), so their tests just check the output shape.
 """
 
 import json
@@ -23,8 +19,6 @@ import pytest
 from scrapers.cve_scraper import CVEScraper
 from scrapers.github_scraper import GitHubScraper
 from scrapers.arxiv_scraper import ArxivScraper
-from scrapers.censys_scraper import CensysScraper
-from scrapers.opencti_scraper import OpenCTIScraper
 from scrapers.circl_vulnerability_lookup_scraper import CIRCLVulnerabilityLookupScraper
 from scrapers.euvd_scraper import EUVDScraper
 from core.paths import data_path
@@ -497,40 +491,6 @@ class TestEUVDScraper(unittest.TestCase):
         self.assertIsInstance(result, list)
 
 
-# ----------------------------------------------------------------------
-# Censys and OpenCTI - synthetic, no network call at all, shape-only checks
-# ----------------------------------------------------------------------
-
-class TestCensysScraperSynthetic(unittest.TestCase):
-    """Censys's fetch_exposures() is a synthetic generator (see Known
-    Limitations) - no network call happens, so no mock is needed, just a
-    check that the output shape is coherent."""
-
-    def test_fetch_exposures_shape(self):
-        scraper = CensysScraper()
-        result = scraper.fetch_exposures(max_per_query=2)
-        self.assertIsInstance(result, list)
-        self.assertGreater(len(result), 0)
-        for threat in result:
-            self.assertEqual(threat['source'], 'Censys')
-            self.assertIn('threat_id', threat)
-            self.assertIn('severity', threat)
-
-
-class TestOpenCTIScraperSynthetic(unittest.TestCase):
-    """OpenCTI's fetch_threats() is a synthetic generator (see Known
-    Limitations) - no network call happens, so no mock is needed."""
-
-    def test_fetch_threats_shape(self):
-        scraper = OpenCTIScraper()
-        result = scraper.fetch_threats(max_results=5)
-        self.assertIsInstance(result, list)
-        self.assertGreater(len(result), 0)
-        for threat in result:
-            self.assertEqual(threat['source'], 'OpenCTI')
-            self.assertIn('threat_id', threat)
-
-
 if __name__ == '__main__':
     unittest.main()
 
@@ -596,11 +556,3 @@ class TestSeverityProvenance(unittest.TestCase):
             "x_mitre_platforms": ["Linux", "Windows", "macOS"]}]})
         threat = MitreAttackScraper().fetch_techniques(max_results=1)[0]
         self.assertEqual(threat["severity_source"], "estimated")
-
-    def test_synthetic_sources_manual_and_flagged(self):
-        for threat in CensysScraper().fetch_exposures(max_per_query=1):
-            self.assertEqual(threat["severity_source"], "manual")
-            self.assertTrue(threat["is_synthetic"])
-        for threat in OpenCTIScraper().fetch_threats(max_results=3):
-            self.assertEqual(threat["severity_source"], "manual")
-            self.assertTrue(threat["is_synthetic"])

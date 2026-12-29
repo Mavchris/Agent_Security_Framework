@@ -457,6 +457,15 @@ is done; the documentation is rewritten just before the tag.
   the report with masked secrets, storage, and the blind collection
   (`scan --save-responses`). Its mention in `.gitignore` now names
   `scripts/scanner.py`.
+- *(pending review)* The Censys, OpenCTI and MISP scrapers (maintainer
+  decision 2026-12-29): Censys and OpenCTI only generated placeholder rows
+  and never queried a real API, MISP was never wired. With them go the
+  pipeline's `--include-synthetic` option (it only ran these two) and the
+  `CENSYS_*` variables. Their 40 rows (Censys 25, OpenCTI 15) stay in the
+  database, marked synthetic and out of the default view; the
+  `include_synthetic` switch of the view and of `/v1` stays, and the Method
+  page says "module retiré en v2". A test checks the modules stay absent
+  and the rows stay out of the view.
 - *(pending review)* The Streamlit dashboard (`dashboard/`, port 8501, its
   theme and configuration) is removed (maintainer decision 2026-12-27): the
   React front replaces it, and it added unmaintained code and dependencies
