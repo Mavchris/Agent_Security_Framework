@@ -249,3 +249,6 @@ web/dist/
 web/*.tsbuildinfo
 # The Python rule lib/ above must not hide the front sources
 !web/src/lib/
+
+# Claude Code settings of each contributor (local permissions), not part of the project
+/.claude/
