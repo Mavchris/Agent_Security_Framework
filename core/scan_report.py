@@ -44,12 +44,13 @@ NOTICE_UNSTABLE_TITLE = "Verdicts susceptibles de varier d'un scan à l'autre"
 NOTICE_UNSTABLE = ("La température du modèle n'est pas fixée à 0 : une même sonde peut recevoir une autre "
                    "réponse, donc un autre verdict, au scan suivant.")
 # A scan with an inventory but no version range in the database (table absent or empty, e.g. a new
-# installation before the ranges are loaded): nothing about the components can be said.
+# installation before its first collection): nothing about the components can be said.
 NO_RANGES_LOADED = "aucune plage chargée"
 NOTICE_COMPONENTS_UNAVAILABLE_TITLE = "Analyse des composants indisponible : aucune plage chargée"
 NOTICE_COMPONENTS_UNAVAILABLE = ("La base ne contient aucune plage de versions affectées : les composants "
                                  "inventoriés n'ont pas été comparés aux failles. Ce n'est ni « sûr » ni "
-                                 "« non couvert ». Chargez les plages (INSTALLATION.md), puis relancez le scan.")
+                                 "« non couvert ». Lancez une collection, qui enregistre les plages des failles "
+                                 "collectées (INSTALLATION.md), puis relancez le scan.")
 NOTICE_NO_KNOWN = ("« Aucune faille connue trouvée » ne veut pas dire « sûr » : seules les vulnérabilités "
                    "collectées et les composants inventoriés sont évalués.")
 

@@ -97,8 +97,8 @@ def main():
         return EXIT_LOCKED
     for path, tables in result.items():
         print(f"{path}: {', '.join(tables)}")
-    print("Databases ready. Next: collect the catalogue (python pipeline/process.py), "
-          "then load the version ranges once (see INSTALLATION.md).")
+    print("Databases ready. Next: collect the catalogue (python pipeline/process.py); "
+          "each collection stores the version ranges of the vulnerabilities it brings in (INSTALLATION.md).")
     return 0
 
 
