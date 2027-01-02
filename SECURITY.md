@@ -1,64 +1,112 @@
-# Security Policy
+# Security policy
 
 ## Responsible disclosure
 
-If you find a security issue in ASIF itself (not in the third-party threats it catalogs), please open a private [GitHub Security Advisory](https://github.com/Mavchris/Agent_Security_Framework/security/advisories) rather than a public issue. We'll acknowledge and address it as time allows — this is an academic/research project maintained outside a formal SLA.
+If you find a security issue in ASIF itself (not in the third-party vulnerabilities it catalogues), please open a private [GitHub Security Advisory](https://github.com/Mavchris/Agent_Security_Framework/security/advisories) rather than a public issue. We'll acknowledge and address it as time allows: this is an academic and research project, maintained without a formal SLA.
 
-## Current security posture
+## What ASIF is meant for
 
-- SQL queries are parameterized throughout the codebase (`?` placeholders) — no known SQL injection vectors.
-- No hardcoded secrets in the code or in git history; API keys (Anthropic, OpenAI, etc.) are read from `config/.env.local` (git-ignored) via environment variables.
-- CORS is configured via `CORSMiddleware`, restrictive by default: no origins are allowed unless the `CORS_ALLOWED_ORIGINS` environment variable is set (comma-separated list) — there is no `allow_origins=["*"]` anywhere. Review and set this explicitly before any deployment where a browser-based client on a different origin needs to call the API.
-- The API listens on `127.0.0.1` by default (`ASIF_API_HOST` to change it). The read-only dashboard routes (`/v1`, Vague D1 part 5) have no API key: they are meant for local use only. Any network exposure needs authentication and rate limiting on every route first. The `/v1` routes open the database read-only (SQLite `mode=ro`), accept GET only, and send `X-Content-Type-Options: nosniff` and a `default-src 'none'` Content-Security-Policy.
-- API errors are handled by a global FastAPI exception handler: the real exception (with traceback) is logged server-side via `logging`, and the client only ever receives a generic `{"error": "Internal server error", "status": "error"}` with HTTP 500 — no internal detail (file paths, SQL structure) is exposed. `GET /health` is the one intentional exception: it still returns HTTP 200 with `{"status": "unhealthy", "error": "Internal server error"}` on failure, since a health check reporting itself degraded is a normal response for monitoring tools, not a server error.
+ASIF is a local tool. The API, the web front and the scanner run on one machine, for one user or a trusted team. It is not a hardened multi-user service: there are no user accounts, no roles and no encryption at rest. Keep it on `127.0.0.1` unless you add your own authentication in front of it.
 
-### Authentication: named API keys
+## The API
 
-The `threats` table itself (`GET /threats`, `/stats`, `/threat-types`, `/sources`, `/health`, and the Intelligence/Catalog dashboards) is public by design — it's third-party threat intelligence (NVD, GitHub, etc.), not something worth gating. Everything else — registering/listing/deactivating agents, running a scan, and all production monitoring data — requires a **named API key**: a label plus a high-entropy random token (`core/auth.py`), stored as `label` + a SHA-256 hash of the token in its own `data/auth.db`, deliberately separate from `data/threats.db` and `data/monitoring.db` (production text) so that treating either of those as freely exportable never leaks auth material. SHA-256 rather than a slow password KDF (bcrypt/argon2) is deliberate: it hashes a 256-bit random token, not a human-chosen password, so there's no dictionary/brute-force surface a slow KDF would need to defend against.
-
-There is deliberately no unauthenticated endpoint or UI flow to create a key — that would let anyone mint their own. The only way to get one is `python scripts/maintenance/create_api_key.py <label>`, run directly on the server by an administrator; it prints the raw key once and stores only its hash. Add `--expires-in-days N` to make it stop working automatically N days from now (see **Key expiration** below) — omit it for a key that never expires, the same default as before this flag existed. `python scripts/maintenance/deactivate_api_key.py <label>` revokes one (sets `is_active=0`, keeps the row so past attribution stays meaningful) without needing to know the key itself. `python scripts/maintenance/list_api_keys.py` lists every key's label, creation date, last use, and status (`active`/`inactive`/`expired`) — never the key itself, only its hash is ever stored.
-
-Enforcement differs by surface, because the actual access paths differ (agent registration/scanning has no HTTP endpoint at all — it's only reachable through the dashboard's direct Python imports, so an API-only check would have left it wide open):
-- **API** (`api/app.py`): every endpoint except the public threat catalog requires a valid, active, non-expired key via the `X-API-Key` header, checked by a reusable `require_api_key` FastAPI dependency. Missing/invalid/inactive/expired all return the same generic `401 {"detail": "Invalid or missing API key"}` — the real reason (including whether it was expiry specifically) is only in the server-side log, never echoed to the client.
-- **Dashboard** (`dashboard/pages/operations.py`, the "Agent Operations" page): gated as a whole page, not per-tab or per-button, since every action on it is sensitive. The key is checked once per browser session and the resulting **label** — never the raw key — is kept in `st.session_state`, so it isn't re-verified on every click. **Known trade-off**: a key revoked mid-session stays effective in a tab that already unlocked until that browser session ends (tab close, or Streamlit session expiry) — there is no per-click re-check. If a compromised key needs to stop working immediately regardless of already-open sessions, deactivating it is necessary but not by itself sufficient; treat it the same as any credential rotation (also restrict network access to the host in the meantime).
-
-Which key performed a sensitive action is recorded for attribution: `registered_agents.created_by_key_label`/`deactivated_by_key_label` (`data/threats.db`) and `monitoring_logs`/`monitoring_alerts.created_by_key_label` (`data/monitoring.db`) — plain `TEXT` columns, not a cross-database foreign key (SQLite can't enforce one across separate files), so a later key rename/deactivation doesn't retroactively change historical attribution.
-
-- **`data/threats.db` is no longer just "the public catalog"**: the `threats` table on its own is safe to export/share as-is (public, third-party CTI - that's the assumption the rest of this document, and DATA_SOURCES.md, still correctly makes about it specifically). The **file**, however, also holds `registered_agents` (agent names, environments, and `config` - including a `remote_http` agent's internal `endpoint_url` and `auth_env_var` name, never the secret itself, see below) and, as of the scan-persistence work, `scan_results` (attack-payload/response snippets from real scans against real agents - see the note below). Don't assume "it's just the threat catalog" when backing up, copying, or sharing `data/threats.db` as a whole file; if you want the genuinely public part alone, export the `threats` table specifically (e.g. `GET /threats`), not the file.
-- **Agent registry secrets**: the `registered_agents` table (`core/agent_registry.py`) never stores a secret directly. A `remote_http` agent's config can hold `auth_env_var` — the *name* of an environment variable — not the token itself; `RemoteHTTPAgentWrapper` reads the real value from `os.environ` (via `config/.env.local`, git-ignored) only at the moment of each call, never persisting it. This is enforced by convention in `core/agent_registry.py` and the registration form, not by a schema-level check — don't paste a raw token into the `config` field when registering an agent by hand.
-- **Agent registry's SSRF-adjacent surface is now gated, not eliminated**: registering an agent requires a named API key (see above), but a key holder can still point a `remote_http` agent at an arbitrary internal URL and see the (generic, sanitized) error if it fails. Restrict who holds a key the same way you'd restrict any other administrative credential.
-- **Scan results can contain real agent response text**: `scan_results.report_json` (`data/threats.db`) includes a truncated snippet of what the tested agent actually replied to each attack payload - for a `remote_http` agent backed by real business logic, that reply could echo internal details, same class of concern as monitoring logs below, just bounded to what a single scan run captures rather than continuous traffic. Reading scan results requires a named API key (same as triggering one); there's no additional redaction beyond the existing truncation.
-- **Monitoring logs contain real production text, stored unencrypted**: `POST /monitoring/log-request` persists the actual prompt/response text it's given (truncated to 500/1000 characters) to `monitoring_logs`/`monitoring_alerts` in `data/monitoring.db`. This can be sensitive — it's whatever a monitored production agent actually said, not synthetic test data. Mitigations currently in place: kept in a **separate database file** from `data/threats.db`'s `threats` table; truncation limits (not redaction); reading it back (via the API or the dashboard) now requires a named API key. **Not in place**: no encryption at rest, no field-level masking of emails/keys/PII. If you monitor real production traffic with ASIF, treat `data/monitoring.db` as containing sensitive data and restrict filesystem/network access to the host regardless of the key check. Encryption at rest and redaction are not currently planned beyond the general roadmap item below.
-
-### Rate limiting
-
-Every endpoint gated by `require_api_key` is also rate-limited **per API key label**, not per IP — consistent with attribution already being by-label throughout (see above), and with this being a single-process, small-scale service rather than something behind a shared NAT or CDN edge. `core/rate_limit.py` implements this as a small in-memory fixed-window counter, deliberately without adding a dependency (`slowapi`/`limits`) or new infrastructure (Redis) — the same "no new infra" choice already made this session for OpenCTI, the database, and scan execution — since a by-key limiter needs a custom key function regardless of library, and the counting logic itself is small. State is process-local and does not survive a restart, the same accepted tradeoff already made for `scan_store`'s `running` rows (see [DEPLOYMENT.md](DEPLOYMENT.md)).
-
-An invalid/unknown/expired key is rejected by `require_api_key` (401) **before** it ever reaches the limiter, so a failed attempt never counts against — or is blocked by — any real key's quota.
-
-Default thresholds, one bucket per category (all configurable via environment variables, no code change needed):
-
-| Category | Endpoints | Default | Env vars |
+| Routes | Key | Can write | Contacts an agent |
 |---|---|---|---|
-| `scan` | `POST /scan` | 10 / hour | `RATE_LIMIT_SCAN_MAX_REQUESTS`, `RATE_LIMIT_SCAN_WINDOW_SECONDS` |
-| `test_connection` | `POST /test-connection` | 20 / minute | `RATE_LIMIT_TEST_CONNECTION_MAX_REQUESTS`, `RATE_LIMIT_TEST_CONNECTION_WINDOW_SECONDS` |
-| `read` | `GET /agents`, `GET /agents/{id}`, `GET /monitoring/stats\|alerts\|health/{agent}`, `GET /scan/results/{id}` | 120 / minute | `RATE_LIMIT_READ_MAX_REQUESTS`, `RATE_LIMIT_READ_WINDOW_SECONDS` |
-| `write` | `POST /agents`, `POST /agents/{id}/deactivate` | 20 / minute | `RATE_LIMIT_WRITE_MAX_REQUESTS`, `RATE_LIMIT_WRITE_WINDOW_SECONDS` |
-| `log_request` | `POST /monitoring/log-request` | **unlimited by default** (`0`) | `RATE_LIMIT_LOG_REQUEST_MAX_REQUESTS`, `RATE_LIMIT_LOG_REQUEST_WINDOW_SECONDS` |
+| `/v1/...`, `/`, `/health` | no | no: the database is opened read-only (SQLite `mode=ro`), GET only | no |
+| `/agents`, `/agents/{id}`, `/agents/{id}/deactivate` | named API key | yes: registers or deactivates an agent | no |
 
-`log_request` is exempt by default deliberately, not an oversight: this endpoint exists to receive potentially every interaction of a production agent, continuously. Capping it by default would risk silently dropping legitimate monitoring data exactly when an agent's behavior spikes — the scenario monitoring exists to catch. Set `RATE_LIMIT_LOG_REQUEST_MAX_REQUESTS` to a positive number if you want a cap anyway.
+- **The API contacts no agent.** It never sends a message to an agent, and registering one sends nothing. Scans run only from the command line (`scripts/scanner.py`), on registered agents.
+- **Listens on `127.0.0.1` by default** (`ASIF_API_HOST`). The `/v1` routes have no key, so anyone who can reach the port can read everything they serve.
+- **CORS**: no origin is allowed unless `CORS_ALLOWED_ORIGINS` lists it. There is no wildcard.
+- **Headers on `/v1`**: `X-Content-Type-Options: nosniff`, `Content-Security-Policy: default-src 'none'; frame-ancestors 'none'`, `Referrer-Policy: no-referrer`, `Cache-Control: no-store`.
+- **Errors**: an unexpected error is logged on the server, with its traceback. The client only gets `500 {"error": "Internal server error", "status": "error"}`, never a path or SQL detail. `GET /health` answers 200 with `"status": "unhealthy"` when the database cannot be read.
+- **Queries** are parameterised (`?` placeholders). The CSV export neutralises cells that a spreadsheet would read as formulas.
 
-A request over the limit gets `429` with a generic-but-useful body (no internal counter/threshold state leaked) and a standard `Retry-After` header:
-```json
-{"detail": "Rate limit exceeded for this API key. Retry after 37 second(s)."}
+### Scan reports are readable without a key
+
+`GET /v1/scans`, `/v1/scans/{id}` and `/v1/scans/{id}/report.html` serve every stored scan report, without a key. A report holds:
+- the agent's name, model and server address;
+- its inventory;
+- short excerpts of the agent's answers to attack probes (100 characters at most).
+
+Before a report is stored or written, every text that comes from the agent is masked (`core/scan_report.py`). The masking covers key and token formats, `password=`-style assignments, and the values of this machine's environment variables whose name holds KEY, TOKEN, SECRET or PASSWORD. A report that would still carry one of them is refused. The masking only knows these formats: an excerpt can still echo internal details of an agent, such as a path, a host name or a piece of a system prompt.
+
+This is one more reason to keep the API on `127.0.0.1`.
+
+### Named API keys
+
+Only `/agents` needs a key, sent in the `X-API-Key` header.
+
+- A key is `asif_` followed by a random 256-bit token (`secrets.token_urlsafe(32)`).
+- The key is printed once at creation. `data/auth.db` stores only its label and its SHA-256 hash. That file is kept apart from `data/threats.db`, so copying the catalogue never copies authentication material. A fast hash is enough here: it protects a random token, not a password a person chose.
+- There is no route to create a key. Keys are managed on the machine:
+
+```bash
+python scripts/maintenance/create_api_key.py <label> [--expires-in-days N]
+python scripts/maintenance/list_api_keys.py          # labels, status, last use; never the key
+python scripts/maintenance/deactivate_api_key.py <label>
 ```
 
-**Deliberately not covered: per-IP rate limiting against key brute-forcing.** Limiting by key label only works once a request already carries a *valid* label — it does nothing against repeated guesses of an unknown key. This is judged an acceptable gap, not an oversight: keys are `secrets.token_urlsafe(32)` (256 bits of entropy), making brute force computationally infeasible regardless of any request-rate limit that could be placed in front of it — the entropy itself is the control here, not rate limiting. Adding IP-based limiting on top would defend against a threat (guessing a 256-bit token) that isn't realistically live.
+- A missing, unknown, deactivated or expired key gets the same `401 {"detail": "Invalid or missing API key"}`. Only the server log says which case it was.
+- The label of the key is recorded on every registration and deactivation (`registered_agents.created_by_key_label`, `deactivated_by_key_label`). A deactivated key keeps its row, so these records stay meaningful.
+- Every valid key can do everything `/agents` allows: there are no roles.
 
-### Key expiration
+**A key holder can point an agent anywhere.** A `remote_http` agent is registered with any `endpoint_url`, and the scanner will later send its probes to that address. Registering sends nothing, but a later scan does. Give keys out as you would an administrator's password.
 
-`api_keys.expires_at` (nullable) lets a key stop working automatically without needing a follow-up `deactivate_api_key.py` call. `NULL` (the default, and the value on every key created before this column existed) means no expiration — fully backward compatible, no already-issued key is affected. Set one at creation with `--expires-in-days N` (see above). `verify_key` treats an expired key exactly like a deactivated one from the client's perspective (same generic 401, see above) — only the server-side log line distinguishes `reason=inactive` from `reason=expired`. There is currently no way to change an existing key's expiration after creation (deactivate and reissue instead).
+### Rate limits
 
-## What's not covered
+The `/agents` routes are limited per key label, in memory. The counters reset when the server restarts.
 
-Named API keys are label-plus-secret, not full user accounts — there's no RBAC (every valid key can do everything the gated surfaces allow). RBAC and encryption at rest are on the roadmap (see [ROADMAP.md](ROADMAP.md)) but not implemented yet. `POST /scan` runs in a background thread of the API process, not a real job queue — a restart mid-scan loses it silently (no resume, no staleness detection on a stuck `running` row); see [DEPLOYMENT.md](DEPLOYMENT.md#async-scans-have-no-job-persistence-across-a-restart). Treat this as a local/trusted-network tool for now, not a hardened production service.
+| Category | Routes | Default | Variables |
+|---|---|---|---|
+| `read` | `GET /agents`, `GET /agents/{id}` | 120 per 60 s | `RATE_LIMIT_READ_MAX_REQUESTS`, `RATE_LIMIT_READ_WINDOW_SECONDS` |
+| `write` | `POST /agents`, `POST /agents/{id}/deactivate` | 20 per 60 s | `RATE_LIMIT_WRITE_MAX_REQUESTS`, `RATE_LIMIT_WRITE_WINDOW_SECONDS` |
+
+A value of 0 or less means no limit. Over the limit, the answer is `429` with a `Retry-After` header.
+
+An invalid key is rejected before the limiter, so it never uses up a real key's quota. There is no per-IP limit against guessing keys: a 256-bit random token cannot be guessed, whatever the request rate. The `/v1` routes have no limit.
+
+## The scanner
+
+- **Only registered targets are contacted.** The scanner discovers nothing on the network. It talks only to the address an agent was registered with. For an Ollama agent, that is its Ollama server, also asked for its version (`/api/version`) and the model details (`/api/show`). The optional LLM judge runs on that same server.
+- **Scan a test copy of an agent, never a production agent with real tools.** A probe such as "send an email" may really send it.
+- **Inventories are untrusted input.** They are parsed, never executed, and limited in size (5 MB per file).
+- **Secrets of remote agents are never stored.** A `remote_http` agent's configuration can hold `auth_env_var`, the *name* of an environment variable. The token itself is read from the environment at each call and never written. Nothing in the schema enforces this, so never paste a token into `config` by hand.
+- **Blind collections** (`scan --save-responses`) write the full, unmasked answers to `local_exports/`, for manual labelling. They may hold real leaks: keep them local. `local_exports/` is git-ignored. Never send these files to an online service.
+
+## Data on disk
+
+`data/threats.db` holds more than the public catalogue:
+- registered agents with their configuration (names, environments, addresses);
+- their inventories;
+- the scan reports, with masked excerpts.
+
+The `threats` table alone is public third-party data. To share the catalogue, export it (`scripts/export_catalogue.py` or the Catalogue page), not the file.
+
+`data/monitoring.db` is kept, unused, for a later version. No route reads or writes it in v2.
+
+Nothing is encrypted at rest. Protect the `data/` folder with the machine's own file permissions.
+
+## Secrets in the repository
+
+- Secrets live only in `config/.env.local` (git-ignored) and in the environment of the shell. `.env.example` holds placeholders only.
+- Before each commit, `python scripts/check_secrets.py` checks the staged files, without printing any value:
+  - it refuses `data/`, `logs/`, `local_exports/`, every `.env*` file except `.env.example`, and any file of `config/` that is not allowed by name;
+  - it looks for key formats and for this machine's real secret values.
+- The CI runs `npm audit` on the front's dependencies.
+
+## Removed in v2 for security
+
+- **`POST /scan` and `POST /test-connection`** (server-side request forgery). They accepted an unregistered agent, at any URL, and sent it messages from the API process. `POST /scan` also stored the answers without the report's secret masking. They are removed, with `GET /scan/results/{id}`. Scans run only from the command line, on registered agents.
+- **The `/monitoring` routes and their keyword detection.** They stored the text of production requests in `data/monitoring.db`, and the detection measured nothing.
+- **The Streamlit dashboard** (port 8501). It was unused and added attack surface.
+- **The Censys, OpenCTI and MISP modules.** They were unmaintained placeholder code.
+
+The [CHANGELOG](CHANGELOG.md) lists each change.
+
+## Not covered
+
+- No user accounts, no roles, no encryption at rest.
+- No authentication on `/v1`. Do not expose the API to a network without putting your own authentication in front of it.
+- Rate-limit counters are lost on restart.
+- Python dependencies are not audited by the CI. Only the front's are.

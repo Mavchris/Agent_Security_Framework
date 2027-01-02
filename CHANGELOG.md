@@ -563,6 +563,14 @@ AI-relevant.
   MITRE ATT&CK only, is now built from the list of disabled sources (MITRE
   ATT&CK; the CIRCL sub-sources CNVD, FSTEC, JVN).
 
+### Documentation
+
+- `SECURITY.md` rewritten on the v2 state: `/v1` read-only without a key,
+  `/agents` the only route that writes, the API contacts no agent, scan
+  reports readable without a key with masked excerpts (one more reason to
+  stay on 127.0.0.1), the removal of `POST /scan` as a security fix.
+  Responsible disclosure kept.
+
 ### Project rules
 
 - `CLAUDE.md` at the root: the working rules for an AI coding agent on this
