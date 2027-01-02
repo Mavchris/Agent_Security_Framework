@@ -573,6 +573,9 @@ AI-relevant.
 - `DEPLOYMENT.md`: Streamlit, the orchestrator and the section on `POST /scan`
   removed; local use only, how to run each part, and the planned collection
   (both wrappers checked in dry run).
+- `CONTRIBUTING.md`: the `pyarrow` platform note, Streamlit and `/monitoring`
+  removed; the project rules added (tests without network, secret scan,
+  experiments on a full copy, no data deleted).
 
 ### Project rules
 

@@ -2,50 +2,59 @@
 
 Thanks for considering a contribution to ASIF (Agent Security Intelligence Framework).
 
-## Reporting bugs / suggesting features
+## Reporting bugs and suggesting features
 
-Use [GitHub Issues](https://github.com/Mavchris/Agent_Security_Framework/issues). Include the command you ran and, for bugs, the actual vs. expected output.
+Use [GitHub Issues](https://github.com/Mavchris/Agent_Security_Framework/issues). Include the command you ran and, for a bug, the output you got and the one you expected. A security issue in ASIF itself goes to a private advisory instead: see [SECURITY.md](SECURITY.md).
 
 ## Submitting a pull request
 
+Set up as in [INSTALLATION.md](INSTALLATION.md), from your fork, then:
+
 ```bash
-git clone https://github.com/YOUR_FORK/Agent_Security_Framework.git
-cd Agent_Security_Framework
-python -m venv .venv && source .venv/Scripts/activate  # or .venv\Scripts\Activate.ps1 on Windows
-pip install -r requirements.txt
 git checkout -b feature/my-feature
-# note: requirements.txt pins pyarrow differently per platform - see below
 # make your changes
-pip install pytest  # not currently pinned in requirements.txt
-python -m pytest tests/
+python -m pytest -q
+cd web && npm run lint && npm run typecheck && npm test   # if you touched the front
+python scripts/check_secrets.py                            # after git add, before git commit
 git push origin feature/my-feature
 ```
 
-Open a pull request against `main` with a short description of what changed and why.
+Open a pull request against `main` with a short description of what changed and why. The CI runs the same tests on Linux and Windows, the front checks, and `npm audit`.
 
-If your change touches agent registration/scanning, production monitoring, or the 4 `/monitoring/*` API endpoints, you'll need a named API key to exercise it locally: `python scripts/maintenance/create_api_key.py my-label` (add `--expires-in-days N` for a key that expires automatically; `python scripts/maintenance/list_api_keys.py` shows every key's label/status without ever printing the key itself - see [SECURITY.md](SECURITY.md#authentication-named-api-keys)). The test suite doesn't need this — it creates and cleans up its own throwaway keys.
+## Project rules
+
+These rules hold for every contribution, whether a person or an AI agent writes it. [CLAUDE.md](CLAUDE.md) gives the complete list and the verdict rules.
+
+- **Tests never use the network.** Recorded answers stand in for real services. The few tests that do call a real API are marked `integration` and left out by default (`pytest -m integration` runs them). The test suite works in a temporary folder (`tests/conftest.py`) and never touches `data/` or `logs/`.
+- **Every fix comes with a test that fails without it.** Where a document lists something the code defines, such as routes or options, a test checks that the two agree.
+- **No secret in the repository.** Keys live in `config/.env.local` (git-ignored) or in the shell's environment. Run `python scripts/check_secrets.py` after staging: it refuses `data/`, `logs/`, `local_exports/`, every `.env*` file except `.env.example`, and any file of `config/` that is not allowed by name. It also looks for key formats and for your machine's real secret values, without printing them.
+- **Experiments run on a full copy.** Copy the data folder to a temporary folder (with `core/db_backup.py`), point `ASIF_DATA_DIR` and `ASIF_LOG_DIR` at it, and work from a folder outside the repository. Never run a trial on the real `data/`, even on git-ignored files. Copy `config/.env.local` only if the trial calls the network, and then delete the copy right after.
+- **No data is deleted.**
+  - A row is marked, or left out of the default view, never removed.
+  - Logs are never deleted: a superseded log goes to `logs/archive/`.
+  - A script that writes data runs as a dry run by default. With `--apply`, it takes the write lock, makes a backup, and writes a JSON log. A second pass must then change nothing.
+  - A value set by hand is never overwritten by a rule.
+- **Console output is ASCII only.** Windows consoles without UTF-8 crash on anything else, and a test checks it.
+- **Run every command before you document it.** Documentation describes the code as it is.
 
 ## Code style
 
-- Match the existing style of the module you're editing rather than introducing a new one (the codebase currently mixes `print()`-based and `logging`-based modules — prefer `logging` in new code).
-- Keep functions focused; several existing functions (e.g. `pipeline/process.py`'s `run_pipeline()`) are known to do too much at once and are on the cleanup list rather than a pattern to copy.
-- SQL queries must use parameterized placeholders (`?`), never string interpolation — this is consistently followed today and should stay that way.
+- Match the style of the module you edit. Prefer `logging` to `print()` in new library code. Command-line scripts print.
+- SQL uses parameterised placeholders (`?`), never string formatting.
+- Keep refactoring and behaviour changes in separate commits.
+- Pin new dependencies to an exact version, and check their licence first.
 
-## Commit hygiene
+## API keys for local work
 
-Never commit a change you know breaks a test without fixing it in the same commit (or the test, if the test itself is what's wrong). "Note: this leaves X failing" in a commit message is not a substitute for fixing X — it just means the breakage sits there until someone else finds it and has to re-diagnose what you already knew.
+Only `/agents` needs a key. To try it locally:
 
-Periodically test `pip install -r requirements.txt` into a genuinely fresh virtualenv, not just `pip install`'d incrementally into whatever env you already have configured. This repo's `streamlit` pin sat silently broken (too old for `st.container(key=...)`, already in use) because nobody's environment ever actually re-resolved it from a cold `requirements.txt` install - it kept "working" purely because the installed version had drifted ahead of the pin without anyone noticing. A pin nobody re-tests from scratch is a pin nobody can trust.
+```bash
+python scripts/maintenance/create_api_key.py my-label [--expires-in-days N]
+python scripts/maintenance/list_api_keys.py
+```
 
-### Platform note: `pyarrow` install differs on macOS/Linux vs. Windows
+The test suite creates its own throwaway keys and does not need one. See [SECURITY.md](SECURITY.md#named-api-keys).
 
-`requirements.txt` pins `pyarrow` per platform via an environment marker instead of a single version, for two unrelated reasons:
+## Known limitations
 
-- **Windows** stays on `pyarrow==15.0.0` because a newer release's native `_compute` extension got flagged by this project's dev machine's Application Control (WDAC) policy - 15.0.0 is simply a build that's confirmed to import cleanly there, not a version the dashboard actually needs for any Arrow feature.
-- **macOS/Linux** float on `pyarrow>=18.0.0` instead, because 15.0.0 predates pyarrow's Python 3.13 wheels entirely (its own release, and every one before 18.0.0, never got cp313 wheels added retroactively) - installing it on Python 3.13 there falls back to a from-source build, which fails on missing `pkg_resources` (`setuptools` isn't preinstalled in venvs since Python 3.12). 18.0.0 (2024-10-28) is the first release with cp313 wheels for those platforms; there's no Windows-style DLL-blocking constraint on macOS/Linux, so there's no reason to match the Windows pin exactly there.
-
-If `pip install -r requirements.txt` ever needs a source build of `pyarrow` on your platform, that's the symptom of this same gap re-appearing (e.g. a future Python version pyarrow hasn't shipped wheels for yet) - don't just widen the pin blindly; check PyPI for the first release with wheels for your Python version and platform, the same way this one was resolved. Do not collapse the two `pyarrow` lines back into one - they're pinned for unrelated reasons and "fixing" one platform's line to match the other's will likely break it again.
-
-## Known limitations worth knowing before you dig in
-
-See the [Known Limitations](README.md#known-limitations) section of the README — it's an honest, current list (test coverage, automation track record, unwired scrapers) rather than something scattered across issues.
+The README's [Known limitations](README.md#known-limitations) and the Méthode et sources page of the front list what ASIF does not do yet. [ROADMAP.md](ROADMAP.md) lists what is planned.
