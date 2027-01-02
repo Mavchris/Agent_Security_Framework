@@ -585,6 +585,9 @@ AI-relevant.
   routes removed; "pending review" and "not yet applied" dropped from the
   headings; the report's four component states (affecté, à vérifier,
   aucune faille connue trouvée, non couvert par le catalogue).
+- `requirements-huggingface.txt`: the comment on the torch and pandas/pyarrow
+  crash updated (pandas and pyarrow are no longer dependencies since v2; the
+  model still runs in its own process). Versions unchanged.
 
 ### Project rules
 
