@@ -598,6 +598,11 @@ AI-relevant.
   secrets, data safety, honest measurement, security by default, tests and
   documentation); part 2 holds ASIF's own (scope, verdict rules,
   repository conventions, languages).
+- `CLAUDE.md` checked against the code: lock before backup, test copies
+  hold the secrets file only for network experiments, integration tests
+  excluded by default, the full AI tie-break order, the technical error
+  state and the LLM judge's contradiction rule, secrets read from the shell
+  environment, the sealed sets named.
 
 ### Still to come before v2.0.0
 
