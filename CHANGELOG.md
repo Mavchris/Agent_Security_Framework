@@ -581,6 +581,10 @@ AI-relevant.
   longer-term items.
 - `SCRAPERS_DOCUMENTATION.md` removed: it described 3 of the scrapers with
   figures from March 2026; `DATA_SOURCES.md` covers every source.
+- `DATA_SOURCES.md`: mentions of Streamlit, the orchestrator and the old
+  routes removed; "pending review" and "not yet applied" dropped from the
+  headings; the report's four component states (affecté, à vérifier,
+  aucune faille connue trouvée, non couvert par le catalogue).
 
 ### Project rules
 
