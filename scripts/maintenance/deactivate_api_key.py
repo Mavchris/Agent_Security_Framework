@@ -11,23 +11,25 @@ Usage:
     python scripts/maintenance/deactivate_api_key.py <label>
 """
 
+import argparse
+import os
 import sys
 
-sys.path.insert(0, '.')
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
-from core.auth import deactivate_key
+from core.auth import deactivate_key  # noqa: E402
 
 
-def main():
-    if len(sys.argv) != 2:
-        print("Usage: python scripts/maintenance/deactivate_api_key.py <label>")
-        sys.exit(1)
+def main(argv=None):
+    parser = argparse.ArgumentParser(
+        description="Deactivate a named API key (kept, marked inactive; see core/auth.py, SECURITY.md).")
+    parser.add_argument("label", help="label of the key, as list_api_keys.py shows it")
+    args = parser.parse_args(argv)
 
-    label = sys.argv[1]
-    if deactivate_key(label):
-        print(f"Deactivated API key for label {label!r}.")
+    if deactivate_key(args.label):
+        print(f"Deactivated API key for label {args.label!r}.")
     else:
-        print(f"No API key found for label {label!r}.")
+        print(f"No API key found for label {args.label!r}.")
         sys.exit(1)
 
 

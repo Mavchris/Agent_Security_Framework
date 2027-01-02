@@ -14,14 +14,19 @@ Usage:
     python scripts/maintenance/list_api_keys.py
 """
 
+import argparse
+import os
 import sys
 
-sys.path.insert(0, '.')
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
-from core.auth import list_keys
+from core.auth import list_keys  # noqa: E402
 
 
-def main():
+def main(argv=None):
+    argparse.ArgumentParser(
+        description="List the named API keys: label, status, creation, last use, expiry. "
+                    "Never the key itself (only its hash is stored).").parse_args(argv)
     keys = list_keys()
 
     if not keys:
