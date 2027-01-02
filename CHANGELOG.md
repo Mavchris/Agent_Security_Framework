@@ -579,6 +579,8 @@ AI-relevant.
 - `ROADMAP.md` replaced by the v2.1 list (scanner, judges and probes,
   components, maintenance), the known issues not yet scheduled, and the
   longer-term items.
+- `SCRAPERS_DOCUMENTATION.md` removed: it described 3 of the scrapers with
+  figures from March 2026; `DATA_SOURCES.md` covers every source.
 
 ### Project rules
 
