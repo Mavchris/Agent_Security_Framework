@@ -20,6 +20,7 @@ JSON report in logs/.
 import argparse
 import json
 import os
+import shutil
 import sqlite3
 import sys
 import tempfile
@@ -71,12 +72,29 @@ def read_back(db, ids):
 
 
 def run(db, apply, enrich_max_calls=4000, records=None, log_dir=None, enrich_get=None):
+    tmp = None if apply else tempfile.mkdtemp(prefix="asif_euvd_dry_")
+    try:
+        return _run(db, apply, tmp, enrich_max_calls, records, log_dir, enrich_get)
+    finally:
+        _remove_dry_run_folder(tmp)
+
+
+def _remove_dry_run_folder(tmp):
+    """The dry run works on a full copy of the database in a temporary folder:
+    removed after the run, whether it succeeded or failed."""
+    if tmp is None:
+        return
+    shutil.rmtree(tmp, ignore_errors=True)
+    if os.path.exists(tmp):
+        print(f"WARNING: could not remove the dry-run copy {tmp}; delete it by hand", file=sys.stderr)
+
+
+def _run(db, apply, tmp, enrich_max_calls=4000, records=None, log_dir=None, enrich_get=None):
     report = {"started": datetime.now().isoformat(timespec="seconds"), "apply": apply, "db": db}
     work = db
     if not apply:
-        tmp = tempfile.mkdtemp(prefix="asif_euvd_dry_")
         work = backup_db(db, os.path.join(tmp, "threats.db"))
-        report["dry_run_copy"] = work
+        report["dry_run_copy"] = work + " (removed after the run)"
     else:
         report["backup"] = backup_db(db, os.path.join(os.path.dirname(os.path.abspath(db)),
                                                       f"threats_before_euvd_{datetime.now():%Y%m%d_%H%M%S}.bak"))

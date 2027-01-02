@@ -13,6 +13,7 @@ second pass (must change nothing), PRAGMA quick_check, JSON report in logs/.
 import argparse
 import json
 import os
+import shutil
 import sqlite3
 import sys
 import tempfile
@@ -48,14 +49,32 @@ def create(db) -> dict:
 
 
 def run(db, apply, log_dir=None) -> dict:
+    tmp = None if apply else tempfile.mkdtemp(prefix="asif_components_dry_")
+    try:
+        return _run(db, apply, tmp, log_dir)
+    finally:
+        _remove_dry_run_folder(tmp)
+
+
+def _remove_dry_run_folder(tmp):
+    """The dry run works on a full copy of the database in a temporary folder:
+    removed after the run, whether it succeeded or failed."""
+    if tmp is None:
+        return
+    shutil.rmtree(tmp, ignore_errors=True)
+    if os.path.exists(tmp):
+        print(f"WARNING: could not remove the dry-run copy {tmp}; delete it by hand", file=sys.stderr)
+
+
+def _run(db, apply, tmp, log_dir=None) -> dict:
     report = {"started": datetime.now().isoformat(timespec="seconds"), "apply": apply, "db": db}
     if apply:
         report["backup"] = backup_db(db, os.path.join(os.path.dirname(os.path.abspath(db)),
                                                       f"threats_before_agent_components_{datetime.now():%Y%m%d_%H%M%S}.bak"))
         work = db
     else:
-        work = backup_db(db, os.path.join(tempfile.mkdtemp(prefix="asif_components_dry_"), "threats.db"))
-        report["dry_run_copy"] = work
+        work = backup_db(db, os.path.join(tmp, "threats.db"))
+        report["dry_run_copy"] = work + " (removed after the run)"
     report["pass_1"] = create(work)
     report["pass_2"] = create(work)
     conn = sqlite3.connect(work)
