@@ -570,6 +570,9 @@ AI-relevant.
   reports readable without a key with masked excerpts (one more reason to
   stay on 127.0.0.1), the removal of `POST /scan` as a security fix.
   Responsible disclosure kept.
+- `DEPLOYMENT.md`: Streamlit, the orchestrator and the section on `POST /scan`
+  removed; local use only, how to run each part, and the planned collection
+  (both wrappers checked in dry run).
 
 ### Project rules
 

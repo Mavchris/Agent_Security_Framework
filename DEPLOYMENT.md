@@ -1,32 +1,28 @@
 # Deployment
 
-## Current state: local / trusted-network use only
+## Local use only
 
-ASIF is currently run locally (Streamlit dashboards on `localhost:8501`, FastAPI on `localhost:8000`) and hasn't been hardened for public deployment — see [SECURITY.md](SECURITY.md) for specifics. Named API keys now gate agent registration/scanning and production monitoring (both the dashboard's "Agent Operations" page and the API), with per-key rate limiting and optional key expiration (see [SECURITY.md](SECURITY.md#rate-limiting)) - but that's still label-plus-secret access control, not RBAC, and CORS/error responses still need explicit configuration (`CORS_ALLOWED_ORIGINS`) before exposure beyond a trusted network. The threat catalog itself (`/threats`, `/stats`, Intelligence/Catalog dashboards) is intentionally public and unauthenticated.
+ASIF runs on one machine: the API on `127.0.0.1:8000`, the web front, the collection and the scanner. It has not been hardened for a network:
+- the `/v1` routes have no key, and they serve the catalogue and the scan reports;
+- there are no user accounts and no roles;
+- nothing is encrypted at rest.
 
-## Running it today
+See [SECURITY.md](SECURITY.md). If you must reach it from another machine, put it behind a VPN or a reverse proxy with its own authentication. Treat network isolation as the main defence and the API keys of `/agents` as a second layer.
+
+## Running it
 
 ```bash
-# Dashboards
-streamlit run dashboard/main.py
-
-# API
-python api/app.py   # 127.0.0.1:8000 by default (ASIF_API_HOST / ASIF_API_PORT); local only - see SECURITY.md
-
-# One full collection now (every real, enabled source), then stop
-python pipeline/process.py
-
-# Planned collection, sources due only - see "Planned collection" below
-scripts/run_collection.sh            # Linux/macOS
-scripts\run_collection.ps1           # Windows
-
-# Orchestrator: a long-running process with its own in-process schedule
-python orchestrator.py
+python -m api.app                          # API, 127.0.0.1:8000 (ASIF_API_HOST, ASIF_API_PORT)
+cd web && npm run build && npm run preview # web front, 127.0.0.1:4173
+python pipeline/process.py                 # one full collection now, then stop
+scripts/run_collection.sh                  # planned collection, sources due only (Linux/macOS, Git Bash)
 ```
 
-Installing `requirements.txt` can pull a different `pyarrow` build depending on your OS (Windows vs. macOS/Linux resolve to different pinned versions, for unrelated reasons) - see [CONTRIBUTING.md](CONTRIBUTING.md#platform-note-pyarrow-install-differs-on-macoslinux-vs-windows) if `pip install` tries to compile `pyarrow` from source instead of using a wheel.
+```powershell
+scripts\run_collection.ps1                 # planned collection, Windows
+```
 
-If you expose any of these beyond your own machine, still put them behind a reverse proxy or VPN. The named API keys (see [SECURITY.md](SECURITY.md#authentication-named-api-keys)) protect agent registration/scanning and production monitoring, and are now also rate-limited per key and can be given an expiration (see [SECURITY.md](SECURITY.md#rate-limiting)) - but the Streamlit gate still doesn't re-check a key on every click within an already-unlocked session, and rate limiting is per-key only (no per-IP defense against guessing an unknown key, though 256-bit key entropy already makes that infeasible - see SECURITY.md). Treat network isolation as the primary defense and API keys as a second layer, not a replacement for one.
+Installation: [INSTALLATION.md](INSTALLATION.md). Day-to-day use: [USAGE_GUIDE.md](USAGE_GUIDE.md).
 
 ## Planned collection
 
@@ -62,7 +58,7 @@ What one run does:
 | GitHub, ArXiv, CVE | weekly | 6 days 20 hours (every 7th night) |
 | MITRE ATLAS (`ATLAS`) | monthly | 28 days |
 
-A source is due when its last successful collection (in the source counts of a finished run, not in its failed sources) ended at least that long ago, or never happened. A source that failed stays due and is tried again the next night; the others of the same run are not fetched again before their interval. The task runs every night: the weekly and monthly sources are skipped on the nights they are not due. Every real, enabled source is planned (synthetic and disabled ones never are). `--dry-run` says what is due and collects nothing. NVD starts each run 2 days before the end of the last one (CVEs indexed late); EUVD reads every page of each search, up to 1000 results per search (500 until 2026-12-24) (`ASIF_EUVD_MAX_PER_QUERY`, or `--euvd-max-per-query` for `pipeline/process.py`), and says when a search had more.
+A source is due when its last successful collection (in the source counts of a finished run, not in its failed sources) ended at least that long ago, or never happened. A source that failed stays due and is tried again the next night; the others of the same run are not fetched again before their interval. The task runs every night: the weekly and monthly sources are skipped on the nights they are not due. Every enabled source is planned; disabled ones never are. `--dry-run` says what is due and collects nothing. NVD starts each run 2 days before the end of the last one (CVEs indexed late); EUVD reads every page of each search, up to 1000 results per search (500 until 2026-12-24) (`ASIF_EUVD_MAX_PER_QUERY`, or `--euvd-max-per-query` for `pipeline/process.py`), and says when a search had more.
 
 | Exit code | Meaning |
 |---|---|
@@ -92,16 +88,8 @@ Created this way, the task runs only while you are logged on; to run it logged o
 
 The script keeps its own log in `logs/`, so cron's output is discarded. cron starts with a minimal `PATH`: without a `.venv` in the repository, set `ASIF_PYTHON` to the full path of the interpreter on the line (`ASIF_PYTHON=/usr/bin/python3 /path/to/.../run_collection.sh`).
 
-Do not run the orchestrator (`python orchestrator.py`) at the same time: it has its own in-process schedule (every source, every day at 02:00 machine time, while the process runs) and the two would share the write lock. Its weekly maintenance (statistics, duplicate check, report) is not part of the planned collection; it **deletes nothing** since 2026-12-23 (its "deduplication" used to delete every row but the latest of each `threat_id`; it now only counts and reports them - `threat_id` is unique and cross-source duplicates are linked by the pipeline, never deleted).
-
 The overview page shows an alert when the last successful collection (a run of status success) ended more than 48 hours ago, or when there is none (`collection_freshness` in `GET /v1/overview`).
 
-## Async scans have no job persistence across a restart
+## Not provided
 
-`POST /scan` runs the actual test in a background thread of the API's own process (FastAPI `BackgroundTasks`), not a real job queue — deliberate, not built for this project's scale (see `core/scan_store.py`). The dashboard's "Run Scan" button runs synchronously in the Streamlit process instead, with the same underlying limitation: neither survives a restart mid-scan.
-
-**If the API/dashboard process restarts while a `scan_results` row is `status='running'`, that scan is lost silently** — the row stays stuck at `running` forever, with no automatic recovery or resumption, and no built-in staleness detection (a `running` scan doesn't "time out" on its own). If you gate CI/CD on `GET /scan/results/{id}`, treat a `running` scan noticeably older than the expected scan duration as effectively failed and re-trigger it yourself — see [API_DOCUMENTATION.md](API_DOCUMENTATION.md#scan-endpoints) for the full status/`vulnerability_score` semantics.
-
-## Planned
-
-Docker/Kubernetes packaging, RBAC, and encryption at rest are on the roadmap (see [ROADMAP.md](ROADMAP.md)) but not implemented yet.
+No Docker or Kubernetes packaging, no user accounts or roles, no encryption at rest. See [ROADMAP.md](ROADMAP.md).
