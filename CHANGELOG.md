@@ -477,6 +477,8 @@ is done; the documentation is rewritten just before the tag.
   is kept. The data attribution moves to the React footer: every Creative
   Commons source links to its licence and says what ASIF changed. The
   Hugging Face agent example now listens on port 8502.
+- `check_schema.sql` removed: three sqlite console commands, used by no
+  script, test or document.
 
 ### Licences, labels and secrets
 
