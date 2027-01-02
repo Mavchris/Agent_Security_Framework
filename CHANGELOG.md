@@ -563,6 +563,14 @@ AI-relevant.
   MITRE ATT&CK only, is now built from the list of disabled sources (MITRE
   ATT&CK; the CIRCL sub-sources CNVD, FSTEC, JVN).
 
+### Project rules
+
+- `CLAUDE.md` at the root: the working rules for an AI coding agent on this
+  repository. Part 1 holds general rules (approval before any commit,
+  secrets, data safety, honest measurement, security by default, tests and
+  documentation); part 2 holds ASIF's own (scope, verdict rules,
+  repository conventions, languages).
+
 ### Still to come before v2.0.0
 
 - Documentation overhaul, version number 2.0.0, tag and release.
