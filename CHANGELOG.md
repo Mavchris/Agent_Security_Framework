@@ -576,6 +576,9 @@ AI-relevant.
 - `CONTRIBUTING.md`: the `pyarrow` platform note, Streamlit and `/monitoring`
   removed; the project rules added (tests without network, secret scan,
   experiments on a full copy, no data deleted).
+- `ROADMAP.md` replaced by the v2.1 list (scanner, judges and probes,
+  components, maintenance), the known issues not yet scheduled, and the
+  longer-term items.
 
 ### Project rules
 
